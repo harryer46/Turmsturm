@@ -1,0 +1,23 @@
+<!DOCTYPE html><html><head><meta charset="utf-8"><title>Bogen-Ansicht</title>
+<style>body{margin:0;background:#111;color:#fff;font:12px sans-serif}canvas{display:block}</style></head><body>
+<canvas id="c"></canvas>
+<script>
+// Hilfsseite: zeigt Bilder aus dem TTS-Mod (von Steam) – ganz, als Ausschnitt oder als Karten-Übersicht
+const q = new URLSearchParams(location.search);
+const url = (q.get('img') || '').replace('steamusercontent-a.akamaihd.net', 'cdn.steamusercontent.com').replace(/^http:/, 'https:');
+const W = +(q.get('W') || innerWidth), H = +(q.get('H') || innerHeight);
+const cv = document.getElementById('c'), g = cv.getContext('2d');
+const im = new Image(); im.crossOrigin = 'anonymous';
+im.onload = () => {
+  if (q.get('idx')) { // Karten-Übersicht: cols/rows des Bogens, idx-Liste, tw = Kachelbreite
+    const cols = +q.get('cols'), rows = +q.get('rows'), idx = q.get('idx').split(',').map(Number), per = +(q.get('per') || 7);
+    const cw = im.width / cols, ch = im.height / rows, tw = +(q.get('tw') || 270), th = Math.round(tw * ch / cw);
+    cv.width = Math.min(idx.length, per) * tw; cv.height = Math.ceil(idx.length / per) * th;
+    idx.forEach((k, n) => { const r = Math.floor(k / cols), c = k % cols, x = (n % per) * tw, y = Math.floor(n / per) * th;
+      g.drawImage(im, c * cw, r * ch, cw, ch, x, y, tw, th); g.fillStyle = '#000'; g.fillRect(x, y + th - 16, 40, 16); g.fillStyle = '#fff'; g.fillText(String(k), x + 3, y + th - 4); });
+  } else { const s = Math.min(W / im.width, H / im.height); cv.width = Math.round(im.width * s); cv.height = Math.round(im.height * s); g.drawImage(im, 0, 0, cv.width, cv.height); }
+  document.title = 'OK ' + im.width + 'x' + im.height;
+};
+im.onerror = () => { document.body.textContent = 'Fehler beim Laden'; document.title = 'ERR'; };
+im.src = url;
+</script></body></html>
