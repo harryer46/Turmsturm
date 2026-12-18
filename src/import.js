@@ -1,0 +1,147 @@
+/* =====================================================================
+   BILD-IMPORT AUS DEM TTS-WORKSHOP-MOD
+   Lädt die Mod-Datei direkt von Steam, findet die Kartenbögen, schneidet
+   nur die benötigten Karten aus und speichert sie verkleinert auf dem
+   Gerät (IndexedDB). Es werden keine Bilder mit der App verteilt.
+   ===================================================================== */
+'use strict';
+const IMG = {};            // id -> objectURL (nach dem Laden)
+const IMPORT_CFG_KEY = 'ts_import_cfg';
+
+/* ---------- IndexedDB ---------- */
+function idb() {
+  return new Promise((res, rej) => {
+    const r = indexedDB.open('turmsturm-img', 1);
+    r.onupgradeneeded = () => r.result.createObjectStore('img');
+    r.onsuccess = () => res(r.result); r.onerror = () => rej(r.error);
+  });
+}
+async function idbAll() {
+  const db = await idb();
+  return new Promise((res, rej) => {
+    const out = {}; const tx = db.transaction('img'); const st = tx.objectStore('img');
+    const cur = st.openCursor();
+    cur.onsuccess = () => { const c = cur.result; if (c) { out[c.key] = c.value; c.continue(); } else res(out); };
+    cur.onerror = () => rej(cur.error);
+  });
+}
+async function idbPut(key, blob) { const db = await idb(); return new Promise((res, rej) => { const tx = db.transaction('img', 'readwrite'); tx.objectStore('img').put(blob, key); tx.oncomplete = res; tx.onerror = () => rej(tx.error); }); }
+async function idbClear() { const db = await idb(); return new Promise(res => { const tx = db.transaction('img', 'readwrite'); tx.objectStore('img').clear(); tx.oncomplete = res; }); }
+async function loadStoredImages() {
+  try { const all = await idbAll(); for (const k in all) { if (IMG[k]) URL.revokeObjectURL(IMG[k]); IMG[k] = URL.createObjectURL(all[k]); } } catch (e) { console.warn('Bilder nicht ladbar', e); }
+  return Object.keys(IMG).length;
+}
+
+/* ---------- BSON (TTS-Speicherformat) ---------- */
+function decodeBSON(buf) {
+  const dv = new DataView(buf), td = new TextDecoder();
+  const cstr = o => { let e = o; while (dv.getUint8(e) !== 0) e++; return [td.decode(new Uint8Array(buf, o, e - o)), e + 1]; };
+  function doc(o, arr) {
+    const len = dv.getInt32(o, true), end = o + len - 1; o += 4; const out = arr ? [] : {};
+    while (o < end) {
+      const t = dv.getUint8(o); o++; let k; [k, o] = cstr(o); let v;
+      switch (t) {
+        case 1: v = dv.getFloat64(o, true); o += 8; break;
+        case 2: { const l = dv.getInt32(o, true); v = td.decode(new Uint8Array(buf, o + 4, l - 1)); o += 4 + l; break; }
+        case 3: case 4: { const l = dv.getInt32(o, true); v = doc(o, t === 4); o += l; break; }
+        case 5: { const l = dv.getInt32(o, true); o += 5 + l; v = null; break; }
+        case 8: v = dv.getUint8(o) !== 0; o += 1; break;
+        case 10: v = null; break;
+        case 16: v = dv.getInt32(o, true); o += 4; break;
+        case 18: v = Number(dv.getBigInt64(o, true)); o += 8; break;
+        case 9: case 17: o += 8; v = null; break;
+        case 7: o += 12; v = null; break;
+        default: throw new Error('BSON-Typ ' + t);
+      }
+      if (arr) out.push(v); else out[k] = v;
+    }
+    return out;
+  }
+  return doc(0, false);
+}
+function parseModFile(buf) {
+  const u8 = new Uint8Array(buf, 0, 1);
+  if (u8[0] === 0x7b) return JSON.parse(new TextDecoder().decode(buf)); // JSON-Variante
+  return decodeBSON(buf);
+}
+
+/* ---------- Mod-Datei besorgen ---------- */
+function importCfg() { try { return JSON.parse(localStorage.getItem(IMPORT_CFG_KEY) || '{}'); } catch (e) { return {}; } }
+function cdnUrl(u) { return String(u).replace(/^http:/, 'https:').replace('steamusercontent-a.akamaihd.net', 'cdn.steamusercontent.com').replace('cloud-3.steamusercontent.com', 'cdn.steamusercontent.com'); }
+async function fetchModFile(status) {
+  const cfg = importCfg();
+  let url = null;
+  if (cfg.worker) {
+    try { status('Frage aktuellen Download-Link bei Steam an …'); const r = await fetch(cfg.worker.replace(/\/$/, '') + '/?id=' + MOD_ID); const j = await r.json(); url = j.file_url || null; } catch (e) { console.warn('Worker', e); }
+  }
+  url = url || MOD_FILE_FALLBACK;
+  status('Lade Mod-Datei von Steam …');
+  const r = await fetch(cdnUrl(url));
+  if (!r.ok) throw new Error('Steam antwortet mit ' + r.status + ' (Mod evtl. aktualisiert – Datei manuell wählen)');
+  return r.arrayBuffer();
+}
+
+/* ---------- Zuordnung Karte → Bogen ---------- */
+function locateFaces(mod) {
+  const byGuid = {}, byUgc = {};
+  (function walk(list, decks) {
+    for (const o of list || []) {
+      const d = Object.assign({}, decks, o.CustomDeck || {});
+      if (String(o.Name || '').startsWith('Card') && o.CardID != null) {
+        const cd = d[String(Math.floor(o.CardID / 100))];
+        if (cd) {
+          const loc = { url: cdnUrl(cd.FaceURL), i: o.CardID % 100, w: cd.NumWidth, h: cd.NumHeight };
+          if (o.GUID) byGuid[o.GUID] = loc;
+          const m = /\/ugc\/(\d+)\//.exec(cd.FaceURL); if (m) byUgc[m[1] + ':' + loc.i] = loc;
+        }
+      }
+      walk(o.ContainedObjects, d); if (o.States) walk(Object.values(o.States), d);
+    }
+  })(mod.ObjectStates, {});
+  const out = {}; let miss = 0;
+  for (const id in IMGMAP) {
+    const m = IMGMAP[id];
+    const loc = m.g.map(g => byGuid[g]).find(Boolean) || byUgc[m.u + ':' + m.i];
+    if (loc) out[id] = loc; else miss++;
+  }
+  return { faces: out, miss };
+}
+
+/* ---------- Bögen laden & zuschneiden ---------- */
+async function loadImage(blob) {
+  if (window.createImageBitmap) { try { return await createImageBitmap(blob); } catch (e) { /* Fallback */ } }
+  return new Promise((res, rej) => { const im = new Image(); im.onload = () => res(im); im.onerror = rej; im.src = URL.createObjectURL(blob); });
+}
+async function cutFaces(sheetBlob, list) {
+  const img = await loadImage(sheetBlob);
+  const W = img.width, H = img.height;
+  for (const f of list) {
+    const cw = W / f.loc.w, ch = H / f.loc.h, r = Math.floor(f.loc.i / f.loc.w), c = f.loc.i % f.loc.w;
+    const tw = Math.round(Math.min(cw, cw > ch ? 720 : 380)), th = Math.round(tw * ch / cw);
+    const cv = document.createElement('canvas'); cv.width = tw; cv.height = th;
+    cv.getContext('2d').drawImage(img, c * cw, r * ch, cw, ch, 0, 0, tw, th);
+    const blob = await new Promise(res => cv.toBlob(res, 'image/jpeg', 0.85));
+    if (blob) await idbPut(f.id, blob);
+    cv.width = cv.height = 0;
+  }
+  if (img.close) img.close();
+}
+async function runImport(status, fileBuf) {
+  if (navigator.storage && navigator.storage.persist) { try { await navigator.storage.persist(); } catch (e) { } }
+  const buf = fileBuf || await fetchModFile(status);
+  status('Lese Mod-Datei …');
+  const mod = parseModFile(buf);
+  const { faces, miss } = locateFaces(mod);
+  const bySheet = {};
+  for (const id in faces) (bySheet[faces[id].url] = bySheet[faces[id].url] || []).push({ id, loc: faces[id] });
+  const sheets = Object.keys(bySheet); let n = 0, done = 0;
+  for (const url of sheets) {
+    n++; status(`Lade Kartenbogen ${n}/${sheets.length} …`);
+    const r = await fetch(url); if (!r.ok) { console.warn('Bogen fehlt', url); continue; }
+    await cutFaces(await r.blob(), bySheet[url]); done += bySheet[url].length;
+  }
+  const total = await loadStoredImages();
+  status(`Fertig: ${total} Bilder gespeichert` + (miss ? ` · ${miss} nicht gefunden (bleiben Platzhalter)` : ''));
+  return total;
+}
+async function clearImages() { await idbClear(); for (const k in IMG) { URL.revokeObjectURL(IMG[k]); delete IMG[k]; } }

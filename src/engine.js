@@ -1,0 +1,507 @@
+/* =====================================================================
+   SPIEL-ENGINE (läuft nur beim Host; Gäste schicken Aktionen)
+   Zustand S ist reines JSON → kann komplett übers Netz geschickt werden.
+   ===================================================================== */
+'use strict';
+const VERSION = 1;
+const MAX_LV = 3;
+
+/* ---------- Zufall (seedbar, im Zustand gespeichert) ---------- */
+function rnd(S) { let t = (S.rng = (S.rng + 0x6D2B79F5) | 0); t = Math.imul(t ^ (t >>> 15), t | 1); t ^= t + Math.imul(t ^ (t >>> 7), t | 61); return ((t ^ (t >>> 14)) >>> 0) / 4294967296; }
+function pick(S, arr) { return arr[Math.floor(rnd(S) * arr.length)]; }
+function shuffle(S, arr) { for (let i = arr.length - 1; i > 0; i--) { const j = Math.floor(rnd(S) * (i + 1)); [arr[i], arr[j]] = [arr[j], arr[i]]; } return arr; }
+const C = id => CARDS[id];
+function log(S, msg) { S.log.push(msg); if (S.log.length > 40) S.log.shift(); }
+
+/* ---------- Neues Spiel ---------- */
+function newGame(seed) {
+  return { v: VERSION, rng: seed | 0, phase: 'lobby', players: [], act: 1, floor: 0, map: [], log: [], combat: null, uid: 1, stamp: 0 };
+}
+function addPlayer(S, id, name, ch) {
+  if (S.players.find(p => p.id === id)) return;
+  if (S.players.length >= 4 || S.phase !== 'lobby') return;
+  const cd = CHARS[ch || 'SB'];
+  S.players.push({ id, name: String(name || 'Spieler').slice(0, 16), ch: ch || 'SB', hp: cd.hp, maxHp: cd.hp, gold: 3, deck: cd.starter.slice(), rewardPile: [], rarePile: [], ready: false, online: true });
+}
+function startRun(S) {
+  if (S.phase !== 'lobby' || !S.players.length) return;
+  S.players.forEach(p => { const cd = CHARS[p.ch]; p.rewardPile = shuffle(S, cd.reward.slice()); p.rarePile = shuffle(S, cd.rare.slice()); });
+  S.map = makeMap(S); S.floor = 0; S.phase = 'map';
+  log(S, 'Der Aufstieg beginnt.');
+}
+function makeMap(S) {
+  const m = [{ opts: ['first'] }];
+  for (let f = 1; f < 9; f++) {
+    const pool = f === 4 || f === 7 ? ['rest', 'enc', 'elite'] : f === 8 ? ['rest', 'rest'] : ['enc', 'enc', 'elite', 'rest', 'enc'];
+    const o = shuffle(S, pool.slice()).slice(0, f === 8 ? 1 : 2 + (rnd(S) < 0.4 ? 1 : 0));
+    m.push({ opts: [...new Set(o)] });
+  }
+  m.push({ opts: ['boss'] });
+  return m;
+}
+
+/* ---------- Kampf aufbauen ---------- */
+function mkEnemy(S, id, row, allRows) {
+  const d = EN[id]; const n = S.players.length;
+  const hp = d.hpPP ? d.hpPP[Math.min(3, n - 1)] : d.hp;
+  return { uid: S.uid++, id, row, all: !!allRows, hp, maxHp: hp, block: 0, str: 0, weak: 0, vuln: 0, cube: 0, curl: false, gone: false, wrath: false, enraged: false };
+}
+function summonInto(S, name, row) {
+  const cb = S.combat; const solo = S.players.length === 1;
+  if (name === 'grem3') { for (let i = 0; i < (solo ? 2 : 3); i++) cb.enemies.push(mkEnemy(S, pick(S, SUMMON.grem), row)); return; }
+  if (name === 'sentries') { let k = 0; while (cb.enemies.filter(e => e.row === row && !e.gone).length < 3) cb.enemies.push(mkEnemy(S, (k++ % 2 === 0 ? SUMMON.sentryB : SUMMON.sentryA)[0], row)); return; }
+  if (SUMMON[name]) cb.enemies.push(mkEnemy(S, pick(S, SUMMON[name]), row));
+}
+function startCombat(S, kind) {
+  const n = S.players.length;
+  const cb = S.combat = { kind, round: 0, die: 1, enemies: [], next: [], over: false };
+  if (kind === 'boss') { const id = pick(S, ACT1.boss); cb.enemies.push(mkEnemy(S, id, 0, true)); }
+  else if (kind === 'elite') {
+    const id = pick(S, ACT1.elite);
+    if (EN[id].perRow) for (let r = 0; r < n; r++) { cb.enemies.push(mkEnemy(S, id, r)); (EN[id].summon || []).forEach(s => summonInto(S, s, r)); }
+    else cb.enemies.push(mkEnemy(S, id, 0, true));
+  } else {
+    const deck = shuffle(S, (kind === 'first' ? ACT1.first : ACT1.enc).slice());
+    for (let r = 0; r < n; r++) { const id = deck[r % deck.length]; cb.enemies.push(mkEnemy(S, id, r)); (EN[id].summon || []).forEach(s => summonInto(S, s, r)); }
+  }
+  S.players.forEach((p, i) => {
+    const cd = CHARS[p.ch];
+    p.cb = { cards: {}, draw: [], hand: [], disc: [], exh: [], powers: [], slimes: [], energy: cd.energy, block: 0, str: 0, weak: 0, vuln: 0, queue: [], prompt: null, f: {} };
+    p.deck.forEach(id => { const u = S.uid++; p.cb.cards[u] = id; p.cb.draw.push(u); });
+    shuffle(S, p.cb.draw);
+    p.cb.slimes.push({ uid: S.uid++, id: cd.buddy, lv: 1, str: 0, tmp: 0, buddy: 1 });
+    p.ready = false;
+  });
+  // Start-Effekte der Gegner (vor dem Ziehen)
+  cb.enemies.forEach(e => (EN[e.id].start || []).forEach(ef => enemyEffect(S, e, ef)));
+  S.phase = 'combat';
+  startRound(S);
+}
+function startRound(S) {
+  const cb = S.combat; cb.round++; cb.die = 1 + Math.floor(rnd(S) * 6);
+  // verzögerte Beschwörungen
+  cb.next.forEach(s => summonInto(S, s.name, s.row)); cb.next = [];
+  cb.enemies.forEach(e => { if (!e.gone && e.wrath && EN[e.id].pas && EN[e.id].pas.indignation) e.vuln = Math.min(3, e.vuln + 1); });
+  S.players.forEach(p => {
+    if (p.hp <= 0 || !p.cb || S.phase !== 'combat') return;
+    const b = p.cb; b.block = 0; b.energy = CHARS[p.ch].energy; b.f = { strCmd: {} }; p.ready = false;
+    drawCards(S, p, 5);
+    // Kräfte zu Rundenbeginn
+    b.powers.forEach(id => { const pw = C(id).pw || {};
+      if (pw.startCmd) queue(S, p, [{ k: 'cmd', n: 1 }], {});
+      if (pw.startGrow) queue(S, p, [{ k: 'grow', n: 1 }], {});
+      if (pw.crush) queue(S, p, [{ k: 'crush', n: pw.crush, pid: id }], {});
+    });
+    pump(S, p);
+  });
+  log(S, `Runde ${cb.round} · Würfel: ${cb.die}`);
+}
+function drawCards(S, p, n) {
+  const b = p.cb;
+  for (let i = 0; i < n; i++) {
+    if (!b.draw.length) { if (!b.disc.length) break; b.draw = shuffle(S, b.disc); b.disc = []; }
+    b.hand.push(b.draw.pop());
+  }
+}
+
+/* ---------- Effekt-Warteschlange (mit Auswahl-Abfragen) ---------- */
+function queue(S, p, effs, ctx, after) { const c = Object.assign({}, ctx); const items = effs.map(e => ({ e, ctx: c }));
+  if (after) { const i = p.cb.queue.indexOf(p.cb.cur); p.cb.queue.splice(i < 0 ? 0 : i + 1, 0, ...items); } else p.cb.queue.push(...items); }
+function pump(S, p) {
+  const b = p.cb; let guard = 0;
+  while (b.queue.length && !b.prompt && guard++ < 200) {
+    const it = b.queue[0]; b.cur = it;
+    if (it.e.if && !condition(S, p, it.e.if, it.ctx)) { b.queue.splice(b.queue.indexOf(it), 1); continue; }
+    const done = doEffect(S, p, it);
+    if (done) { const i = b.queue.indexOf(it); if (i >= 0) b.queue.splice(i, 1); }
+    if (S.phase !== 'combat' || (S.combat && checkEnd(S))) return;
+  }
+  if (!b.queue.length && !b.prompt && b.endPending) finishTurn(S, p);
+}
+function condition(S, p, c, ctx) {
+  const hand = p.cb.hand.filter(u => u !== ctx.src).map(u => C(p.cb.cards[u]));
+  if (c === 'retainInHand') return hand.some(x => x.retain);
+  if (c === 'tackleInHand') return hand.some(x => x.tackle);
+  return true;
+}
+function ask(p, it, prompt) { if (it.ans !== undefined) return false; p.cb.prompt = prompt; return true; }
+function aliveEnemies(S) { return S.combat.enemies.filter(e => !e.gone && e.hp > 0); }
+function rowEnemies(S, row) { return aliveEnemies(S).filter(e => e.all || e.row === row); }
+function rowOf(S, p) { return S.players.indexOf(p); }
+function slimeLvMax(s) { return C(s.id).maxLv || MAX_LV; }
+
+function doEffect(S, p, it) {
+  const e = it.e, b = p.cb, ctx = it.ctx;
+  switch (e.k) {
+    case 'dmg': case 'hits': {
+      const hits = e.k === 'hits' ? e.n : [e.n];
+      let tgt = ctx.target != null ? aliveEnemies(S).find(x => x.uid === ctx.target) : null;
+      if (!tgt) { const al = aliveEnemies(S); if (al.length === 1) tgt = al[0]; else if (al.length) { if (ask(p, it, { kind: 'enemy', why: 'Ziel wählen' })) return false; tgt = al.find(x => x.uid === it.ans); ctx.target = it.ans; } }
+      if (tgt) attack(S, p, tgt, hits, ctx);
+      return true;
+    }
+    case 'aoe': case 'aoeHits': { const hits = e.k === 'aoeHits' ? e.n : [e.n]; rowEnemies(S, rowOf(S, p)).forEach(t => attack(S, p, t, hits, ctx, true)); consumeAttackTokens(p, ctx); return true; }
+    case 'dmgPerSlime': it.e = { k: 'dmg', n: e.n * b.slimes.length }; return doEffect(S, p, it);
+    case 'block': addBlock(S, p, e.n); return true;
+    case 'blockPerSlime': addBlock(S, p, e.n * b.slimes.length); return true;
+    case 'blockX': addBlock(S, p, Math.max(0, ...b.slimes.map(s => s.lv)) + e.n); return true;
+    case 'blockAny': {
+      const al = S.players.filter(x => x.hp > 0);
+      if (al.length === 1) { addBlock(S, al[0], e.n); return true; }
+      if (ask(p, it, { kind: 'player', why: `${e.n} Block an Spieler` })) return false;
+      addBlock(S, S.players.find(x => x.id === it.ans) || p, e.n); return true;
+    }
+    case 'draw': drawCards(S, p, e.n); return true;
+    case 'energy': b.energy = Math.min(6, b.energy + e.n); return true;
+    case 'weak': case 'vuln': {
+      let tgt = ctx.target != null ? aliveEnemies(S).find(x => x.uid === ctx.target) : null;
+      if (!tgt) { const al = aliveEnemies(S); if (al.length === 1) tgt = al[0]; else if (al.length) { if (ask(p, it, { kind: 'enemy', why: e.k === 'weak' ? 'Schwächen: Ziel' : 'Verwundbar: Ziel' })) return false; tgt = al.find(x => x.uid === it.ans); ctx.target = it.ans; } }
+      if (tgt) tgt[e.k] = Math.min(3, tgt[e.k] + e.n); return true;
+    }
+    case 'aoeWeak': rowEnemies(S, rowOf(S, p)).forEach(t => t.weak = Math.min(3, t.weak + e.n)); return true;
+    case 'grow': case 'growCmd': {
+      if (!b.slimes.length) return true;
+      it.left = it.left == null ? (e.k === 'grow' ? e.n : 1) : it.left;
+      const ok = b.slimes.filter(s => s.lv < slimeLvMax(s));
+      if (!ok.length) return true;
+      if (ask(p, it, { kind: 'slime', why: 'Schleim wachsen lassen', only: ok.map(s => s.uid) })) return false;
+      const s = b.slimes.find(x => x.uid === it.ans); it.ans = undefined;
+      if (s) growSlime(S, p, s, e.k === 'growCmd');
+      it.left--; return it.left <= 0;
+    }
+    case 'growUpTo': case 'cmdUpTo': case 'cmdX': {
+      it.picked = it.picked || [];
+      let max = e.n; if (e.k === 'cmdX') max = (ctx.x || 0) + e.n;
+      const pool = b.slimes.filter(s => !it.picked.includes(s.uid) && (e.k !== 'growUpTo' || s.lv < slimeLvMax(s)));
+      if (it.picked.length >= max || !pool.length) return true;
+      if (ask(p, it, { kind: 'slime', why: (e.k === 'growUpTo' ? 'Wachsen' : 'Befehl') + ` (${it.picked.length + 1}/${max})`, only: pool.map(s => s.uid), canStop: it.picked.length > 0 || e.k !== 'cmdX' })) return false;
+      const ans = it.ans; it.ans = undefined;
+      if (ans === 'stop') return true;
+      const s = b.slimes.find(x => x.uid === ans); if (!s) return true;
+      it.picked.push(ans);
+      if (e.k === 'growUpTo') growSlime(S, p, s); else commandSlime(S, p, s);
+      return false; // weiter fragen (Befehl läuft vorher, da vorne eingereiht)
+    }
+    case 'cmd': {
+      it.left = it.left == null ? e.n : it.left;
+      if (!b.slimes.length || it.left <= 0) return true;
+      if (ask(p, it, { kind: 'slime', why: 'Befehl: Schleim wählen', only: b.slimes.map(s => s.uid) })) return false;
+      const s = b.slimes.find(x => x.uid === it.ans); it.ans = undefined; it.left--;
+      if (s) commandSlime(S, p, s);
+      return false;
+    }
+    case 'cmdThis': { const s = b.slimes.find(x => x.uid === e.n); if (s) commandSlime(S, p, s); return true; }
+    case 'cmdAll': { b.slimes.slice().reverse().forEach(s => commandSlime(S, p, s)); return true; }
+    case 'cmdOneX': {
+      const x = b.hand.filter(u => u !== ctx.src && C(b.cards[u]).retain).length;
+      if (!b.slimes.length || !x) return true;
+      if (ask(p, it, { kind: 'slime', why: `Befehl ${x}× an einen Schleim`, only: b.slimes.map(s => s.uid) })) return false;
+      const s = b.slimes.find(q => q.uid === it.ans); if (s) for (let i = 0; i < x; i++) commandSlime(S, p, s); return true;
+    }
+    case 'slimeStr': case 'slimeStrTempCmd': {
+      if (!b.slimes.length) return true;
+      if (ask(p, it, { kind: 'slime', why: 'Schleim stärken', only: b.slimes.map(s => s.uid) })) return false;
+      const s = b.slimes.find(q => q.uid === it.ans); if (!s) return true;
+      if (e.k === 'slimeStr') s.str += e.n; else { s.tmp += e.n; commandSlime(S, p, s); }
+      if (C(s.id).pas && C(s.id).pas.onStrCmd && !b.f.strCmd[s.uid]) { b.f.strCmd[s.uid] = 1; commandSlime(S, p, s); }
+      return true;
+    }
+    case 'exhaustHand': {
+      const opts = b.hand.filter(u => u !== ctx.src);
+      if (!opts.length) return true;
+      if (ask(p, it, { kind: 'hand', why: 'Karte aus der Hand verbannen', only: opts })) return false;
+      const u = it.ans; if (!b.hand.includes(u)) return true;
+      const cost = C(b.cards[u]).c; b.hand = b.hand.filter(x => x !== u); b.exh.push(u);
+      if ((cost === 'X' ? 0 : cost) >= 2) queue2front(p, e.hi, ctx);
+      return true;
+    }
+    case 'nextAttackFree': S.combat.freeAttack = true; return true;
+    case 'discountNext': b.f.discount = e.n; return true;
+    case 'slimeTap': {
+      if (!b.slimes.length) return true;
+      if (ask(p, it, { kind: 'slime', why: 'Schleim anzapfen', only: b.slimes.map(s => s.uid) })) return false;
+      const s = b.slimes.find(q => q.uid === it.ans); if (s) { drawCards(S, p, s.lv); b.energy = Math.min(6, b.energy + s.lv); } return true;
+    }
+    case 'overexert': {
+      if (!it.drawn) { drawCards(S, p, e.n); it.drawn = 1; }
+      const opts = b.hand.filter(u => u !== ctx.src && !C(b.cards[u]).unplayable && C(b.cards[u]).t !== 'T');
+      if (!opts.length) return true;
+      if (ask(p, it, { kind: 'hand', why: 'Karte gratis spielen', only: opts })) return false;
+      playCard(S, p, it.ans, null, { free: true, twiceIfAttack: true, nested: true }); return true;
+    }
+    case 'replicate': {
+      const opts = b.draw.filter(u => C(b.cards[u]).t === 'L');
+      if (!opts.length) return true;
+      if (ask(p, it, { kind: 'draw', why: 'Schleim aus dem Nachziehstapel', only: opts })) return false;
+      const u = it.ans; b.draw = b.draw.filter(x => x !== u); b.hand.push(u);
+      playCard(S, p, u, null, { free: true, growAfter: e.n > 0, nested: true }); shuffle(S, b.draw); return true;
+    }
+    case 'crush': {
+      const t = rowEnemies(S, rowOf(S, p)).sort((a, c) => c.hp - a.hp)[0] || aliveEnemies(S)[0];
+      if (t) damageEnemy(S, p, t, e.n, false);
+      b.powers = b.powers.filter(id => id !== e.pid); return true;
+    }
+  }
+  return true;
+}
+function queue2front(p, effs, ctx) { const i = p.cb.queue.indexOf(p.cb.cur); p.cb.queue.splice(i < 0 ? 0 : i + 1, 0, ...effs.map(e => ({ e, ctx }))); }
+function addBlock(S, p, n) { p.cb.block = Math.min(CHARS[p.ch].maxBlock, p.cb.block + n); }
+
+/* ---------- Schleime ---------- */
+function growSlime(S, p, s, thenCmd) {
+  if (s.lv < slimeLvMax(s)) s.lv++;
+  p.cb.slimes.forEach(o => { const pas = C(o.id).pas; if (pas && pas.onGrowCmd) commandSlime(S, p, o); });
+  if (thenCmd) commandSlime(S, p, s);
+}
+function slimeEffects(S, p, s) {
+  const lv = C(s.id).lv[Math.min(s.lv, C(s.id).lv.length) - 1] || []; const ctx = { slime: s.uid };
+  return lv.map(e => ({ e, ctx }));
+}
+// Befehl: Effekte VOR dem aktuellen Eintrag einreihen → laufen sofort, danach geht es weiter
+function commandSlime(S, p, s) { const q = p.cb.queue; const i = q.indexOf(p.cb.cur); q.splice(i < 0 ? 0 : i, 0, ...slimeEffects(S, p, s)); }
+
+/* ---------- Schaden ---------- */
+function attack(S, p, t, hits, ctx, aoe) {
+  const b = p.cb; const s = ctx.slime != null ? b.slimes.find(x => x.uid === ctx.slime) : null;
+  let bonus = s ? s.str + s.tmp : b.str;
+  if (!s && ctx.tackle) bonus += b.powers.reduce((a, id) => a + (C(id).pw.tackleBonus || 0), 0);
+  for (const h of hits) {
+    if (t.hp <= 0 || t.gone) break;
+    let d = Math.max(0, h + bonus - (!s && b.weak ? 1 : 0));
+    if (t.vuln) d *= 2;
+    damageEnemy(S, p, t, d, true);
+  }
+  if (t.vuln) t.vuln--;
+  if (!aoe) consumeAttackTokens(p, ctx);
+}
+function consumeAttackTokens(p, ctx) { if (ctx.slime == null && p.cb.weak && !ctx.weakUsed) { p.cb.weak--; ctx.weakUsed = 1; } }
+function damageEnemy(S, p, t, d, isAttack) {
+  const blk = Math.min(t.block, d); t.block -= blk; d -= blk;
+  t.hp = Math.max(0, t.hp - d);
+  const pas = EN[t.id].pas || {};
+  if (d > 0 && pas.curl && !t.curl && t.hp > 0) { t.curl = true; t.block += pas.curl; }
+  if (d > 0 && pas.angry && isAttack && t.hp > 0) t.str = Math.min(8, t.str + 1);
+  if (t.hp <= 0 && !t.gone) killEnemy(S, t);
+}
+function killEnemy(S, t) {
+  t.gone = true; t.dead = true;
+  const pas = EN[t.id].pas || {};
+  if (pas.spore) { const p = S.players[t.row]; if (p && p.cb) p.cb.vuln = Math.min(3, p.cb.vuln + 1); }
+  log(S, `Gegner besiegt.`);
+}
+function hurtPlayer(S, p, d, unblockable) {
+  if (p.hp <= 0) return 0;
+  if (!unblockable) { const blk = Math.min(p.cb.block, d); p.cb.block -= blk; d -= blk; }
+  p.hp = Math.max(0, p.hp - d);
+  if (p.hp <= 0) checkLose(S);
+  return d;
+}
+
+/* ---------- Karten spielen ---------- */
+function cardCost(S, p, u) {
+  const b = p.cb, d = C(b.cards[u]);
+  if (d.c === 'X') return b.energy;
+  let c = d.c;
+  if (d.t === 'A' && S.combat.freeAttack) return 0;
+  if (d.freeIfSpent2 && b.f.spent2) return 0;
+  if (d.retainDiscount) c -= b.hand.filter(x => x !== u && C(b.cards[x]).retain).length;
+  if (d.tackleDiscount) c -= b.hand.filter(x => x !== u && C(b.cards[x]).tackle).length;
+  if (b.f.discount && (d.t === 'P' || d.t === 'L')) c -= b.f.discount;
+  return Math.max(0, c);
+}
+function canPlay(S, p, u) {
+  const b = p.cb; if (!b || !b.hand.includes(u) || b.prompt || b.queue.length || p.ready || b.endPending) return false;
+  const d = C(b.cards[u]); if (d.unplayable || d.t === 'T') return false;
+  return cardCost(S, p, u) <= b.energy;
+}
+function playCard(S, p, u, target, opt) {
+  opt = opt || {}; const b = p.cb, id = b.cards[u], d = C(id);
+  const cost = opt.free ? 0 : cardCost(S, p, u);
+  if (!opt.free) {
+    b.energy -= cost;
+    if (d.t === 'A' && S.combat.freeAttack && d.c !== 0) S.combat.freeAttack = false;
+    if (b.f.discount && (d.t === 'P' || d.t === 'L')) b.f.discount = 0;
+  }
+  b.hand = b.hand.filter(x => x !== u);
+  const ctx = { src: u, target, tackle: !!d.tackle, x: d.c === 'X' ? cost : 0 };
+  // Gegner-Passiv: nach Fertigkeit 1 Schaden (wütender Elite)
+  if (d.t === 'S') aliveEnemies(S).filter(e => e.enraged).forEach(() => hurtPlayer(S, p, 1));
+  if (S.phase !== 'combat') return;
+  // Ablage
+  if (d.t === 'P') b.powers.push(id);
+  else if (d.t === 'L') { const s = { uid: S.uid++, id, lv: 1, str: 0, tmp: 0, card: u }; b.slimes.push(s); if (opt.growAfter) queue(S, p, [{ k: 'growCmd', n: 1 }], ctx, opt.nested); }
+  else if (d.exhaust) b.exh.push(u); else b.disc.push(u);
+  // Effekte
+  const effs = (d.t === 'L' ? d.onPlay || [] : d.e || []);
+  const times = opt.twiceIfAttack && d.t === 'A' ? 2 : (d.t === 'A' && b.powers.some(x => C(x).pw.doubleAttack) && !b.f.doubled ? (b.f.doubled = 1, 2) : 1);
+  for (let i = 0; i < times; i++) queue(S, p, effs, ctx, opt.nested);
+  // Auslöser
+  if (cost >= 2) { if (!b.f.spent2) b.f.spent2 = 1; b.slimes.forEach(s => { if (C(s.id).pas && C(s.id).pas.onSpend2Cmd) queue(S, p, [{ k: 'cmdThis', n: s.uid }], {}); }); }
+  if (d.tackle) b.powers.forEach(x => { const pw = C(x).pw; if (pw.onTackleBlock) addBlock(S, p, pw.onTackleBlock); if (pw.playbook && !b.f.playbook) { b.f.playbook = 1; drawCards(S, p, pw.playbook); b.energy = Math.min(6, b.energy + 1); } });
+  if (d.retain && b.powers.some(x => C(x).pw.retainCmdBuddy)) { const bd = b.slimes.find(s => s.buddy); if (bd) queue(S, p, [{ k: 'cmdThis', n: bd.uid }], {}); }
+  if (!opt.nested) pump(S, p);
+}
+
+/* ---------- Zugende ---------- */
+function endTurn(S, p) {
+  const b = p.cb; if (!b || p.ready || b.endPending || b.prompt || b.queue.length) return;
+  b.endPending = true;
+  b.slimes.forEach(s => { const pas = C(s.id).pas; if (pas && pas.endTurnCmd) queue(S, p, [{ k: 'cmdThis', n: s.uid }], {}); });
+  pump(S, p);
+}
+function finishTurn(S, p) {
+  const b = p.cb; b.endPending = false;
+  // Fluch-Brand (Boss), flüchtige Karten, Hand ablegen
+  const hexes = b.hand.filter(u => C(b.cards[u]).hexLoss).length;
+  if (hexes && aliveEnemies(S).some(e => (EN[e.id].pas || {}).hexBurn)) hurtPlayer(S, p, hexes, true);
+  const keep = [];
+  b.hand.forEach(u => { const d = C(b.cards[u]); if (d.ethereal) b.exh.push(u); else if (d.retain) keep.push(u); else b.disc.push(u); });
+  b.hand = keep;
+  b.slimes.forEach(s => s.tmp = 0);
+  p.ready = true;
+  if (checkLose(S)) return;
+  if (S.players.every(x => x.ready || x.hp <= 0)) enemyTurn(S);
+}
+
+/* ---------- Gegnerzug ---------- */
+function enemyTurn(S) {
+  const cb = S.combat; if (!cb || cb.over) return;
+  aliveEnemies(S).forEach(e => e.block = 0);
+  const order = aliveEnemies(S).slice().sort((a, b) => (a.all - b.all) || ((EN[a.id].pas || {}).last ? 1 : 0) - ((EN[b.id].pas || {}).last ? 1 : 0) || a.row - b.row);
+  for (const e of order) {
+    if (e.gone || e.hp <= 0) continue;
+    const acts = currentIntent(S, e);
+    e.lastDrain = 0;
+    acts.forEach(ef => enemyEffect(S, e, ef));
+    if (e.weak) e.weak--;
+    advanceCube(e);
+    if (checkLose(S) || checkEnd(S)) return;
+  }
+  S.combat.freeAttack = false;
+  startRound(S);
+}
+function currentIntent(S, e) {
+  const it = EN[e.id].intent; const d = S.combat.die;
+  if (it.t === 'one') return it.a;
+  if (it.t === 'die') return it.r[d <= 2 ? 12 : d <= 4 ? 34 : 56];
+  if (it.t === 'die3') return it.r[d <= 3 ? 123 : 456];
+  if (it.t === 'cube') return it.rows[Math.min(e.cube, it.rows.length - 1)].a;
+  return [];
+}
+function advanceCube(e) {
+  const it = EN[e.id].intent; if (it.t !== 'cube') return;
+  e.cube++;
+  if (e.cube >= it.rows.length) { const r = it.rows.findIndex(x => !x.g); e.cube = r < 0 ? it.rows.length - 1 : r; }
+}
+function targetsOf(S, e) { const al = S.players.filter(p => p.hp > 0); if (e.all) return al; const p = S.players[e.row]; return p && p.hp > 0 ? [p] : al.slice(0, 1); }
+function enemyEffect(S, e, ef) {
+  const all = S.players.filter(p => p.hp > 0 && p.cb);
+  const hit = (p, n) => { let d = Math.max(0, n + e.str - (e.weak ? 1 : 0)); if (p.cb.vuln) d *= 2; const real = hurtPlayer(S, p, d); e.lastDrain += real; };
+  const after = ps => ps.forEach(p => { if (p.cb.vuln) p.cb.vuln--; });
+  switch (ef.k) {
+    case 'dmg': { const ps = targetsOf(S, e); ps.forEach(p => hit(p, ef.n)); after(ps); break; }
+    case 'aoe': all.forEach(p => hit(p, ef.n)); after(all); break;
+    case 'aoeHits': all.forEach(p => ef.n.forEach(n => hit(p, n))); after(all); break;
+    case 'block': e.block += ef.n; break;
+    case 'str': e.str = Math.min(8, e.str + ef.n); break;
+    case 'weak': targetsOf(S, e).forEach(p => p.cb.weak = Math.min(3, p.cb.weak + ef.n)); break;
+    case 'vuln': targetsOf(S, e).forEach(p => p.cb.vuln = Math.min(3, p.cb.vuln + ef.n)); break;
+    case 'aoeWeak': all.forEach(p => p.cb.weak = Math.min(3, p.cb.weak + ef.n)); break;
+    case 'daze': targetsOf(S, e).forEach(p => addStatus(S, p, 'X_DAZE', ef.n, 'disc')); break;
+    case 'hexAll': all.forEach(p => addStatus(S, p, 'X_HEX', ef.n, S.combat.round ? 'disc' : 'draw')); break;
+    case 'summonNext': S.combat.next.push({ name: ef.n, row: e.row }); break;
+    case 'loseGold': targetsOf(S, e).forEach(p => p.gold = Math.max(0, p.gold - ef.n)); break;
+    case 'leave': e.gone = true; e.left = true; break;
+    case 'die': e.gone = true; break;
+    case 'enrage': e.enraged = true; break;
+    case 'wrath': e.wrath = true; break;
+    case 'drain': e.block += e.lastDrain; break;
+    case 'channel': S.players.forEach((p, i) => { if (p.hp > 0) summonInto(S, 'orb', i); }); break;
+  }
+}
+function addStatus(S, p, id, n, where) {
+  for (let i = 0; i < n; i++) { const u = S.uid++; p.cb.cards[u] = id; if (where === 'draw') { p.cb.draw.push(u); shuffle(S, p.cb.draw); } else p.cb.disc.push(u); }
+}
+
+/* ---------- Kampfende ---------- */
+function checkLose(S) {
+  if (S.players.some(p => p.hp <= 0)) { S.phase = 'lose'; S.combat && (S.combat.over = true); log(S, 'Die Gruppe ist gefallen.'); return true; }
+  return false;
+}
+function checkEnd(S) {
+  const cb = S.combat; if (!cb || cb.over) return cb && cb.over;
+  if (aliveEnemies(S).length || cb.next.length) return false;
+  cb.over = true;
+  // Belohnungen
+  const kind = cb.kind;
+  S.players.forEach((p, i) => {
+    const main = kind === 'boss' || kind === 'elite' ? cb.enemies[0] : cb.enemies.find(e => e.row === i && ACT1.enc.concat(ACT1.first).includes(e.id)) || cb.enemies[0];
+    const rw = EN[main.id].rw || {};
+    p.gold += rw.g || 0;
+    p.reward = { cards: drawReward(S, p, 3), rare: rw.relic || rw.rare ? drawRare(S, p, 3) : null, picked: false, gold: rw.g || 0, pot: !!rw.pot, relic: !!rw.relic };
+    p.ready = false; p.cb = null;
+  });
+  S.phase = kind === 'boss' ? 'win' : 'reward';
+  log(S, kind === 'boss' ? 'Akt 1 geschafft!' : 'Kampf gewonnen.');
+  return true;
+}
+function drawReward(S, p, n) {
+  const out = [];
+  while (out.length < n && p.rewardPile.length) {
+    const id = p.rewardPile.shift();
+    if (C(id).ticket) { p.rewardPile.push(id); const r = drawRare(S, p, 1)[0]; if (r) out.push(r); }
+    else out.push(id);
+  }
+  return out;
+}
+function drawRare(S, p, n) { const out = []; while (out.length < n && p.rarePile.length) out.push(p.rarePile.shift()); return out; }
+
+/* ---------- Aktionen (einziger Einstieg von außen) ---------- */
+function act(S, pid, a) {
+  const p = S.players.find(x => x.id === pid);
+  if (a.t === 'join') { addPlayer(S, pid, a.name, a.ch); return; }
+  if (!p) return;
+  if (a.t === 'name') { p.name = String(a.name || '').slice(0, 16) || p.name; return; }
+  if (a.t === 'start') { startRun(S); return; }
+  if (a.t === 'node' && S.phase === 'map') {
+    const opts = S.map[S.floor].opts; if (!opts.includes(a.node)) return;
+    S.floor++;
+    if (a.node === 'rest') { S.phase = 'rest'; S.players.forEach(x => { x.ready = false; x.restDone = false; }); return; }
+    startCombat(S, a.node === 'first' ? 'first' : a.node); return;
+  }
+  if (S.phase === 'combat' && p.cb) {
+    const b = p.cb;
+    if (a.t === 'play' && canPlay(S, p, a.u)) playCard(S, p, a.u, a.target);
+    else if (a.t === 'answer' && b.prompt) {
+      const pr = b.prompt, it = b.queue[0]; let ok = false;
+      if (a.v === 'stop' && pr.canStop) ok = true;
+      else if (pr.kind === 'enemy') ok = aliveEnemies(S).some(e => e.uid === a.v);
+      else if (pr.kind === 'player') ok = S.players.some(x => x.id === a.v);
+      else ok = !pr.only || pr.only.includes(a.v);
+      if (ok && it) { it.ans = a.v; b.prompt = null; pump(S, p); }
+    }
+    else if (a.t === 'end') endTurn(S, p);
+    return;
+  }
+  if (S.phase === 'reward' && p.reward && !p.ready) {
+    if (a.t === 'take' && (p.reward.cards.includes(a.id) || (p.reward.rare || []).includes(a.id))) {
+      p.deck.push(a.id);
+      if (p.reward.rare && p.reward.rare.includes(a.id)) p.reward.rare = null; else { p.reward.cards.filter(x => x !== a.id).forEach(x => p.rewardPile.push(x)); p.reward.cards = []; }
+    }
+    if (a.t === 'skip') { if (a.what === 'rare') p.reward.rare = null; else { p.reward.cards.forEach(x => p.rewardPile.push(x)); p.reward.cards = []; } }
+    if (!p.reward.cards.length && !p.reward.rare) { p.ready = true; p.reward = null; }
+    if (S.players.every(x => x.ready)) { S.phase = S.floor >= S.map.length ? 'win' : 'map'; S.players.forEach(x => x.ready = false); }
+    return;
+  }
+  if (S.phase === 'rest' && !p.ready) {
+    if (a.t === 'heal') { p.hp = Math.min(p.maxHp, p.hp + 3); p.ready = true; }
+    if (a.t === 'upgrade') { const i = p.deck.indexOf(a.id); if (i >= 0 && C(a.id).up) { p.deck[i] = C(a.id).up; p.ready = true; } }
+    if (S.players.every(x => x.ready)) { S.phase = 'map'; S.players.forEach(x => x.ready = false); }
+    return;
+  }
+  if ((S.phase === 'win' || S.phase === 'lose') && a.t === 'again') {
+    const keep = S.players.map(x => ({ id: x.id, name: x.name, ch: x.ch }));
+    Object.assign(S, newGame(S.rng)); keep.forEach(k => addPlayer(S, k.id, k.name, k.ch));
+  }
+}
+if (typeof module !== 'undefined') module.exports = { newGame, act, addPlayer, canPlay, cardCost, currentIntent, aliveEnemies };
