@@ -4,11 +4,16 @@
 // s = Einträge "label~ugcpfad~spalten~zeilen~indizes" getrennt durch ";" (indizes: "0-9,12")
 const q = new URLSearchParams(location.search);
 const per = +(q.get('per') || 6), tw = +(q.get('tw') || 250);
-const ent = (q.get('s') || '').split(';').filter(Boolean).map(e => { const [lab, p, c, r, ix] = e.split('~');
+(async () => {
+let raw = (q.get('s') || '').split(';').filter(Boolean);
+if (q.get('f')) { const tab = await (await fetch(q.get('f'))).json();
+  // sel = "2036:0,2159:0-9|..." -> Einträge aus der Tabelle
+  raw = (q.get('sel') || Object.keys(tab).filter(k => tab[k][1] * tab[k][2] > 1).map(k => k + ':0').join('|')).split('|').map(t => { const [k, ix] = t.split(':'); const e = tab[k]; return [k, e[0], e[1], e[2], ix || '0'].join('~'); }); }
+const ent = raw.map(e => { const [lab, p, c, r, ix] = e.split('~');
   const idx = []; (ix || '0').split(',').forEach(t => { const [a, b] = t.split('-').map(Number); for (let i = a; i <= (b ?? a); i++) idx.push(i); });
   return { lab, url: 'https://cdn.steamusercontent.com/ugc/' + p + '/', c: +c, r: +r, idx }; });
 const load = u => new Promise(res => { const im = new Image(); im.crossOrigin = 'anonymous'; im.onload = () => res(im); im.onerror = () => res(null); im.src = u; });
-(async () => {
+{
   const ims = await Promise.all(ent.map(e => load(e.url)));
   const tiles = []; ent.forEach((e, i) => e.idx.forEach(k => tiles.push([i, k])));
   let th = 0; ent.forEach((e, i) => { if (ims[i]) th = Math.max(th, Math.round(tw * (ims[i].height / e.r) / (ims[i].width / e.c))); });
