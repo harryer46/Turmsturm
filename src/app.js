@@ -8,7 +8,7 @@ const LS = { get(k, d) { try { const v = localStorage.getItem(k); return v == nu
 
 const IN_ARTIFACT = !!window.claude || /claudeusercontent|claude\.ai/.test(location.hostname);
 const GAME = {
-  S: null, me: LS.get('ts_pid', null), name: LS.get('ts_name', ''), mode: null, // 'solo' | 'host' | 'guest'
+  S: null, me: LS.get('ts_pid', null), name: LS.get('ts_name', ''), ch: LS.get('ts_ch', 'SB'), mode: null, // 'solo' | 'host' | 'guest'
   ui: { sel: null, zoom: null, panel: null, deck: false, importMsg: '' },
   dispatch(a) {
     if (this.mode === 'guest') { NET.sendAct({ pid: this.me, a }); this.ui.sel = null; return; }
@@ -22,8 +22,8 @@ NET.onChange = () => render();
 
 /* ---------- Start ---------- */
 function newCode() { const a = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'; let s = ''; for (let i = 0; i < 5; i++) s += a[Math.floor(Math.random() * a.length)]; return s; }
-function startSolo() { GAME.mode = 'solo'; GAME.S = newGame((Math.random() * 2 ** 31) | 0); act(GAME.S, GAME.me, { t: 'join', name: GAME.name || 'Ich' }); GAME.changed(); }
-function startHost(pw) { GAME.mode = 'host'; GAME.S = newGame((Math.random() * 2 ** 31) | 0); act(GAME.S, GAME.me, { t: 'join', name: GAME.name || 'Host' }); netJoin(newCode(), pw, true); GAME.changed(); }
+function startSolo() { GAME.mode = 'solo'; GAME.S = newGame((Math.random() * 2 ** 31) | 0); act(GAME.S, GAME.me, { t: 'join', name: GAME.name || 'Ich', ch: GAME.ch }); GAME.changed(); }
+function startHost(pw) { GAME.mode = 'host'; GAME.S = newGame((Math.random() * 2 ** 31) | 0); act(GAME.S, GAME.me, { t: 'join', name: GAME.name || 'Host', ch: GAME.ch }); netJoin(newCode(), pw, true); GAME.changed(); }
 function startGuest(code, pw) { GAME.mode = 'guest'; GAME.S = null; netJoin(code.toUpperCase().trim(), pw, false); render(); }
 function resume() { const sv = LS.get('ts_save', null); if (!sv) return; GAME.S = sv.S; GAME.mode = sv.mode; if (sv.mode === 'host') netJoin(sv.code, sv.pw, true); render(); }
 function leaveGame() { netLeave(); GAME.S = null; GAME.mode = null; NET.code = ''; render(); }
@@ -100,7 +100,7 @@ function viewStart() {
   const sv = LS.get('ts_save', null); const nImg = Object.keys(IMG).length;
   const q = new URLSearchParams(location.search); const room = q.get('room') || '';
   return `${topBar()}<main class="start">
-  <h1>Turmsturm</h1><p class="sub">Koop-Deckbuilder · Prototyp (1 Held, Akt 1)</p>
+  <h1>Turmsturm</h1><p class="sub">Koop-Deckbuilder · Prototyp (Akt 1)</p>
   <label>Dein Name<input id="nm" maxlength="16" value="${esc(GAME.name)}" placeholder="Name"></label>
   <button class="big" data-a="solo">Allein spielen</button>
   ${IN_ARTIFACT ? '<p class="hint">Testversion in Claude: nur Allein-Modus mit Platzhaltern. Multiplayer und Bild-Import funktionieren erst in der veröffentlichten Version (GitHub Pages).</p>' : `<div class="box"><b>Gruppe hosten</b><label>Gruppen-Passwort<input id="hpw" type="password" placeholder="für deine Freunde"></label><button data-a="host">Raum erstellen</button></div>
@@ -114,10 +114,27 @@ function viewLobby() {
   const link = `${location.origin}${location.pathname}?room=${NET.code}`;
   return `${topBar()}<main class="lobby"><h2>Gruppe</h2>
   ${GAME.mode !== 'solo' ? `<div class="box">Raum-Code: <b class="code">${esc(NET.code)}</b><br><small>Link (ohne Passwort): <a href="${link}">${esc(link)}</a></small><br><button data-a="copy" data-v="${esc(link)}">Link kopieren</button></div>` : ''}
-  <ul class="plist">${S.players.map(p => `<li>${esc(p.name)} <small>· ${CHARS[p.ch].label}</small>${p.id === GAME.me ? ' (du)' : ''}${p.online === false ? ' ⚠ offline' : ''}</li>`).join('')}</ul>
+  <ul class="plist">${S.players.map(p => `<li><span class="hdot" style="background:${CHARS[p.ch].color}"></span>${esc(p.name)} <small>· ${CHARS[p.ch].label}</small>${p.id === GAME.me ? ' (du)' : ''}${p.online === false ? ' ⚠ offline' : ''}</li>`).join('')}</ul>
+  ${heroPicker(S)}
   <div class="box"><b>Ascension ${S.asc}</b><small>${esc(ASC_TEXT[S.asc])}${S.asc > 1 ? ' (+ alle darunter)' : ''}</small>${host ? `<input type="range" min="0" max="13" value="${S.asc}" data-a="asc" id="ascr">` : ''}</div>
   ${host ? `<button class="big" data-a="start">Aufstieg starten</button>` : '<p>Warte auf den Host …</p>'}
   <button data-a="leave">Verlassen</button></main>`;
+}
+const HERO_LIST = [
+  { ch: 'SB' }, { ch: 'IC' },
+  { ch: 'SI', label: 'Giftklinge', blurb: 'Gift, Wurfmesser, Abwerfen' }, { ch: 'DE', label: 'Automat', blurb: 'Kugeln: Blitz, Frost, Dunkel' },
+  { ch: 'WA', label: 'Seherin', blurb: 'Haltungen Ruhe/Zorn, Wunder' }, { ch: 'HG', label: 'Geisterflamme', blurb: 'Hitzerad, Geisterflammen' },
+  { ch: 'GU', label: 'Wächter-Golem', blurb: 'Angriffs-/Verteidigungsmodus' }, { ch: 'HE', label: 'Revolverheld', blurb: 'Kammer laden, Schnellfeuer' },
+];
+function heroPicker(S) {
+  const me = S.players.find(p => p.id === GAME.me); if (!me) return '';
+  const taken = {}; S.players.forEach(p => { if (p.id !== GAME.me) taken[p.ch] = p.name; });
+  return `<div class="box"><b>Held wählen</b><div class="heroes">${HERO_LIST.map(h => {
+    const cd = CHARS[h.ch], ok = !!cd, sel = me.ch === h.ch, img = IMG['B_' + h.ch];
+    const label = cd ? cd.label : h.label, blurb = cd ? (cd.blurb || `${cd.hp} LP`) : h.blurb;
+    return `<button class="hero ${sel ? 'sel' : ''}" ${ok ? `data-a="hero" data-v="${h.ch}"` : 'disabled'} style="--hc:${cd ? cd.color : '#666'}">
+      ${img ? `<img src="${img}" alt="">` : `<span class="hph">${esc(label[0])}</span>`}
+      <b>${esc(label)}</b><small>${esc(blurb)}</small>${ok ? '' : '<em>in Arbeit</em>'}${taken[h.ch] ? `<em>auch: ${esc(taken[h.ch])}</em>` : ''}</button>`; }).join('')}</div></div>`;
 }
 const NODE = { enc: ['⚔', 'Kampf'], elite: ['💀', 'Elite'], rest: ['🔥', 'Rast'], boss: ['👑', 'Boss'], event: ['❓', 'Ereignis'], shop: ['💰', 'Händler'], treasure: ['🎁', 'Schatz'] };
 function viewMap() {
@@ -181,7 +198,9 @@ function viewCombat() {
   }).join('');
   let banner = '';
   if (pr) {
-    if (pr.kind === 'draw') banner = `<div class="prompt">${esc(pr.why)}<div class="choose">${pr.only.map(u => cardHTML(b.cards[u], { data: { a: 'drawpick', v: u } })).join('')}</div></div>`;
+    if (pr.kind === 'choice') banner = `<div class="prompt">👉 ${esc(pr.why)}<div class="choices">${pr.opts.map((o, i) => `<button data-a="ans" data-v="${i}">${esc(o)}</button>`).join('')}</div></div>`;
+    else if (pr.kind === 'die') banner = `<div class="prompt">👉 ${esc(pr.why)}<div class="choices">${[1, 2, 3, 4, 5, 6].map(i => `<button data-a="ans" data-v="${i}">🎲${i}</button>`).join('')}</div></div>`;
+    else if (pr.kind === 'draw') banner = `<div class="prompt">${esc(pr.why)}<div class="choose">${pr.only.map(u => cardHTML(b.cards[u], { data: { a: 'drawpick', v: u } })).join('')}</div></div>`;
     else banner = `<div class="prompt">👉 ${esc(pr.why)}${pr.canStop ? ' <button data-a="stop">Fertig</button>' : ''}</div>`;
   } else if (GAME.ui.sel != null) banner = `<div class="prompt">👉 Ziel antippen <button data-a="unsel">Abbrechen</button></div>`;
   const waiting = p.ready ? `<div class="prompt soft">Warte auf die anderen … (${S.players.filter(x => x.ready).length}/${S.players.length})</div>` : '';
@@ -320,6 +339,8 @@ document.addEventListener('click', e => {
     }
     case 'slime': if (p.cb.prompt && p.cb.prompt.kind === 'slime') GAME.dispatch({ t: 'answer', v: +v }); else { u.zoom = p.cb.slimes.find(s => s.uid === +v).id; render(); } break;
     case 'drawpick': GAME.dispatch({ t: 'answer', v: +v }); break;
+    case 'ans': GAME.dispatch({ t: 'answer', v: +v }); break;
+    case 'hero': GAME.ch = v; LS.set('ts_ch', v); GAME.dispatch({ t: 'char', v }); break;
     case 'pickp': if (p.cb && p.cb.prompt && p.cb.prompt.kind === 'player') GAME.dispatch({ t: 'answer', v }); break;
     case 'stop': GAME.dispatch({ t: 'answer', v: 'stop' }); break;
     case 'unsel': u.sel = null; render(); break;

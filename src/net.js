@@ -38,7 +38,7 @@ async function netJoin(code, pw, asHost) {
   NET.onChange();
 }
 const PEER_PID = {};
-function hello() { NET.sendHello({ pid: GAME.me, name: GAME.name, ch: 'SB' }); }
+function hello() { NET.sendHello({ pid: GAME.me, name: GAME.name, ch: GAME.ch }); }
 function markOnline() { const on = new Set(Object.entries(PEER_PID).filter(([k]) => NET.peers.has(k)).map(([, v]) => v)); GAME.S.players.forEach(p => p.online = p.id === GAME.me || on.has(p.id)); }
 function netBroadcast() { if (!NET.room || !NET.host) return; GAME.S.stamp = (GAME.S.stamp || 0) + 1; NET.sendState({ S: GAME.S }); }
 function netLeave() { try { NET.room && NET.room.leave(); } catch (e) { } NET.room = null; NET.peers.clear(); NET.hostPeer = null; NET.status = 'aus'; }

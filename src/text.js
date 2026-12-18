@@ -9,7 +9,7 @@ function descEff(e) {
   const CT = { retainInHand: 'wenn Behalten-Karte in der Hand', tackleInHand: 'wenn Rempler in der Hand', retainedLast: 'wenn letzten Zug behalten', noAttackInHand: 'wenn kein Angriff in der Hand', hp4: 'wenn du 4 LP oder weniger hast', noBlock: 'wenn du keinen Block hast', hp5: 'ab 5 LP', hand2: 'wenn 2 oder weniger Handkarten' };
   const c = e.if && CT[e.if] ? ` (${CT[e.if]})` : '';
   switch (e.k) {
-    case 'dmg': return `${e.n} ${ICON.dmg}` + c;
+    case 'dmg': return `${e.n} ${ICON.dmg}` + (e.strMult ? ` (jede 💪 zählt ${e.strMult}×)` : '') + (e.onKill ? ` · tötet es: ${e.onKill.map(descEff).join(', ')}` : '') + c;
     case 'hits': return `${n2(e.n)} ${ICON.dmg} (Treffer)` + c;
     case 'aoe': return `${e.n} ${ICON.dmg} an alle in deiner Reihe` + c;
     case 'block': return `${e.n} ${ICON.block}` + c;
@@ -39,7 +39,7 @@ function descEff(e) {
     case 'overexert': return `Ziehe ${e.n}, dann spiele eine Handkarte gratis (Angriffe doppelt)`;
     case 'replicate': return 'Spiele einen Schleim aus dem Nachziehstapel gratis' + (e.n ? ' und lass ihn wachsen' : '');
   }
-  return e.k;
+  return (typeof EFF2 !== 'undefined' && EFF2[e.k]) ? EFF2[e.k](e) + c : e.k;
 }
 const PW_TEXT = {
   tackleBonus: n => `Rempler: +${n} ${ICON.dmg} je Treffer`, onTackleBlock: n => `Nach jedem Rempler: +${n} ${ICON.block}`,
@@ -58,11 +58,16 @@ function cardLines(id) {
   if (d.tackle) L.push('〔Rempler〕');
   if (d.retain) L.push('Behalten');
   if (d.t === 'L') { d.lv.forEach((l, i) => L.push(`St.${i + 1}: ${l.map(descEff).join(', ')}`)); if (d.onPlay) L.push('Beim Ausspielen: ' + d.onPlay.map(descEff).join(', ')); if (d.pas) for (const k in d.pas) L.push(PAS_TEXT[k] || k); }
-  else if (d.t === 'P') { for (const k in d.pw) L.push(PW_TEXT[k] ? PW_TEXT[k](d.pw[k]) : k); }
+  else if (d.t === 'P') { for (const k in d.pw || {}) L.push(PW_TEXT[k] ? PW_TEXT[k](d.pw[k]) : k); (d.e || []).forEach(e => L.push('Beim Ausspielen: ' + descEff(e))); }
   else (d.e || []).forEach(e => L.push(descEff(e)));
   if (d.freeIfSpent2) L.push('Kostet 0, wenn du diesen Zug 2+ ⚡ für eine andere Karte ausgegeben hast');
   if (d.retainDiscount) L.push('−1 Kosten je Behalten-Karte in der Hand');
   if (d.tackleDiscount) L.push('−1 Kosten je anderem Rempler in der Hand');
+  if (d.playIf === 'allAttacks') L.unshift('Nur spielbar, wenn alle Handkarten Angriffe sind');
+  if (d.playIf === 'drawEmpty') L.unshift('Nur spielbar bei leerem Nachziehstapel');
+  if (d.costIfLost != null) L.push(`Kostet ${d.costIfLost}, wenn du in diesem Kampf LP verloren hast`);
+  if (d.onExhaust) L.push('Wird sie verbannt: ' + d.onExhaust.map(descEff).join(', '));
+  if (d.ethereal) L.push('Flüchtig');
   if (d.exhaust) L.push('Verbannen');
   return L;
 }
@@ -118,3 +123,26 @@ function relicText(id) {
 function potionText(id) { const P = POTIONS[id]; if (!P) return id; if (P.fairy) return `Fällst du auf 0 LP: stattdessen ${P.fairy} LP`; return (P.a || []).map(descEff2).join(', ') + (P.outOfCombat ? ' (auch außerhalb des Kampfes)' : '') + (P.approx ? ' (vereinfacht)' : ''); }
 const EFF2 = { heal: e => `+${e.n} LP`, gold: e => `+${e.n} Gold`, tempStr: e => `+${e.n} 💪 bis Zugende`, tempStrAttack: e => `+${e.n} 💪 für einen Angriff`, str: e => `+${e.n} 💪`, blockAll: e => `${e.n} 🛡 an alle (solo 3)`, capLoss: () => 'Diese Runde max. 1 LP Verlust', nextAttackTwice: () => 'Nächster Angriff doppelt', nextSkillTwice: () => 'Nächste Fertigkeit doppelt', nextAttackFreeSelf: () => 'Nächster Angriff kostet 0', nextFree: () => 'Nächste Karte kostet 0', nextCostOne: () => 'Nächste Karte kostet 1', keepBlock: () => 'Block bleibt', retainAll: () => 'Alle Karten behalten', cubes: e => `${e.n} Würfel → je 1 ⚡`, selfDaze: e => `${e.n} Benommen`, loseHp: e => `−${e.n} LP`, maxHp: e => `+${e.n} max. LP`, cleanse: () => 'Schwäche/Verwundbar entfernen', drawPerExhaust: () => 'Ziehe je verbannter Karte', drawTo: e => `Ziehe bis ${e.n} Handkarten`, allDraw: e => `Alle ziehen ${e.n} (solo ${e.n * 2})`, blockPerAttackInHand: e => `${e.n} 🛡 je Angriff in der Hand`, dmgGold: e => `${e.n} ⚔ (+5 ab 7 Gold)`, dmgGoldAll: () => 'Schaden = dein Gold', aoeRow: e => `${e.n} ⚔ an eine Reihe`, byDie: () => 'Je nach Würfel: 4 ⚔ / ziehe 3 / +2 ⚡', setDie: () => 'Würfel frei festlegen', discardN: e => `${e.n} Karten abwerfen`, exhaustHandOpt: e => `Bis zu ${e.n} Handkarten verbannen` + (e.then ? ' → ' + e.then.map(descEff2).join(', ') : ''), exhaustStatusDraw: () => 'Status/Flüche verbannen, je 1 ziehen', exhaustToHand: () => 'Verbannte Karte zurück (kostet 0)', discardToHand: () => 'Abgelegte Karte zurück (kostet 0)', scry: e => `Vorschau ${e.n}`, playTop: e => `Spiele die obersten ${e.n} gratis`, transformHand: () => 'Handkarte verwandeln', potion: e => `${e.n} Trank`, discardPotion: () => 'Trank abwerfen', hpFloor: e => `LP unter ${e.n} → ${e.n}`, hits: e => `${e.n.join('+')} ⚔` };
 function descEff2(e) { return EFF2[e.k] ? EFF2[e.k](e) : descEff(e); }
+
+Object.assign(EFF2, {
+  exhaustPick: e => `Verbanne ${e.n} Handkarte${e.n > 1 ? 'n' : ''}`, selfToTop: () => 'Diese Karte oben auf den Nachziehstapel',
+  discToTop: () => 'Lege eine Karte aus dem Ablagestapel oben auf den Nachziehstapel', dmgBlock: () => `${ICON.dmg} = dein Block`,
+  dmgPerStrike: e => `${e.n} ${ICON.dmg}, +${e.per || 1} je anderer „Schlag“-Karte in der Hand`,
+  flameBarrier: e => `${e.n} Schaden an jeden Gegner deiner Reihe je angekündigtem Angriff`, noDraw: () => 'Diesen Zug keine weiteren Karten ziehen',
+  strAnyDie: e => `+${e.n} 💪 an einen Spieler, wenn der Würfel 1–${e.max} zeigt`, aoeX: e => `X${e.n ? '+' + e.n : ''}× 1 ${ICON.dmg} an alle in deiner Reihe`,
+  dazeDraw: e => `${e.n} ${ICON.daze} in deinen Nachziehstapel`, selfDaze: e => `${e.n} ${ICON.daze} in deinen Ablagestapel`, aoeVuln: e => `${e.n} ${ICON.vuln} an alle in deiner Reihe`,
+  fiendFire: e => `Verbanne deine Hand; je Karte ${e.n} ${ICON.dmg}`, exhume: () => 'Nimm eine Karte aus dem Verbannt-Stapel auf die Hand',
+  doubleStr: () => 'Verdopple deine 💪 (max. 8)', doubleBlock: () => 'Verdopple deinen Block (max. 20)',
+  secondWind: e => `Verbanne alle Nicht-Angriffe der Hand; je Karte ${e.n} ${ICON.block}`, playTopExhaust: () => 'Ziehe 1 und spiele sie gratis; danach verbannt (außer Kraft)',
+  choose: e => e.opts.map(o => o.map(descEff).join(' + ')).join(' – oder – '), loseHp: e => `Verliere ${e.n} LP`,
+  handToTop: () => 'Lege eine Handkarte oben auf den Nachziehstapel', blockPerAttackInHand: e => `${e.n} ${ICON.block} je Angriff in der Hand`,
+  dmgPerExhaust: e => `${e.n} ${ICON.dmg} je Karte im Verbannt-Stapel`, nextAttackTwice: () => 'Dein nächster Angriff diesen Zug wirkt doppelt',
+});
+Object.assign(PW_TEXT, {
+  onExhaustBlock: n => `Verbannst du eine Karte: +${n} ${ICON.block}`, onExhaustDraw: n => `Verbannst du eine Karte: ziehe ${n}`,
+  onExhaustRow: n => `Verbannst du eine Karte: ${n} Schaden an eine Reihe`, onStatusDraw: n => `Ziehst du einen Status: ziehe ${n}`,
+  onStatusRow: n => `Ziehst du Status oder Fluch: ${n} Schaden an eine Reihe`, endBlock: n => `Zugende: +${n} ${ICON.block}`,
+  endRow: n => `Zugende: ${n} Schaden an eine Reihe (vereinfacht: automatisch)`, barricade: () => 'Block verfällt nicht (max. 20)',
+  startStr: n => `Zugbeginn: +${n} 💪`, onBlockDmg: n => `Erhältst du Block: ${n} Schaden an einen Gegner deiner Reihe`,
+  corruption: () => 'Fertigkeiten kosten 0 und werden verbannt',
+});

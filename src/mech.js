@@ -155,7 +155,7 @@ const RARE_POOL = Object.keys(CARDS).filter(k => k.startsWith('38_'));
 const STARTER = ['48_00', '48_01', '48_02', '48_02', '48_02', '48_02', '48_06', '48_06', '48_06', '48_06'];
 
 const CHARS = {
-  SB: { label: 'Schleim-Boss', hp: 9, energy: 3, maxBlock: 10, buddy: '48_10', starter: STARTER, reward: REWARD_POOL, rare: RARE_POOL, color: '#3fa34d' },
+  SB: { label: 'Schleim-Boss', hp: 9, energy: 3, maxBlock: 10, buddy: '48_10', starter: STARTER, reward: REWARD_POOL, rare: RARE_POOL, color: '#3fa34d', blurb: '9 LP · Schleime wachsen lassen & befehligen' },
 };
 
 /* ---------- Gegner Akt 1 ----------

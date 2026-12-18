@@ -68,13 +68,14 @@ function parseModFile(buf) {
 /* ---------- Mod-Datei besorgen ---------- */
 function importCfg() { try { return JSON.parse(localStorage.getItem(IMPORT_CFG_KEY) || '{}'); } catch (e) { return {}; } }
 function cdnUrl(u) { return String(u).replace(/^http:/, 'https:').replace('steamusercontent-a.akamaihd.net', 'cdn.steamusercontent.com').replace('cloud-3.steamusercontent.com', 'cdn.steamusercontent.com'); }
-async function fetchModFile(status) {
+async function fetchModFile(status, M) {
+  M = M || { id: MOD_ID, fallback: MOD_FILE_FALLBACK };
   const cfg = importCfg();
   let url = null;
   if (cfg.worker) {
-    try { status('Frage aktuellen Download-Link bei Steam an …'); const r = await fetch(cfg.worker.replace(/\/$/, '') + '/?id=' + MOD_ID); const j = await r.json(); url = j.file_url || null; } catch (e) { console.warn('Worker', e); }
+    try { status('Frage aktuellen Download-Link bei Steam an …'); const r = await fetch(cfg.worker.replace(/\/$/, '') + '/?id=' + M.id); const j = await r.json(); url = j.file_url || null; } catch (e) { console.warn('Worker', e); }
   }
-  url = url || MOD_FILE_FALLBACK;
+  url = url || M.fallback;
   status('Lade Mod-Datei von Steam …');
   const r = await fetch(cdnUrl(url));
   if (!r.ok) throw new Error('Steam antwortet mit ' + r.status + ' (Mod evtl. aktualisiert – Datei manuell wählen)');
@@ -82,7 +83,8 @@ async function fetchModFile(status) {
 }
 
 /* ---------- Zuordnung Karte → Bogen ---------- */
-function locateFaces(mod) {
+function locateFaces(mod, MAP) {
+  MAP = MAP || IMGMAP;
   const byGuid = {}, byUgc = {};
   (function walk(list, decks) {
     for (const o of list || []) {
@@ -99,8 +101,8 @@ function locateFaces(mod) {
     }
   })(mod.ObjectStates, {});
   const out = {}; let miss = 0;
-  for (const id in IMGMAP) {
-    const m = IMGMAP[id];
+  for (const id in MAP) {
+    const m = MAP[id];
     const loc = m.g.map(g => byGuid[g]).find(Boolean) || byUgc[m.u + ':' + m.i];
     if (loc) out[id] = loc; else miss++;
   }
@@ -128,27 +130,39 @@ async function cutFaces(sheetBlob, list) {
 }
 async function runImport(status, fileBuf) {
   if (navigator.storage && navigator.storage.persist) { try { await navigator.storage.persist(); } catch (e) { } }
-  const buf = fileBuf || await fetchModFile(status);
-  status('Lese Mod-Datei …');
-  const mod = parseModFile(buf);
-  const { faces, miss } = locateFaces(mod);
+  const MODS = [{ key: 'df', id: MOD_ID, fallback: MOD_FILE_FALLBACK, map: IMGMAP }];
+  if (typeof IMGMAP_BASE !== 'undefined') MODS.push({ key: 'base', id: MOD_BASE_ID, fallback: MOD_BASE_FALLBACK, map: IMGMAP_BASE });
+  let missAll = 0;
+  for (const M of MODS) {
+    let buf; try { buf = (M.key === 'df' && fileBuf) || await fetchModFile(status, M); } catch (e) { if (M.key === 'df') throw e; console.warn('Basis-Mod', e); status('Basis-Mod nicht erreichbar – überspringe'); continue; }
+    status(`Lese Mod-Datei (${M.key === 'df' ? 'Erweiterung' : 'Grundspiel'}) …`);
+    missAll += await importMod(status, parseModFile(buf), M);
+  }
+  const total = await loadStoredImages();
+  status(`Fertig: ${total} Bilder gespeichert` + (missAll ? ` · ${missAll} nicht gefunden (bleiben Platzhalter)` : ''));
+  return total;
+}
+async function importMod(status, mod, M) {
+  const { faces, miss } = locateFaces(mod, M.map);
   const bySheet = {};
   for (const id in faces) (bySheet[faces[id].url] = bySheet[faces[id].url] || []).push({ id, loc: faces[id] });
   const sheets = Object.keys(bySheet); let n = 0, done = 0;
   for (const url of sheets) {
-    n++; status(`Lade Kartenbogen ${n}/${sheets.length} …`);
+    n++; status(`${M.key === 'df' ? 'Erweiterung' : 'Grundspiel'}: Kartenbogen ${n}/${sheets.length} …`);
     const r = await fetch(url); if (!r.ok) { console.warn('Bogen fehlt', url); continue; }
     await cutFaces(await r.blob(), bySheet[url]); done += bySheet[url].length;
   }
   // Marker (Stärke, Schwäche, Verwundbar, Block, Gold) aus dem Mod
-  const TOKENS = { str: '3b822e', vuln: 'aa75dd', block: 'd73e70', weak: 'cccbf7', gold: '14c55c' };
+  if (M.key === 'df') { const TOKENS = { str: '3b822e', vuln: 'aa75dd', block: 'd73e70', weak: 'cccbf7', gold: '14c55c' };
   { const byG = {}; (function walk(list) { for (const o of list || []) { if (o.GUID) byG[o.GUID] = o; walk(o.ContainedObjects); } })(mod.ObjectStates);
     for (const k in TOKENS) { const o = byG[TOKENS[k]]; const u = o && o.CustomImage && o.CustomImage.ImageURL; if (!u) continue;
       try { const r = await fetch(cdnUrl(u)); if (!r.ok) continue; const img = await loadImage(await r.blob()); const tw = Math.min(160, img.width), th = Math.round(tw * img.height / img.width);
         const cv = document.createElement('canvas'); cv.width = tw; cv.height = th; cv.getContext('2d').drawImage(img, 0, 0, tw, th); const blob = await new Promise(res => cv.toBlob(res, 'image/png')); if (blob) await idbPut('T_' + k, blob); } catch (e) { } } }
+  }
   // Spielbretter der Helden
   const byGuid = {}; (function walk(list) { for (const o of list || []) { if (o.GUID) byGuid[o.GUID] = o; walk(o.ContainedObjects); } })(mod.ObjectStates);
   for (const ch in BOARDS) {
+    if ((BOARDS[ch].mod || 'df') !== M.key) continue;
     const o = byGuid[BOARDS[ch].guid]; const u = o && o.CustomImage && o.CustomImage.ImageURL; if (!u) continue;
     status('Lade Spielbrett …');
     try {
@@ -158,8 +172,6 @@ async function runImport(status, fileBuf) {
       const blob = await new Promise(res => cv.toBlob(res, 'image/jpeg', 0.88)); if (blob) await idbPut('B_' + ch, blob);
     } catch (e) { console.warn('Brett', ch, e); }
   }
-  const total = await loadStoredImages();
-  status(`Fertig: ${total} Bilder gespeichert` + (miss ? ` · ${miss} nicht gefunden (bleiben Platzhalter)` : ''));
-  return total;
+  return miss;
 }
 async function clearImages() { await idbClear(); for (const k in IMG) { URL.revokeObjectURL(IMG[k]); delete IMG[k]; } }

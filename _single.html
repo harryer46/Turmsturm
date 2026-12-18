@@ -1,0 +1,1409 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
+<meta name="theme-color" content="#14161c">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="robots" content="noindex, nofollow">
+<title>Turmsturm</title>
+<meta name="claude:search" content="Koop-Deckbuilder-Prototyp für das Handy: Karten ausspielen, Gegner in Reihen bekämpfen, Schleime wachsen lassen und befehligen, über eine Karte mit Kampf, Elite, Rast und Boss aufsteigen. Dunkle Oberfläche mit Karten-Platzhaltern. Roguelike-Kartenspiel, Deckbuilding.">
+<style>
+:root { --bg: #14161c; --pan: #1e2129; --pan2: #272b35; --tx: #e8e6df; --mu: #9aa0ab; --acc: #e0b24a; --ok: #59b36a; --bad: #d0534c; --blue: #4a90d0; --safe-b: env(safe-area-inset-bottom); --safe-t: env(safe-area-inset-top); }
+* { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+html, body { margin: 0; height: 100%; background: var(--bg); color: var(--tx); font: 15px/1.35 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; overscroll-behavior: none; }
+body { padding-top: var(--safe-t); }
+#app { min-height: 100%; display: flex; flex-direction: column; max-width: 640px; margin: 0 auto; }
+header { display: flex; align-items: center; gap: 8px; padding: 6px 10px; background: var(--pan); position: sticky; top: 0; z-index: 5; }
+header .logo { font-weight: 700; color: var(--acc); letter-spacing: .5px; }
+header .grow { flex: 1; } header .net { font-size: 12px; color: var(--mu); } header .net.on { color: var(--ok); }
+header .die, header .rnd { background: var(--pan2); padding: 2px 8px; border-radius: 10px; font-size: 13px; }
+main { flex: 1; padding: 10px; padding-bottom: calc(10px + var(--safe-b)); display: flex; flex-direction: column; gap: 8px; }
+h1, h2, h3, h4 { margin: 4px 0; } h1 { color: var(--acc); }
+button { font: inherit; color: var(--tx); background: var(--pan2); border: 1px solid #3a3f4b; border-radius: 10px; padding: 9px 14px; }
+button:active { transform: scale(.97); } button:disabled { opacity: .4; }
+button.big { background: var(--acc); color: #1b1b1b; font-weight: 700; padding: 13px; font-size: 17px; border: 0; }
+button.ghost { background: none; } button.ic { padding: 4px 10px; font-size: 18px; }
+input { width: 100%; font: inherit; padding: 9px; margin-top: 3px; border-radius: 8px; border: 1px solid #3a3f4b; background: #0f1116; color: var(--tx); }
+label { display: block; font-size: 13px; color: var(--mu); }
+.box { background: var(--pan); border-radius: 12px; padding: 10px; display: flex; flex-direction: column; gap: 7px; }
+.hint { color: var(--mu); font-size: 12px; } .sub { color: var(--mu); margin-top: -4px; }
+.start { gap: 10px; } .code { font-size: 24px; letter-spacing: 3px; color: var(--acc); }
+.plist { padding-left: 18px; }
+.party { display: flex; flex-wrap: wrap; gap: 5px; }
+.chip { background: var(--pan); border-radius: 12px; padding: 3px 8px; font-size: 12px; } .chip.me { outline: 1px solid var(--acc); }
+.chip.pick, .pick { outline: 2px solid var(--acc) !important; animation: pulse 1s infinite; }
+@keyframes pulse { 50% { outline-color: transparent; } }
+.bd { font-weight: 600; font-size: 11px; background: #0007; border-radius: 6px; padding: 0 4px; margin-left: 2px; } .bd.blk { color: #9cd0ff; }
+/* Karte */
+.map .floor { display: flex; gap: 6px; align-items: center; padding: 5px; border-radius: 10px; } .floor.cur { background: var(--pan); } .floor.done { opacity: .35; }
+.floor .fl { width: 22px; color: var(--mu); font-size: 12px; } .node { font-size: 15px; } .floor.cur .node { flex: 1; }
+/* Kampf */
+.combat { gap: 6px; padding-top: 6px; }
+.field { display: flex; flex-direction: column; gap: 6px; }
+.row { background: var(--pan); border-radius: 10px; padding: 5px; } .row.mine { outline: 1px solid #e0b24a55; } .row.other { opacity: .85; }
+.rlab { font-size: 11px; color: var(--mu); margin-bottom: 3px; }
+.elist { display: flex; gap: 6px; overflow-x: auto; }
+.enemy { position: relative; width: 108px; flex: 0 0 auto; border-radius: 8px; overflow: hidden; background: #2c303a; }
+.enemy.boss { width: 190px; } .other .enemy { width: 80px; } .other .enemy .intent { font-size: 11px; }
+.enemy img { width: 100%; display: block; }
+.eph { min-height: 70px; padding: 5px; font-size: 12px; font-weight: 600; display: flex; flex-direction: column; gap: 3px; } .eph small { font-weight: 400; color: var(--mu); font-size: 10px; }
+.ebar { display: flex; align-items: center; gap: 2px; padding: 2px 3px; background: #000a; }
+.hp { flex: 1; height: 14px; background: #3a1414; border-radius: 4px; position: relative; overflow: hidden; } .hp i { position: absolute; inset: 0 auto 0 0; background: var(--bad); }
+.hp span { position: absolute; inset: 0; font-size: 10px; font-weight: 700; padding-left: 4px; line-height: 14px; }
+.intent { font-size: 13px; padding: 2px 4px; background: #000c; text-align: center; font-weight: 600; }
+.slimes { display: flex; gap: 5px; overflow-x: auto; min-height: 10px; }
+.slime { width: 64px; flex: 0 0 auto; background: #24402a; border-radius: 8px; overflow: hidden; font-size: 10px; }
+.slime img { width: 100%; display: block; } .sph { padding: 4px; min-height: 40px; } .lv { text-align: center; color: #9be08f; background: #000a; }
+.prompt { background: #3d3214; border: 1px solid var(--acc); border-radius: 10px; padding: 7px 10px; font-weight: 600; } .prompt.soft { background: var(--pan); border-color: #3a3f4b; font-weight: 400; }
+.prompt button { padding: 4px 10px; margin-left: 6px; }
+.me { margin-top: auto; display: flex; align-items: center; gap: 8px; flex-wrap: wrap; background: var(--pan); border-radius: 10px; padding: 6px 8px; }
+.hpbig { font-weight: 700; color: #ff9a8f; } .en { color: #ffd257; letter-spacing: -2px; } .en small { letter-spacing: 0; color: var(--mu); margin-left: 4px; }
+.piles, .pw { font-size: 12px; color: var(--mu); } .end { margin-left: auto; background: var(--blue); border: 0; font-weight: 700; }
+.hand { display: flex; gap: 6px; overflow-x: auto; padding: 6px 2px 4px; scroll-snap-type: x proximity; }
+/* Karten */
+.card { position: relative; flex: 0 0 auto; width: 27vw; max-width: 140px; aspect-ratio: 744/1039; border-radius: 9px; overflow: hidden; background: #2a2e38; border: 2px solid #444a57; scroll-snap-align: start; user-select: none; -webkit-user-select: none; }
+.card img { width: 100%; height: 100%; object-fit: cover; display: block; pointer-events: none; }
+.card.t-A { border-color: #a5493f; } .card.t-S { border-color: #4a7fb0; } .card.t-P { border-color: #b8913a; } .card.t-L { border-color: #4b9a4f; } .card.t-X { border-color: #666; }
+.card.has-img { border-color: transparent; }
+.card.no { opacity: .55; } .card.sel { transform: translateY(-8px); outline: 3px solid var(--acc); }
+.ph-top { display: flex; gap: 4px; align-items: center; padding: 4px; background: #0005; }
+.cost { background: #2d6b3a; border-radius: 50%; min-width: 22px; height: 22px; display: grid; place-items: center; font-weight: 700; font-size: 13px; }
+.cost.mod { position: absolute; top: 3px; left: 3px; background: var(--acc); color: #222; }
+.ph-name { font-size: 11px; font-weight: 700; }
+.ph-type { font-size: 10px; color: var(--mu); text-align: center; padding: 2px; }
+.ph-body { font-size: 11px; padding: 4px 6px; display: flex; flex-direction: column; gap: 3px; text-align: center; }
+.choose { display: flex; flex-wrap: wrap; gap: 8px; justify-content: center; } .choose .card { width: 28vw; max-width: 170px; }
+.ups { display: flex; flex-direction: column; gap: 8px; } .up { display: flex; align-items: center; gap: 6px; background: var(--pan); border-radius: 10px; padding: 6px; } .up .card { width: 24vw; max-width: 130px; }
+/* Overlay */
+.ov { position: fixed; inset: 0; background: #000d; z-index: 20; display: flex; flex-direction: column; align-items: center; justify-content: center; padding: 16px; gap: 10px; }
+.ov.scroll { justify-content: flex-start; overflow-y: auto; }
+.card.zoom { width: 78vw; max-width: 380px; }
+.panel { background: var(--pan); border-radius: 14px; padding: 14px; width: 100%; max-width: 520px; display: flex; flex-direction: column; gap: 8px; }
+.panel .status { color: var(--acc); font-size: 13px; }
+.file { display: inline-block; background: var(--pan2); border: 1px solid #3a3f4b; border-radius: 10px; padding: 9px 14px; color: var(--tx); font-size: 15px; } .file input { display: none; }
+.ezoom { max-width: 92vw; text-align: center; } .ezoom img { max-width: 92vw; max-height: 60vh; border-radius: 10px; }
+
+</style>
+</head>
+<body>
+<div id="app"></div>
+<script>
+/* TURN-Fallback für Spieler ohne Direktverbindung (gleiche Zugangsdaten wie Pocket Peasants).
+   Optional: im Menü eine TURN-API-URL (z. B. Cloudflare-Worker) eintragen. */
+'use strict';
+const TURN_CONFIG = {
+  servers: [{
+    urls: ['stun:stun.relay.metered.ca:80', 'turn:standard.relay.metered.ca:80', 'turn:standard.relay.metered.ca:80?transport=tcp', 'turn:standard.relay.metered.ca:443', 'turns:standard.relay.metered.ca:443?transport=tcp'],
+    username: 'e084faa1be6656e0573d15ac', credential: 'U/NOr2hgyY3z41Tf'
+  }]
+};
+
+</script>
+<script>
+/* =====================================================================
+   SPIELMECHANIKEN (nur Regeln & Zahlen, neutrale IDs, keine Original-
+   namen, -texte oder -bilder). IDs = Bogen_Index aus der Mod-Datei.
+   Effekt-Kürzel:
+     dmg n · hits [..] · aoe n · block n · blockAny n · draw n · energy n
+     weak n · vuln n · aoeWeak n · grow n · growUpTo n · cmd n · cmdUpTo n
+     cmdAll · cmdX · cmdOneX · growCmd · slimeStr n · slimeStrTempCmd n
+     dmgPerSlime n · blockPerSlime n · blockX n · exhaustHand{hi:[..]}
+     nextAttackFree · discountNext n · slimeTap · overexert n · replicate
+   ===================================================================== */
+'use strict';
+const E = (k, n, x) => (x ? Object.assign({ k, n }, x) : { k, n });
+
+/* ---------- Spielerkarten: Charakter „Schleim-Boss“ (Platzhalter-Code SB) ---------- */
+const CARDS = {
+  // Starter
+  '48_00': { t: 'A', c: 2, e: [E('dmg', 2), E('grow', 1)], up: '52_00' },
+  '52_00': { t: 'A', c: 2, e: [E('dmg', 4), E('grow', 1)] },
+  '48_01': { t: 'S', c: 1, e: [E('cmd', 1)], up: '52_01' },
+  '52_01': { t: 'S', c: 1, e: [E('cmdUpTo', 2)] },
+  '48_02': { t: 'S', c: 1, e: [E('block', 1)], up: '52_02', basic: 'def' },
+  '52_02': { t: 'S', c: 1, e: [E('blockAny', 2)], basic: 'def' },
+  '48_06': { t: 'A', c: 1, e: [E('dmg', 1)], up: '52_06', basic: 'str' },
+  '52_06': { t: 'A', c: 1, e: [E('dmg', 2)], basic: 'str' },
+  // Kampfgefährte (startet im Spiel)
+  '48_10': { t: 'L', c: 0, maxLv: 2, lv: [[E('dmg', 1)], [E('dmg', 2)]], pas: { endTurnCmd: 1 }, buddy: 1 },
+
+  // Belohnungsstapel (gemein/ungewöhnlich)
+  '43_00': { t: 'L', c: 3, lv: [[E('dmg', 1), E('block', 1)], [E('dmg', 2), E('block', 1)], [E('dmg', 2), E('block', 2)]], onPlay: [E('dmg', 4), E('block', 2)], up: '36_00' },
+  '36_00': { t: 'L', c: 3, lv: [[E('dmg', 2), E('block', 1)], [E('dmg', 3), E('block', 1)], [E('dmg', 3), E('block', 2)]], onPlay: [E('dmg', 4), E('block', 2)] },
+  '43_01': { t: 'L', c: 0, lv: [[E('dmg', 1)], [E('dmg', 2)], [E('dmg', 3)]], pas: { onGrowCmd: 1 }, up: '36_01' },
+  '36_01': { t: 'L', c: 0, lv: [[E('dmg', 1)], [E('dmg', 3)], [E('dmg', 5)]], pas: { onGrowCmd: 1 } },
+  '43_02': { t: 'L', c: 1, lv: [[E('dmg', 2)], [E('dmg', 3)], [E('dmg', 4)]], onPlay: [E('dmg', 2)], up: '36_02' },
+  '36_02': { t: 'L', c: 1, lv: [[E('dmg', 3)], [E('dmg', 4)], [E('dmg', 5)]], onPlay: [E('dmg', 2)] },
+  '43_04': { t: 'L', c: 1, lv: [[E('aoe', 1)], [E('aoe', 1)], [E('aoe', 2)]], pas: { endTurnCmd: 1 }, up: '36_04' },
+  '36_04': { t: 'L', c: 1, lv: [[E('aoe', 1)], [E('aoe', 2)], [E('aoe', 3)]], pas: { endTurnCmd: 1 } },
+  '43_05': { t: 'L', c: 1, lv: [[E('dmg', 2)], [E('dmg', 3)], [E('dmg', 4)]], pas: { onSpend2Cmd: 1 }, up: '36_05' },
+  '36_05': { t: 'L', c: 1, lv: [[E('dmg', 3)], [E('dmg', 4)], [E('dmg', 5)]], pas: { onSpend2Cmd: 1 } },
+  '43_06': { t: 'L', c: 1, retain: 1, lv: [[E('dmg', 2)], [E('dmg', 3)], [E('dmg', 3), E('weak', 1)]], onPlay: [E('aoeWeak', 1)], up: '36_06' },
+  '36_06': { t: 'L', c: 1, retain: 1, lv: [[E('dmg', 3)], [E('dmg', 4)], [E('dmg', 4), E('weak', 1)]], onPlay: [E('aoeWeak', 1)] },
+  '43_07': { t: 'L', c: 2, lv: [[E('block', 1)], [E('block', 2)], [E('block', 3)]], onPlay: [E('blockAny', 3)], up: '36_07' },
+  '36_07': { t: 'L', c: 2, lv: [[E('block', 1)], [E('block', 2)], [E('block', 3)]], onPlay: [E('blockAny', 4)] },
+  '43_09': { t: 'L', c: 1, lv: [[E('draw', 2)], [E('draw', 3)], [E('draw', 4)]], onPlay: [E('draw', 2)], up: '36_09' },
+  '36_09': { t: 'L', c: 1, lv: [[E('draw', 2)], [E('draw', 3)], [E('draw', 4)]], onPlay: [E('draw', 3)] },
+  '43_10': { t: 'L', c: 2, lv: [[E('dmg', 2)], [E('dmg', 4)], [E('dmg', 6)]], pas: { onStrCmd: 1 }, up: '36_10' },
+  '36_10': { t: 'L', c: 2, lv: [[E('hits', [1, 1])], [E('hits', [2, 2])], [E('hits', [3, 3])]], pas: { onStrCmd: 1 } },
+  '43_11': { t: 'A', c: 2, tackle: 1, e: [E('dmg', 2), E('cmdUpTo', 2)], up: '36_11' },
+  '36_11': { t: 'A', c: 2, tackle: 1, e: [E('dmg', 3), E('cmdUpTo', 3)] },
+  '43_12': { t: 'A', c: 1, tackle: 1, e: [E('dmg', 1), E('cmd', 1)], up: '36_12' },
+  '36_12': { t: 'A', c: 1, tackle: 1, e: [E('dmg', 2), E('cmd', 1)] },
+  '43_14': { t: 'A', c: 2, tackle: 1, retain: 1, e: [E('dmg', 3), E('block', 1)], up: '36_14' },
+  '36_14': { t: 'A', c: 2, tackle: 1, retain: 1, e: [E('dmg', 4), E('block', 2)] },
+  '43_16': { t: 'A', c: 2, tackle: 1, e: [E('aoe', 2), E('cmd', 1)], up: '36_16' },
+  '36_16': { t: 'A', c: 2, tackle: 1, e: [E('aoe', 3), E('cmd', 1)] },
+  '43_18': { t: 'A', c: 1, tackle: 1, e: [E('dmg', 2), E('exhaustHand', 1, { hi: [E('energy', 2)] })], up: '36_18' },
+  '36_18': { t: 'A', c: 1, tackle: 1, e: [E('dmg', 3), E('exhaustHand', 1, { hi: [E('energy', 3)] })] },
+  '43_19': { t: 'A', c: 3, tackle: 1, e: [E('dmg', 5), E('grow', 2)], up: '36_19' },
+  '36_19': { t: 'A', c: 3, tackle: 1, e: [E('dmg', 7), E('grow', 2)] },
+  '43_20': { t: 'A', c: 2, tackle: 1, e: [E('dmg', 2), E('nextAttackFree', 1)], up: '36_20' },
+  '36_20': { t: 'A', c: 2, tackle: 1, e: [E('dmg', 3), E('nextAttackFree', 1)] },
+  '43_21': { t: 'A', c: 2, tackle: 1, e: [E('hits', [2, 2])], up: '36_21' },
+  '36_21': { t: 'A', c: 2, tackle: 1, e: [E('hits', [3, 3])] },
+  '43_22': { t: 'S', c: 2, e: [E('block', 2), E('grow', 1)], up: '36_22' },
+  '36_22': { t: 'S', c: 2, e: [E('block', 3), E('grow', 1)] },
+  '43_24': { t: 'S', c: 1, exhaust: 1, e: [E('grow', 1)], up: '36_24' },
+  '36_24': { t: 'S', c: 1, e: [E('grow', 1)] },
+  '43_26': { t: 'S', c: 2, e: [E('growCmd', 1)], up: '36_26' },
+  '36_26': { t: 'S', c: 2, retain: 1, e: [E('growCmd', 1)] },
+  '43_28': { t: 'S', c: 1, retain: 1, e: [E('draw', 2)], up: '36_28' },
+  '36_28': { t: 'S', c: 1, retain: 1, e: [E('draw', 3)] },
+  '43_30': { t: 'A', c: 1, e: [E('dmgPerSlime', 1)], up: '36_30' },
+  '36_30': { t: 'A', c: 1, e: [E('dmgPerSlime', 2)] },
+  '43_31': { t: 'S', c: 0, retain: 1, e: [E('discountNext', 1)], up: '36_31' },
+  '36_31': { t: 'S', c: 0, retain: 1, e: [E('discountNext', 9)] },
+  '43_32': { t: 'S', c: 0, retain: 1, exhaust: 1, e: [E('energy', 1)], up: '36_32' },
+  '36_32': { t: 'S', c: 0, retain: 1, exhaust: 1, e: [E('energy', 2)] },
+  '43_33': { t: 'A', c: 0, e: [E('dmg', 1), E('block', 1, { if: 'retainInHand' })], up: '36_33' },
+  '36_33': { t: 'A', c: 0, e: [E('dmg', 2), E('block', 1, { if: 'retainInHand' })] },
+  '43_35': { t: 'S', c: 1, e: [E('weak', 1), E('draw', 1)], up: '36_35' },
+  '36_35': { t: 'S', c: 1, e: [E('weak', 1), E('draw', 2)] },
+  '43_36': { t: 'P', c: 1, pw: { tackleBonus: 2 }, up: '36_36' },
+  '36_36': { t: 'P', c: 1, pw: { tackleBonus: 3 } },
+  '43_37': { t: 'S', c: 2, freeIfSpent2: 1, e: [E('block', 2)], up: '36_37' },
+  '36_37': { t: 'S', c: 2, freeIfSpent2: 1, e: [E('block', 3)] },
+  '43_39': { t: 'S', c: 1, retain: 1, e: [E('block', 2)], up: '36_39' },
+  '36_39': { t: 'S', c: 1, retain: 1, e: [E('block', 3)] },
+  '43_41': { t: 'S', c: 1, e: [E('blockX', 1)], up: '36_41' },
+  '36_41': { t: 'S', c: 1, e: [E('blockX', 2)] },
+  '43_42': { t: 'S', c: 1, e: [E('block', 1), E('exhaustHand', 1, { hi: [E('grow', 1)] })], up: '36_42' },
+  '36_42': { t: 'S', c: 1, e: [E('block', 2), E('exhaustHand', 1, { hi: [E('grow', 1)] })] },
+  '43_43': { t: 'S', c: 'X', e: [E('cmdX', 0)], up: '36_43' },
+  '36_43': { t: 'S', c: 'X', e: [E('cmdX', 1)] },
+  '43_44': { t: 'S', c: 3, exhaust: 1, retainDiscount: 1, e: [E('slimeStr', 1)], up: '36_44' },
+  '36_44': { t: 'S', c: 3, retainDiscount: 1, e: [E('slimeStr', 1)] },
+  '43_45': { t: 'S', c: 2, e: [E('block', 2), E('blockPerSlime', 1)], up: '36_45' },
+  '36_45': { t: 'S', c: 2, e: [E('block', 3), E('blockPerSlime', 1)] },
+  '43_46': { t: 'P', c: 3, retain: 1, pw: { crush: 15 }, up: '36_46' },
+  '36_46': { t: 'P', c: 3, retain: 1, pw: { crush: 20 } },
+  '43_47': { t: 'S', c: 1, e: [E('draw', 1), E('cmd', 1)], up: '36_47' },
+  '36_47': { t: 'S', c: 1, e: [E('draw', 2), E('cmd', 1)] },
+  '43_49': { t: 'S', c: 1, retain: 1, e: [E('cmd', 1)], up: '36_49' },
+  '36_49': { t: 'S', c: 1, retain: 1, e: [E('cmdUpTo', 2)] },
+  '43_50': { t: 'A', c: 1, e: [E('dmg', 2), E('vuln', 1, { if: 'tackleInHand' })], up: '36_50' },
+  '36_50': { t: 'A', c: 0, e: [E('dmg', 2), E('vuln', 1, { if: 'tackleInHand' })] },
+  '43_51': { t: 'A', c: 2, tackle: 1, retain: 1, e: [E('dmg', 2), E('vuln', 1)], up: '36_51' },
+  '36_51': { t: 'A', c: 2, tackle: 1, retain: 1, e: [E('dmg', 4), E('vuln', 1)] },
+  '43_52': { t: 'A', c: 1, tackle: 1, exhaust: 1, e: [E('dmg', 4)], up: '36_52' },
+  '36_52': { t: 'A', c: 1, tackle: 1, exhaust: 1, e: [E('dmg', 6)] },
+  '43_53': { t: 'T', c: 0, ticket: 1 },
+  '43_55': { t: 'S', c: 2, e: [E('slimeStr', 1)], up: '36_55' },
+  '36_55': { t: 'S', c: 2, retain: 1, e: [E('slimeStr', 1)] },
+  '43_56': { t: 'A', c: 1, exhaust: 1, e: [E('dmg', 1), E('slimeStr', 1)], up: '36_56' },
+  '36_56': { t: 'A', c: 1, exhaust: 1, e: [E('dmg', 3), E('slimeStr', 1)] },
+  '43_57': { t: 'S', c: 1, e: [E('slimeStrTempCmd', 1)], up: '36_57' },
+  '36_57': { t: 'S', c: 1, e: [E('slimeStrTempCmd', 2)] },
+  '43_58': { t: 'S', c: 2, e: [E('cmdOneX', 0)], up: '36_58' },
+  '36_58': { t: 'S', c: 1, e: [E('cmdOneX', 0)] },
+  '43_59': { t: 'P', c: 1, pw: { onTackleBlock: 1 }, up: '36_59' },
+  '36_59': { t: 'P', c: 1, pw: { onTackleBlock: 2 } },
+  '43_60': { t: 'S', c: 2, exhaust: 1, e: [E('block', 3), E('cmd', 1)], up: '36_60' },
+  '36_60': { t: 'S', c: 2, exhaust: 1, e: [E('block', 5), E('cmd', 1)] },
+
+  // Seltene Karten
+  '38_01': { t: 'A', c: 2, e: [E('dmg', 2), E('growUpTo', 3)], up: '24_01', rare: 1 },
+  '24_01': { t: 'A', c: 2, e: [E('dmg', 2), E('growUpTo', 5)], rare: 1 },
+  '38_02': { t: 'S', c: 1, exhaust: 1, e: [E('slimeTap', 0)], up: '24_02', rare: 1 },
+  '24_02': { t: 'S', c: 0, exhaust: 1, e: [E('slimeTap', 0)], rare: 1 },
+  '38_04': { t: 'P', c: 1, pw: { playbook: 1 }, up: '24_04', rare: 1 },
+  '24_04': { t: 'P', c: 1, pw: { playbook: 2 }, rare: 1 },
+  '38_05': { t: 'P', c: 3, pw: { doubleAttack: 1 }, up: '24_05', rare: 1 },
+  '24_05': { t: 'P', c: 2, pw: { doubleAttack: 1 }, rare: 1 },
+  '38_06': { t: 'P', c: 2, pw: { startCmd: 1 }, up: '24_06', rare: 1 },
+  '24_06': { t: 'P', c: 1, pw: { startCmd: 1 }, rare: 1 },
+  '38_07': { t: 'S', c: 1, exhaust: 1, e: [E('overexert', 2)], up: '24_07', rare: 1 },
+  '24_07': { t: 'S', c: 1, exhaust: 1, e: [E('overexert', 3)], rare: 1 },
+  '38_08': { t: 'S', c: 1, exhaust: 1, e: [E('replicate', 0)], up: '24_08', rare: 1 },
+  '24_08': { t: 'S', c: 1, exhaust: 1, e: [E('replicate', 1)], rare: 1 },
+  '38_09': { t: 'P', c: 1, pw: { retainCmdBuddy: 1 }, up: '24_09', rare: 1 },
+  '24_09': { t: 'P', c: 0, pw: { retainCmdBuddy: 1 }, rare: 1 },
+  '38_11': { t: 'S', c: 2, e: [E('cmdAll', 0)], up: '24_11', rare: 1 },
+  '24_11': { t: 'S', c: 2, retain: 1, e: [E('cmdAll', 0)], rare: 1 },
+  '38_12': { t: 'A', c: 4, tackle: 1, tackleDiscount: 1, e: [E('dmg', 8)], up: '24_12', rare: 1 },
+  '24_12': { t: 'A', c: 4, tackle: 1, tackleDiscount: 1, e: [E('dmg', 12)], rare: 1 },
+  '38_13': { t: 'P', c: 2, pw: { startGrow: 1 }, up: '24_13', rare: 1 },
+  '24_13': { t: 'P', c: 1, pw: { startGrow: 1 }, rare: 1 },
+
+  // Status-/Fluchkarten (neutral)
+  'X_DAZE': { t: 'X', c: 0, unplayable: 1, ethereal: 1 },
+  'X_HEX': { t: 'X', c: 0, unplayable: 1, hexLoss: 1 },
+};
+// Kopien im Belohnungsstapel (wie im Mod)
+const DUP = { '43_02': 2, '43_07': 2, '43_12': 2, '43_14': 2, '43_16': 2, '43_22': 2, '43_24': 2, '43_26': 2, '43_28': 2, '43_33': 2, '43_37': 2, '43_39': 2, '43_47': 2, '43_53': 2 };
+const REWARD_POOL = Object.keys(CARDS).filter(k => k.startsWith('43_')).flatMap(k => Array(DUP[k] || 1).fill(k));
+const RARE_POOL = Object.keys(CARDS).filter(k => k.startsWith('38_'));
+const STARTER = ['48_00', '48_01', '48_02', '48_02', '48_02', '48_02', '48_06', '48_06', '48_06', '48_06'];
+
+const CHARS = {
+  SB: { label: 'Schleim-Boss', hp: 9, energy: 3, maxBlock: 10, buddy: '48_10', starter: STARTER, reward: REWARD_POOL, rare: RARE_POOL, color: '#3fa34d' },
+};
+
+/* ---------- Gegner Akt 1 ----------
+   intent: {t:'one', a:[..]} | {t:'die', r:{12:[..],34:[..],56:[..]}} | {t:'die3', r:{123:[..],456:[..]}}
+           {t:'cube', rows:[{g:1,a:[..]}, {a:[..]}]}   (g = einmalig/grau, sonst wiederholend)
+   hp: Zahl (fix) · hpPP: [1,2,3,4 Spieler] · rw: Belohnung · pas: Passiv */
+const EN = {
+  // Erster Kampf
+  '74_00': { hp: 3, intent: { t: 'die', r: { 12: [E('str', 1)], 34: [E('dmg', 2)], 56: [E('dmg', 1)] } }, pas: { curl: 2 }, summon: ['gl'], rw: { g: 1, card: 1 } },
+  '74_01': { hp: 3, intent: { t: 'one', a: [E('dmg', 1)] }, summon: ['acid'], rw: { pot: 1, card: 1 } },
+  '74_02': { hp: 8, intent: { t: 'die', r: { 12: [E('block', 2), E('str', 1)], 34: [E('dmg', 2), E('block', 1)], 56: [E('dmg', 3)] } }, rw: { g: 1, pot: 1, card: 1 } },
+  '74_03': { hp: 9, intent: { t: 'one', a: [E('dmg', 1), E('str', 1)] }, rw: { g: 1, card: 1 } },
+  // Begegnungen
+  '76_00': { hp: 9, intent: { t: 'one', a: [E('dmg', 1), E('str', 1)] }, summon: ['spike'], rw: { g: 1, pot: 1, card: 1 } },
+  '76_01': { hp: 9, intent: { t: 'one', a: [E('dmg', 1), E('str', 1)] }, summon: ['gl'], rw: { g: 1, card: 1 } },
+  '76_02': { hp: 6, intent: { t: 'die', r: { 12: [E('dmg', 2)], 34: [E('aoe', 1), E('str', 1)], 56: [E('str', 2)] } }, pas: { spore: 1 }, summon: ['fungi'], rw: { g: 1, pot: 1, card: 1 } },
+  '76_03': { hp: 3, intent: { t: 'one', a: [E('dmg', 1)] }, summon: ['acid', 'spike'], rw: { g: 1, card: 1 } },
+  '76_04': { hp: 4, intent: { t: 'die', r: { 12: [E('str', 1)], 34: [E('dmg', 2)], 56: [E('dmg', 2)] } }, pas: { curl: 2 }, summon: ['gl', 'rl'], rw: { g: 1, card: 1 } },
+  '76_05': { hp: 8, intent: { t: 'cube', rows: [{ a: [E('aoe', 1)] }, { a: [E('dmg', 4), E('daze', 1)] }, { a: [E('summonNext', 'acid')] }] }, rw: { g: 1, pot: 1, card: 1 } },
+  '76_06': { hp: 2, intent: { t: 'one', a: [E('dmg', 2)] }, summon: ['grem3'], rw: { g: 1, pot: 1, card: 1 } },
+  '76_07': { hp: 4, intent: { t: 'one', a: [E('dmg', 1)] }, pas: { angry: 1 }, summon: ['grem3'], rw: { g: 2, card: 1 } },
+  '76_08': { hp: 10, intent: { t: 'die', r: { 12: [E('dmg', 2), E('weak', 1)], 34: [E('dmg', 3)], 56: [E('dmg', 2), E('daze', 1)] } }, rw: { g: 2, card: 1 } },
+  '76_09': { hp: 10, intent: { t: 'die', r: { 12: [E('dmg', 2), E('daze', 1)], 34: [E('dmg', 2), E('vuln', 1)], 56: [E('dmg', 3)] } }, pas: { last: 1 }, rw: { g: 1, card: 1 } },
+  '76_10': { hp: 10, intent: { t: 'cube', rows: [{ g: 1, a: [E('dmg', 2)] }, { g: 1, a: [E('dmg', 3), E('block', 1)] }, { g: 1, a: [E('loseGold', 2), E('leave', 1)] }] }, rw: { pot: 1, card: 1 } },
+  '76_11': { hp: 10, intent: { t: 'die', r: { 12: [E('dmg', 3), E('block', 1)], 34: [E('dmg', 4)], 56: [E('block', 2), E('str', 1)] } }, rw: { g: 1, card: 1 } },
+  // Elites
+  '78_00': { elite: 1, hpPP: [22, 44, 66, 88], intent: { t: 'cube', rows: [{ g: 1, a: [E('sleep', 0)] }, { a: [E('aoe', 4)] }, { a: [E('aoe', 4)] }, { a: [E('aoeWeak', 2), E('str', 1)] }] }, pas: { wakeOnHit: 1 }, rw: { g: 2, relic: 1, card: 1 } },
+  '78_01': { elite: 1, hpPP: [14, 28, 42, 56], intent: { t: 'cube', rows: [{ g: 1, a: [E('enrage', 1)] }, { a: [E('aoe', 3)] }] }, rw: { g: 2, relic: 1, card: 1 } },
+  '78_02': { elite: 1, perRow: 1, hp: 7, intent: { t: 'die3', r: { 123: [E('dmg', 2)], 456: [E('daze', 1)] } }, summon: ['sentries'], rw: { g: 2, relic: 1, card: 1 } },
+  // Bosse
+  '14_00': { boss: 1, hpPP: [35, 72, 111, 152], start: [E('hexAll', 2)], pas: { hexBurn: 1 }, intent: { t: 'cube', rows: [{ g: 1, a: [E('aoeWeak', 1), E('hexAll', 3)] }, { a: [E('aoe', 3), E('hexAll', 1)] }, { a: [E('aoeHits', [1, 1])] }, { a: [E('aoe', 2), E('str', 1), E('hexAll', 1)] }] }, rw: { g: 3, rare: 1 } },
+  '14_01': { boss: 1, hpPP: [32, 66, 102, 140], intent: { t: 'cube', rows: [{ g: 1, a: [E('aoe', 2), E('channel', 1)] }, { a: [E('aoe', 4)] }, { a: [E('aoeHits', [1, 1])] }, { a: [E('aoe', 3), E('block', 3)] }, { a: [E('str', 1), E('channel', 1)] }] }, rw: { g: 3, rare: 1 } },
+  '14_02': { boss: 1, hpPP: [44, 93, 147, 205], intent: { t: 'cube', rows: [{ g: 1, a: [E('aoe', 3), E('drain', 1)] }, { g: 1, a: [E('aoe', 2)] }, { g: 1, a: [E('aoe', 3), E('wrath', 1)] }, { a: [E('aoeHits', [2, 2]), E('str', 1)] }] }, pas: { indignation: 1 }, rw: { g: 3, rare: 1 } },
+
+  // Beschwörungen
+  '10_00': { hp: 4, intent: { t: 'cube', rows: [{ g: 1, a: [E('sleep', 0)] }, { a: [E('aoe', 3)] }] } },
+  '10_01': { hp: 2, intent: { t: 'one', a: [E('dmg', 2)] } },
+  '10_02': { hp: 3, intent: { t: 'one', a: [E('aoe', 1)] } },
+  '10_05': { hp: 5, intent: { t: 'one', a: [E('dmg', 1)] }, pas: { angry: 1 } },
+  '10_08': { hp: 3, intent: { t: 'die', r: { 12: [E('dmg', 1)], 34: [E('weak', 1)], 56: [E('dmg', 2)] } }, pas: { curl: 2 } },
+  '10_09': { hp: 3, intent: { t: 'die', r: { 12: [E('dmg', 2)], 34: [E('dmg', 1)], 56: [E('weak', 1)] } }, pas: { curl: 2 } },
+  '10_10': { hp: 3, intent: { t: 'die', r: { 12: [E('dmg', 2)], 34: [E('dmg', 1)], 56: [E('str', 1)] } }, pas: { curl: 2 } },
+  '10_11': { hp: 5, intent: { t: 'die', r: { 12: [E('str', 2)], 34: [E('dmg', 2)], 56: [E('aoe', 1), E('str', 1)] } }, pas: { spore: 1 } },
+  '10_12': { hp: 7, intent: { t: 'die3', r: { 123: [E('daze', 1)], 456: [E('dmg', 3)] } } },
+  '10_13': { hp: 8, intent: { t: 'die3', r: { 123: [E('dmg', 3)], 456: [E('daze', 1)] } } },
+  '10_23': { hp: 12, intent: { t: 'die', r: { 12: [E('dmg', 1), E('weak', 2)], 34: [E('dmg', 4)], 56: [E('dmg', 3), E('daze', 2)] } } },
+  '10_24': { hp: 12, intent: { t: 'die', r: { 12: [E('dmg', 4)], 34: [E('dmg', 3), E('daze', 2)], 56: [E('dmg', 1), E('weak', 2)] } } },
+  '10_25': { hp: 12, intent: { t: 'die', r: { 12: [E('dmg', 3), E('daze', 2)], 34: [E('dmg', 1), E('weak', 2)], 56: [E('dmg', 4)] } } },
+  '10_26': { hp: 12, intent: { t: 'die', r: { 12: [E('dmg', 1), E('weak', 2)], 34: [E('dmg', 4)], 56: [E('dmg', 3), E('daze', 2)] } } },
+  '10_27': { hp: 5, intent: { t: 'die', r: { 12: [E('dmg', 2)], 34: [E('weak', 1)], 56: [E('dmg', 2), E('daze', 1)] } } },
+  '10_28': { hp: 5, intent: { t: 'die', r: { 12: [E('dmg', 2), E('daze', 1)], 34: [E('dmg', 2)], 56: [E('weak', 1)] } } },
+  '10_29': { hp: 5, intent: { t: 'die', r: { 12: [E('weak', 1)], 34: [E('dmg', 2), E('daze', 1)], 56: [E('dmg', 2)] } } },
+  '10_30': { hp: 5, intent: { t: 'die', r: { 12: [E('weak', 1)], 34: [E('dmg', 2)], 56: [E('dmg', 2), E('daze', 1)] } } },
+  '10_31': { hp: 5, intent: { t: 'die', r: { 12: [E('dmg', 1), E('vuln', 1)], 34: [E('dmg', 1), E('daze', 1)], 56: [E('dmg', 2)] } } },
+  '10_32': { hp: 5, intent: { t: 'die', r: { 12: [E('dmg', 1), E('daze', 1)], 34: [E('dmg', 1), E('vuln', 1)], 56: [E('dmg', 2)] } } },
+  '10_33': { hp: 5, intent: { t: 'die', r: { 12: [E('dmg', 1), E('vuln', 1)], 34: [E('dmg', 2)], 56: [E('dmg', 1), E('daze', 1)] } } },
+  '10_34': { hp: 5, intent: { t: 'die', r: { 12: [E('dmg', 2)], 34: [E('dmg', 1), E('daze', 1)], 56: [E('dmg', 1), E('vuln', 1)] } } },
+  '10_35': { hp: 9, intent: { t: 'cube', rows: [{ g: 1, a: [E('sleep', 0)] }, { g: 1, a: [E('dmg', 4), E('die', 1)] }] } },
+};
+const SUMMON = {
+  gl: ['10_08', '10_09'], rl: ['10_10'], fungi: ['10_11'],
+  acid: ['10_27', '10_28', '10_29', '10_30'], spike: ['10_31', '10_32', '10_33', '10_34'],
+  grem: ['10_00', '10_01', '10_02', '10_05'], sentryA: ['10_12'], sentryB: ['10_13'],
+  large: ['10_23', '10_24', '10_25', '10_26'], orb: ['10_35'],
+};
+const ACT1 = {
+  first: ['74_00', '74_01', '74_02', '74_03'],
+  enc: ['76_00', '76_01', '76_02', '76_03', '76_04', '76_05', '76_06', '76_07', '76_08', '76_09', '76_10', '76_11'],
+  elite: ['78_00', '78_01', '78_02'],
+  boss: ['14_00', '14_01', '14_02'],
+};
+
+</script>
+<script>
+/* Bildzuordnung: Kartenposition im TTS-Mod (keine Bilddaten). g = TTS-GUIDs, u = Steam-UGC-ID des Bogens */
+'use strict';
+const MOD_ID = '3687082014';
+const MOD_FILE_FALLBACK = 'https://cdn.steamusercontent.com/ugc/12367101637882201039/255F4856E2B6F55BA893E83DB34DD305937502BB/';
+const IMGMAP = {"10_00":{"u":"10619679111618701285","i":0,"w":10,"h":4,"g":["36a94d"]},"10_01":{"u":"10619679111618701285","i":1,"w":10,"h":4,"g":["c98562"]},"10_02":{"u":"10619679111618701285","i":2,"w":10,"h":4,"g":["219c84"]},"10_05":{"u":"10619679111618701285","i":5,"w":10,"h":4,"g":["3064f6"]},"10_08":{"u":"10619679111618701285","i":8,"w":10,"h":4,"g":["94bc5d"]},"10_09":{"u":"10619679111618701285","i":9,"w":10,"h":4,"g":["9f0f53"]},"10_10":{"u":"10619679111618701285","i":10,"w":10,"h":4,"g":["3367fc"]},"10_11":{"u":"10619679111618701285","i":11,"w":10,"h":4,"g":["185ec2"]},"10_12":{"u":"10619679111618701285","i":12,"w":10,"h":4,"g":["a6a287"]},"10_13":{"u":"10619679111618701285","i":13,"w":10,"h":4,"g":["779fdb"]},"10_23":{"u":"10619679111618701285","i":23,"w":10,"h":4,"g":["b79ca6"]},"10_24":{"u":"10619679111618701285","i":24,"w":10,"h":4,"g":["b661bd"]},"10_25":{"u":"10619679111618701285","i":25,"w":10,"h":4,"g":["317695"]},"10_26":{"u":"10619679111618701285","i":26,"w":10,"h":4,"g":["79a7e3"]},"10_27":{"u":"10619679111618701285","i":27,"w":10,"h":4,"g":["a398ff"]},"10_28":{"u":"10619679111618701285","i":28,"w":10,"h":4,"g":["c7a122"]},"10_29":{"u":"10619679111618701285","i":29,"w":10,"h":4,"g":["26618f"]},"10_30":{"u":"10619679111618701285","i":30,"w":10,"h":4,"g":["c53284"]},"10_31":{"u":"10619679111618701285","i":31,"w":10,"h":4,"g":["f945da"]},"10_32":{"u":"10619679111618701285","i":32,"w":10,"h":4,"g":["6aa01b"]},"10_33":{"u":"10619679111618701285","i":33,"w":10,"h":4,"g":["237226"]},"10_34":{"u":"10619679111618701285","i":34,"w":10,"h":4,"g":["5068d7"]},"10_35":{"u":"10619679111618701285","i":35,"w":10,"h":4,"g":["065149"]},"14_00":{"u":"11120534043015453580","i":0,"w":2,"h":2,"g":["3cee78"]},"14_01":{"u":"11120534043015453580","i":1,"w":2,"h":2,"g":["b66ab0"]},"14_02":{"u":"11120534043015453580","i":2,"w":2,"h":2,"g":["b705b6"]},"24_01":{"u":"13067855345208971610","i":1,"w":10,"h":7,"g":["64d838"]},"24_02":{"u":"13067855345208971610","i":2,"w":10,"h":7,"g":["d7498b"]},"24_04":{"u":"13067855345208971610","i":4,"w":10,"h":7,"g":["c1a798"]},"24_05":{"u":"13067855345208971610","i":5,"w":10,"h":7,"g":["6e1d03"]},"24_06":{"u":"13067855345208971610","i":6,"w":10,"h":7,"g":["de8ae4"]},"24_07":{"u":"13067855345208971610","i":7,"w":10,"h":7,"g":["b3a4e3"]},"24_08":{"u":"13067855345208971610","i":8,"w":10,"h":7,"g":["7cc227"]},"24_09":{"u":"13067855345208971610","i":9,"w":10,"h":7,"g":["a95695"]},"24_11":{"u":"13067855345208971610","i":11,"w":10,"h":7,"g":["d247e1"]},"24_12":{"u":"13067855345208971610","i":12,"w":10,"h":7,"g":["29fa0b"]},"24_13":{"u":"13067855345208971610","i":13,"w":10,"h":7,"g":["5d7b22"]},"36_00":{"u":"14887752527048583547","i":0,"w":10,"h":7,"g":["15f305"]},"36_01":{"u":"14887752527048583547","i":1,"w":10,"h":7,"g":["a1978e"]},"36_02":{"u":"14887752527048583547","i":2,"w":10,"h":7,"g":["6c6878"]},"36_04":{"u":"14887752527048583547","i":4,"w":10,"h":7,"g":["28e031"]},"36_05":{"u":"14887752527048583547","i":5,"w":10,"h":7,"g":["9ed4fb"]},"36_06":{"u":"14887752527048583547","i":6,"w":10,"h":7,"g":["5ea2ac"]},"36_07":{"u":"14887752527048583547","i":7,"w":10,"h":7,"g":["2455a2"]},"36_09":{"u":"14887752527048583547","i":9,"w":10,"h":7,"g":["2d278f"]},"36_10":{"u":"14887752527048583547","i":10,"w":10,"h":7,"g":["9811e0"]},"36_11":{"u":"14887752527048583547","i":11,"w":10,"h":7,"g":["8229d3"]},"36_12":{"u":"14887752527048583547","i":12,"w":10,"h":7,"g":["4fcebb"]},"36_14":{"u":"14887752527048583547","i":14,"w":10,"h":7,"g":["209cb3"]},"36_16":{"u":"14887752527048583547","i":16,"w":10,"h":7,"g":["a7c789"]},"36_18":{"u":"14887752527048583547","i":18,"w":10,"h":7,"g":["d40e5a"]},"36_19":{"u":"14887752527048583547","i":19,"w":10,"h":7,"g":["2ecc7f"]},"36_20":{"u":"14887752527048583547","i":20,"w":10,"h":7,"g":["2f8fc1"]},"36_21":{"u":"14887752527048583547","i":21,"w":10,"h":7,"g":["3b3d96"]},"36_22":{"u":"14887752527048583547","i":22,"w":10,"h":7,"g":["3779b1"]},"36_24":{"u":"14887752527048583547","i":24,"w":10,"h":7,"g":["9a5483"]},"36_26":{"u":"14887752527048583547","i":26,"w":10,"h":7,"g":["8ca481"]},"36_28":{"u":"14887752527048583547","i":28,"w":10,"h":7,"g":["6bc15a"]},"36_30":{"u":"14887752527048583547","i":30,"w":10,"h":7,"g":["4aafc5"]},"36_31":{"u":"14887752527048583547","i":31,"w":10,"h":7,"g":["1d18a6"]},"36_32":{"u":"14887752527048583547","i":32,"w":10,"h":7,"g":["3c2667"]},"36_33":{"u":"14887752527048583547","i":33,"w":10,"h":7,"g":["955ad8"]},"36_35":{"u":"14887752527048583547","i":35,"w":10,"h":7,"g":["f50acc"]},"36_36":{"u":"14887752527048583547","i":36,"w":10,"h":7,"g":["15e2e4"]},"36_37":{"u":"14887752527048583547","i":37,"w":10,"h":7,"g":["e0511d"]},"36_39":{"u":"14887752527048583547","i":39,"w":10,"h":7,"g":["d80c9b"]},"36_41":{"u":"14887752527048583547","i":41,"w":10,"h":7,"g":["d57a3e"]},"36_42":{"u":"14887752527048583547","i":42,"w":10,"h":7,"g":["38aff2"]},"36_43":{"u":"14887752527048583547","i":43,"w":10,"h":7,"g":["c220ac"]},"36_44":{"u":"14887752527048583547","i":44,"w":10,"h":7,"g":["6a48a2"]},"36_45":{"u":"14887752527048583547","i":45,"w":10,"h":7,"g":["1f7e01"]},"36_46":{"u":"14887752527048583547","i":46,"w":10,"h":7,"g":["c7a627"]},"36_47":{"u":"14887752527048583547","i":47,"w":10,"h":7,"g":["96771d"]},"36_49":{"u":"14887752527048583547","i":49,"w":10,"h":7,"g":["f28b19"]},"36_50":{"u":"14887752527048583547","i":50,"w":10,"h":7,"g":["7e15c8"]},"36_51":{"u":"14887752527048583547","i":51,"w":10,"h":7,"g":["67e04c"]},"36_52":{"u":"14887752527048583547","i":52,"w":10,"h":7,"g":["035178"]},"36_55":{"u":"14887752527048583547","i":55,"w":10,"h":7,"g":["866987"]},"36_56":{"u":"14887752527048583547","i":56,"w":10,"h":7,"g":["add6e0"]},"36_57":{"u":"14887752527048583547","i":57,"w":10,"h":7,"g":["b7f9f1"]},"36_58":{"u":"14887752527048583547","i":58,"w":10,"h":7,"g":["06d12f"]},"36_59":{"u":"14887752527048583547","i":59,"w":10,"h":7,"g":["d9a65e"]},"36_60":{"u":"14887752527048583547","i":60,"w":10,"h":7,"g":["7886a2"]},"38_01":{"u":"14953393778616063041","i":1,"w":10,"h":7,"g":["446715"]},"38_02":{"u":"14953393778616063041","i":2,"w":10,"h":7,"g":["bd9b51"]},"38_04":{"u":"14953393778616063041","i":4,"w":10,"h":7,"g":["f2f500"]},"38_05":{"u":"14953393778616063041","i":5,"w":10,"h":7,"g":["0becc9"]},"38_06":{"u":"14953393778616063041","i":6,"w":10,"h":7,"g":["0c8350"]},"38_07":{"u":"14953393778616063041","i":7,"w":10,"h":7,"g":["49e50d"]},"38_08":{"u":"14953393778616063041","i":8,"w":10,"h":7,"g":["14bc06"]},"38_09":{"u":"14953393778616063041","i":9,"w":10,"h":7,"g":["27ad67"]},"38_11":{"u":"14953393778616063041","i":11,"w":10,"h":7,"g":["3cd6cf"]},"38_12":{"u":"14953393778616063041","i":12,"w":10,"h":7,"g":["999c2e"]},"38_13":{"u":"14953393778616063041","i":13,"w":10,"h":7,"g":["f11a03"]},"43_00":{"u":"16709473287620313257","i":0,"w":10,"h":7,"g":["e148b7"]},"43_01":{"u":"16709473287620313257","i":1,"w":10,"h":7,"g":["6eddfd"]},"43_02":{"u":"16709473287620313257","i":2,"w":10,"h":7,"g":["2ac1e3"]},"43_04":{"u":"16709473287620313257","i":4,"w":10,"h":7,"g":["25ba6c"]},"43_05":{"u":"16709473287620313257","i":5,"w":10,"h":7,"g":["32d4a9"]},"43_06":{"u":"16709473287620313257","i":6,"w":10,"h":7,"g":["9967e4"]},"43_07":{"u":"16709473287620313257","i":7,"w":10,"h":7,"g":["52a720"]},"43_09":{"u":"16709473287620313257","i":9,"w":10,"h":7,"g":["5949b9"]},"43_10":{"u":"16709473287620313257","i":10,"w":10,"h":7,"g":["e8dc6a"]},"43_11":{"u":"16709473287620313257","i":11,"w":10,"h":7,"g":["8e722b"]},"43_12":{"u":"16709473287620313257","i":12,"w":10,"h":7,"g":["3085b1"]},"43_14":{"u":"16709473287620313257","i":14,"w":10,"h":7,"g":["949698"]},"43_16":{"u":"16709473287620313257","i":16,"w":10,"h":7,"g":["78bc54"]},"43_18":{"u":"16709473287620313257","i":18,"w":10,"h":7,"g":["d9993a"]},"43_19":{"u":"16709473287620313257","i":19,"w":10,"h":7,"g":["0077c4"]},"43_20":{"u":"16709473287620313257","i":20,"w":10,"h":7,"g":["0dea4a"]},"43_21":{"u":"16709473287620313257","i":21,"w":10,"h":7,"g":["219c25"]},"43_22":{"u":"16709473287620313257","i":22,"w":10,"h":7,"g":["3ad9af"]},"43_24":{"u":"16709473287620313257","i":24,"w":10,"h":7,"g":["1ac10e"]},"43_26":{"u":"16709473287620313257","i":26,"w":10,"h":7,"g":["d26ba3"]},"43_28":{"u":"16709473287620313257","i":28,"w":10,"h":7,"g":["d88dc9"]},"43_30":{"u":"16709473287620313257","i":30,"w":10,"h":7,"g":["193d29"]},"43_31":{"u":"16709473287620313257","i":31,"w":10,"h":7,"g":["1f8c9b"]},"43_32":{"u":"16709473287620313257","i":32,"w":10,"h":7,"g":["a57184"]},"43_33":{"u":"16709473287620313257","i":33,"w":10,"h":7,"g":["128012"]},"43_35":{"u":"16709473287620313257","i":35,"w":10,"h":7,"g":["429fc9"]},"43_36":{"u":"16709473287620313257","i":36,"w":10,"h":7,"g":["009645"]},"43_37":{"u":"16709473287620313257","i":37,"w":10,"h":7,"g":["390247"]},"43_39":{"u":"16709473287620313257","i":39,"w":10,"h":7,"g":["ee9c87"]},"43_41":{"u":"16709473287620313257","i":41,"w":10,"h":7,"g":["4039ce"]},"43_42":{"u":"16709473287620313257","i":42,"w":10,"h":7,"g":["a4d1dc"]},"43_43":{"u":"16709473287620313257","i":43,"w":10,"h":7,"g":["e0da7c"]},"43_44":{"u":"16709473287620313257","i":44,"w":10,"h":7,"g":["2026ea"]},"43_45":{"u":"16709473287620313257","i":45,"w":10,"h":7,"g":["5f3904"]},"43_46":{"u":"16709473287620313257","i":46,"w":10,"h":7,"g":["8e05a2"]},"43_47":{"u":"16709473287620313257","i":47,"w":10,"h":7,"g":["900778"]},"43_49":{"u":"16709473287620313257","i":49,"w":10,"h":7,"g":["a29b9b"]},"43_50":{"u":"16709473287620313257","i":50,"w":10,"h":7,"g":["bb66ac"]},"43_51":{"u":"16709473287620313257","i":51,"w":10,"h":7,"g":["8597ed"]},"43_52":{"u":"16709473287620313257","i":52,"w":10,"h":7,"g":["71c98d"]},"43_53":{"u":"16709473287620313257","i":53,"w":10,"h":7,"g":["f24b30"]},"43_55":{"u":"16709473287620313257","i":55,"w":10,"h":7,"g":["a01051"]},"43_56":{"u":"16709473287620313257","i":56,"w":10,"h":7,"g":["aeeee2"]},"43_57":{"u":"16709473287620313257","i":57,"w":10,"h":7,"g":["966771"]},"43_58":{"u":"16709473287620313257","i":58,"w":10,"h":7,"g":["0636a5"]},"43_59":{"u":"16709473287620313257","i":59,"w":10,"h":7,"g":["3c7e70"]},"43_60":{"u":"16709473287620313257","i":60,"w":10,"h":7,"g":["afa78e"]},"48_00":{"u":"17524198297272545114","i":0,"w":10,"h":7,"g":["d42e3e"]},"48_01":{"u":"17524198297272545114","i":1,"w":10,"h":7,"g":["c0d42d"]},"48_02":{"u":"17524198297272545114","i":2,"w":10,"h":7,"g":["701b7b"]},"48_06":{"u":"17524198297272545114","i":6,"w":10,"h":7,"g":["c2c2cb"]},"48_10":{"u":"17524198297272545114","i":10,"w":10,"h":7,"g":["e262e4"]},"52_00":{"u":"17839246765737781381","i":0,"w":10,"h":7,"g":["c744bf"]},"52_01":{"u":"17839246765737781381","i":1,"w":10,"h":7,"g":["859454"]},"52_02":{"u":"17839246765737781381","i":2,"w":10,"h":7,"g":["92276f"]},"52_06":{"u":"17839246765737781381","i":6,"w":10,"h":7,"g":["ab6dbb"]},"74_00":{"u":"2098170267433236144","i":0,"w":10,"h":3,"g":["569fc8"]},"74_01":{"u":"2098170267433236144","i":1,"w":10,"h":3,"g":["1c7f5f"]},"74_02":{"u":"2098170267433236144","i":2,"w":10,"h":3,"g":["d07191"]},"74_03":{"u":"2098170267433236144","i":3,"w":10,"h":3,"g":["ed8e66"]},"76_00":{"u":"2139831008858038787","i":0,"w":10,"h":3,"g":["d40871"]},"76_01":{"u":"2139831008858038787","i":1,"w":10,"h":3,"g":["1013b9"]},"76_02":{"u":"2139831008858038787","i":2,"w":10,"h":3,"g":["4f1211"]},"76_03":{"u":"2139831008858038787","i":3,"w":10,"h":3,"g":["eb01d1"]},"76_04":{"u":"2139831008858038787","i":4,"w":10,"h":3,"g":["3e608d"]},"76_05":{"u":"2139831008858038787","i":5,"w":10,"h":3,"g":["8d5d3e"]},"76_06":{"u":"2139831008858038787","i":6,"w":10,"h":3,"g":["eef604"]},"76_07":{"u":"2139831008858038787","i":7,"w":10,"h":3,"g":["0b68f0"]},"76_08":{"u":"2139831008858038787","i":8,"w":10,"h":3,"g":["31d5e3"]},"76_09":{"u":"2139831008858038787","i":9,"w":10,"h":3,"g":["dca633"]},"76_10":{"u":"2139831008858038787","i":10,"w":10,"h":3,"g":["04f255"]},"76_11":{"u":"2139831008858038787","i":11,"w":10,"h":3,"g":["d20958"]},"78_00":{"u":"2139831008858039330","i":0,"w":6,"h":2,"g":["ecf29c"]},"78_01":{"u":"2139831008858039330","i":1,"w":6,"h":2,"g":["3a7c77"]},"78_02":{"u":"2139831008858039330","i":2,"w":6,"h":2,"g":["382671"]}};
+
+</script>
+<script>
+/* =====================================================================
+   EIGENE, NEUTRALE BESCHREIBUNGEN DER MECHANIKEN (für Platzhalter)
+   ===================================================================== */
+'use strict';
+const TYPE_LABEL = { A: 'Angriff', S: 'Fertigkeit', P: 'Kraft', L: 'Schleim', X: 'Status', T: 'Ticket' };
+const ICON = { dmg: '⚔', block: '🛡', str: '💪', weak: '⤵', vuln: '💔', aoe: '💥', daze: '🌀', hex: '🕯', energy: '⚡' };
+function n2(n) { return Array.isArray(n) ? n.join('+') : n; }
+function descEff(e) {
+  const c = e.if === 'retainInHand' ? ' (wenn Behalten-Karte in der Hand)' : e.if === 'tackleInHand' ? ' (wenn Rempler in der Hand)' : '';
+  switch (e.k) {
+    case 'dmg': return `${e.n} ${ICON.dmg}` + c;
+    case 'hits': return `${n2(e.n)} ${ICON.dmg} (Treffer)` + c;
+    case 'aoe': return `${e.n} ${ICON.dmg} an alle in deiner Reihe` + c;
+    case 'block': return `${e.n} ${ICON.block}` + c;
+    case 'blockAny': return `${e.n} ${ICON.block} an einen Spieler`;
+    case 'draw': return `Ziehe ${e.n}`;
+    case 'energy': return `+${e.n} ${ICON.energy}`;
+    case 'weak': return `${e.n} Schwäche ${ICON.weak}` + c;
+    case 'vuln': return `${e.n} Verwundbar ${ICON.vuln}` + c;
+    case 'aoeWeak': return `Schwäche ${ICON.weak} an alle in deiner Reihe`;
+    case 'grow': return e.n > 1 ? `${e.n}× Wachsen` : 'Wachsen';
+    case 'growUpTo': return `Bis zu ${e.n} verschiedene Schleime wachsen`;
+    case 'growCmd': return 'Ein Schleim wächst, dann Befehl an ihn';
+    case 'cmd': return 'Befehl';
+    case 'cmdUpTo': return `Befehl an bis zu ${e.n} verschiedene Schleime`;
+    case 'cmdAll': return 'Befehl an alle Schleime';
+    case 'cmdX': return `Befehl an X${e.n ? '+' + e.n : ''} verschiedene Schleime`;
+    case 'cmdOneX': return 'Befehl X-mal an einen Schleim (X = Behalten-Karten in der Hand)';
+    case 'slimeStr': return `Ein Schleim erhält +${e.n} ${ICON.str}`;
+    case 'slimeStrTempCmd': return `Ein Schleim erhält +${e.n} ${ICON.str} bis Zugende, dann Befehl`;
+    case 'dmgPerSlime': return `${e.n} ${ICON.dmg} je Schleim im Spiel`;
+    case 'blockPerSlime': return `+${e.n} ${ICON.block} je Schleim im Spiel`;
+    case 'blockX': return `${ICON.block} = höchste Schleim-Stufe +${e.n}`;
+    case 'exhaustHand': return `Verbanne eine Handkarte; kostet sie 2+: ${e.hi.map(descEff).join(', ')}`;
+    case 'nextAttackFree': return 'Der nächste Angriff (alle Spieler) kostet 0';
+    case 'discountNext': return e.n >= 9 ? 'Nächste Kraft/Schleimkarte kostet 0' : 'Nächste Kraft/Schleimkarte kostet 1 weniger';
+    case 'slimeTap': return 'Wähle einen Schleim: ziehe Karten und erhalte ⚡ in Höhe seiner Stufe';
+    case 'overexert': return `Ziehe ${e.n}, dann spiele eine Handkarte gratis (Angriffe doppelt)`;
+    case 'replicate': return 'Spiele einen Schleim aus dem Nachziehstapel gratis' + (e.n ? ' und lass ihn wachsen' : '');
+  }
+  return e.k;
+}
+const PW_TEXT = {
+  tackleBonus: n => `Rempler: +${n} ${ICON.dmg} je Treffer`, onTackleBlock: n => `Nach jedem Rempler: +${n} ${ICON.block}`,
+  crush: n => `Nächster Zugbeginn: ${n} Schaden, dann ablegen`, playbook: n => `1× pro Zug nach einem Rempler: ziehe ${n}, +1 ${ICON.energy}`,
+  doubleAttack: () => '1× pro Zug: der nächste Angriff wirkt doppelt', startCmd: () => 'Zugbeginn: Befehl', startGrow: () => 'Zugbeginn: Wachsen',
+  retainCmdBuddy: () => 'Spielst du eine Behalten-Karte: Befehl an deinen Begleiter',
+};
+const PAS_TEXT = { endTurnCmd: 'Zugende: Befehl an diesen Schleim', onGrowCmd: 'Wächst ein Schleim: Befehl an diesen', onSpend2Cmd: 'Gibst du 2+ ⚡ für eine Karte aus: Befehl an diesen', onStrCmd: '1× pro Zug: bekommt er 💪 → Befehl an ihn' };
+function cardTitle(id) { const d = CARDS[id]; if (!d) return id; if (id === 'X_DAZE') return 'Benommen'; if (id === 'X_HEX') return 'Fluch'; return `${TYPE_LABEL[d.t] || ''} ${id.replace('_', '-')}${id.endsWith('+') ? '' : ''}`; }
+function cardLines(id) {
+  const d = CARDS[id]; if (!d) return [];
+  const L = [];
+  if (d.ticket) return ['Zeigt beim Aufdecken eine seltene Karte'];
+  if (id === 'X_DAZE') return ['Unspielbar', 'Flüchtig'];
+  if (id === 'X_HEX') return ['Unspielbar', 'Zugende (Boss im Kampf): 1 LP Verlust'];
+  if (d.tackle) L.push('〔Rempler〕');
+  if (d.retain) L.push('Behalten');
+  if (d.t === 'L') { d.lv.forEach((l, i) => L.push(`St.${i + 1}: ${l.map(descEff).join(', ')}`)); if (d.onPlay) L.push('Beim Ausspielen: ' + d.onPlay.map(descEff).join(', ')); if (d.pas) for (const k in d.pas) L.push(PAS_TEXT[k] || k); }
+  else if (d.t === 'P') { for (const k in d.pw) L.push(PW_TEXT[k] ? PW_TEXT[k](d.pw[k]) : k); }
+  else (d.e || []).forEach(e => L.push(descEff(e)));
+  if (d.freeIfSpent2) L.push('Kostet 0, wenn du diesen Zug 2+ ⚡ für eine andere Karte ausgegeben hast');
+  if (d.retainDiscount) L.push('−1 Kosten je Behalten-Karte in der Hand');
+  if (d.tackleDiscount) L.push('−1 Kosten je anderem Rempler in der Hand');
+  if (d.exhaust) L.push('Verbannen');
+  return L;
+}
+function intentText(effs) {
+  return effs.map(e => {
+    switch (e.k) {
+      case 'dmg': return `${ICON.dmg}${e.n}`; case 'aoe': return `${ICON.aoe}${e.n}`; case 'aoeHits': return `${ICON.aoe}${e.n.join('+')}`;
+      case 'block': return `${ICON.block}${e.n}`; case 'str': return `${ICON.str}+${e.n}`; case 'weak': return `${ICON.weak}${e.n}`; case 'aoeWeak': return `${ICON.aoe}${ICON.weak}${e.n}`;
+      case 'vuln': return `${ICON.vuln}${e.n}`; case 'daze': return `${ICON.daze}${e.n}`; case 'hexAll': return `${ICON.hex}${e.n}`; case 'sleep': return '💤';
+      case 'summonNext': return '➕ Beschwörung'; case 'channel': return '➕ Kugeln'; case 'leave': return '🏃 flieht'; case 'loseGold': return `−${e.n}💰`;
+      case 'enrage': return '😡 Wut'; case 'wrath': return '🔥 Zorn'; case 'drain': return '🛡=Schaden'; case 'die': return '✖ vergeht';
+    }
+    return e.k;
+  }).join(' ');
+}
+function enemyLabel(id) { const d = EN[id]; return (d.boss ? 'Boss ' : d.elite ? 'Elite ' : 'Gegner ') + id.replace('_', '-'); }
+function enemyPassives(id) {
+  const p = EN[id].pas || {}; const L = [];
+  if (p.curl) L.push(`Beim 1. Treffer: +${p.curl}${ICON.block}`); if (p.angry) L.push('Bei Angriffstreffer: +1💪'); if (p.spore) L.push('Beim Tod: Verwundbar an Spieler seiner Reihe');
+  if (p.last) L.push('Handelt zuletzt'); if (p.hexBurn) L.push('Zugende: 1 LP Verlust je Fluch in der Hand'); if (p.indignation) L.push('Im Zorn: jede Runde +1 Verwundbar');
+  return L;
+}
+
+</script>
+<script>
+/* =====================================================================
+   SPIEL-ENGINE (läuft nur beim Host; Gäste schicken Aktionen)
+   Zustand S ist reines JSON → kann komplett übers Netz geschickt werden.
+   ===================================================================== */
+'use strict';
+const VERSION = 1;
+const MAX_LV = 3;
+
+/* ---------- Zufall (seedbar, im Zustand gespeichert) ---------- */
+function rnd(S) { let t = (S.rng = (S.rng + 0x6D2B79F5) | 0); t = Math.imul(t ^ (t >>> 15), t | 1); t ^= t + Math.imul(t ^ (t >>> 7), t | 61); return ((t ^ (t >>> 14)) >>> 0) / 4294967296; }
+function pick(S, arr) { return arr[Math.floor(rnd(S) * arr.length)]; }
+function shuffle(S, arr) { for (let i = arr.length - 1; i > 0; i--) { const j = Math.floor(rnd(S) * (i + 1)); [arr[i], arr[j]] = [arr[j], arr[i]]; } return arr; }
+const C = id => CARDS[id];
+function log(S, msg) { S.log.push(msg); if (S.log.length > 40) S.log.shift(); }
+
+/* ---------- Neues Spiel ---------- */
+function newGame(seed) {
+  return { v: VERSION, rng: seed | 0, phase: 'lobby', players: [], act: 1, floor: 0, map: [], log: [], combat: null, uid: 1, stamp: 0 };
+}
+function addPlayer(S, id, name, ch) {
+  if (S.players.find(p => p.id === id)) return;
+  if (S.players.length >= 4 || S.phase !== 'lobby') return;
+  const cd = CHARS[ch || 'SB'];
+  S.players.push({ id, name: String(name || 'Spieler').slice(0, 16), ch: ch || 'SB', hp: cd.hp, maxHp: cd.hp, gold: 3, deck: cd.starter.slice(), rewardPile: [], rarePile: [], ready: false, online: true });
+}
+function startRun(S) {
+  if (S.phase !== 'lobby' || !S.players.length) return;
+  S.players.forEach(p => { const cd = CHARS[p.ch]; p.rewardPile = shuffle(S, cd.reward.slice()); p.rarePile = shuffle(S, cd.rare.slice()); });
+  S.map = makeMap(S); S.floor = 0; S.phase = 'map';
+  log(S, 'Der Aufstieg beginnt.');
+}
+function makeMap(S) {
+  const m = [{ opts: ['first'] }];
+  for (let f = 1; f < 9; f++) {
+    const pool = f === 4 || f === 7 ? ['rest', 'enc', 'elite'] : f === 8 ? ['rest', 'rest'] : ['enc', 'enc', 'elite', 'rest', 'enc'];
+    const o = shuffle(S, pool.slice()).slice(0, f === 8 ? 1 : 2 + (rnd(S) < 0.4 ? 1 : 0));
+    m.push({ opts: [...new Set(o)] });
+  }
+  m.push({ opts: ['boss'] });
+  return m;
+}
+
+/* ---------- Kampf aufbauen ---------- */
+function mkEnemy(S, id, row, allRows) {
+  const d = EN[id]; const n = S.players.length;
+  const hp = d.hpPP ? d.hpPP[Math.min(3, n - 1)] : d.hp;
+  return { uid: S.uid++, id, row, all: !!allRows, hp, maxHp: hp, block: 0, str: 0, weak: 0, vuln: 0, cube: 0, curl: false, gone: false, wrath: false, enraged: false };
+}
+function summonInto(S, name, row) {
+  const cb = S.combat; const solo = S.players.length === 1;
+  if (name === 'grem3') { for (let i = 0; i < (solo ? 2 : 3); i++) cb.enemies.push(mkEnemy(S, pick(S, SUMMON.grem), row)); return; }
+  if (name === 'sentries') { let k = 0; while (cb.enemies.filter(e => e.row === row && !e.gone).length < 3) cb.enemies.push(mkEnemy(S, (k++ % 2 === 0 ? SUMMON.sentryB : SUMMON.sentryA)[0], row)); return; }
+  if (SUMMON[name]) cb.enemies.push(mkEnemy(S, pick(S, SUMMON[name]), row));
+}
+function startCombat(S, kind) {
+  const n = S.players.length;
+  const cb = S.combat = { kind, round: 0, die: 1, enemies: [], next: [], over: false };
+  if (kind === 'boss') { const id = pick(S, ACT1.boss); cb.enemies.push(mkEnemy(S, id, 0, true)); }
+  else if (kind === 'elite') {
+    const id = pick(S, ACT1.elite);
+    if (EN[id].perRow) for (let r = 0; r < n; r++) { cb.enemies.push(mkEnemy(S, id, r)); (EN[id].summon || []).forEach(s => summonInto(S, s, r)); }
+    else cb.enemies.push(mkEnemy(S, id, 0, true));
+  } else {
+    const deck = shuffle(S, (kind === 'first' ? ACT1.first : ACT1.enc).slice());
+    for (let r = 0; r < n; r++) { const id = deck[r % deck.length]; cb.enemies.push(mkEnemy(S, id, r)); (EN[id].summon || []).forEach(s => summonInto(S, s, r)); }
+  }
+  S.players.forEach((p, i) => {
+    const cd = CHARS[p.ch];
+    p.cb = { cards: {}, draw: [], hand: [], disc: [], exh: [], powers: [], slimes: [], energy: cd.energy, block: 0, str: 0, weak: 0, vuln: 0, queue: [], prompt: null, f: {} };
+    p.deck.forEach(id => { const u = S.uid++; p.cb.cards[u] = id; p.cb.draw.push(u); });
+    shuffle(S, p.cb.draw);
+    p.cb.slimes.push({ uid: S.uid++, id: cd.buddy, lv: 1, str: 0, tmp: 0, buddy: 1 });
+    p.ready = false;
+  });
+  // Start-Effekte der Gegner (vor dem Ziehen)
+  cb.enemies.forEach(e => (EN[e.id].start || []).forEach(ef => enemyEffect(S, e, ef)));
+  S.phase = 'combat';
+  startRound(S);
+}
+function startRound(S) {
+  const cb = S.combat; cb.round++; cb.die = 1 + Math.floor(rnd(S) * 6);
+  // verzögerte Beschwörungen
+  cb.next.forEach(s => summonInto(S, s.name, s.row)); cb.next = [];
+  cb.enemies.forEach(e => { if (!e.gone && e.wrath && EN[e.id].pas && EN[e.id].pas.indignation) e.vuln = Math.min(3, e.vuln + 1); });
+  S.players.forEach(p => {
+    if (p.hp <= 0 || !p.cb || S.phase !== 'combat') return;
+    const b = p.cb; b.block = 0; b.energy = CHARS[p.ch].energy; b.f = { strCmd: {} }; p.ready = false;
+    drawCards(S, p, 5);
+    // Kräfte zu Rundenbeginn
+    b.powers.forEach(id => { const pw = C(id).pw || {};
+      if (pw.startCmd) queue(S, p, [{ k: 'cmd', n: 1 }], {});
+      if (pw.startGrow) queue(S, p, [{ k: 'grow', n: 1 }], {});
+      if (pw.crush) queue(S, p, [{ k: 'crush', n: pw.crush, pid: id }], {});
+    });
+    pump(S, p);
+  });
+  log(S, `Runde ${cb.round} · Würfel: ${cb.die}`);
+}
+function drawCards(S, p, n) {
+  const b = p.cb;
+  for (let i = 0; i < n; i++) {
+    if (!b.draw.length) { if (!b.disc.length) break; b.draw = shuffle(S, b.disc); b.disc = []; }
+    b.hand.push(b.draw.pop());
+  }
+}
+
+/* ---------- Effekt-Warteschlange (mit Auswahl-Abfragen) ---------- */
+function queue(S, p, effs, ctx, after) { const c = Object.assign({}, ctx); const items = effs.map(e => ({ e, ctx: c }));
+  if (after) { const i = p.cb.queue.indexOf(p.cb.cur); p.cb.queue.splice(i < 0 ? 0 : i + 1, 0, ...items); } else p.cb.queue.push(...items); }
+function pump(S, p) {
+  const b = p.cb; let guard = 0;
+  while (b.queue.length && !b.prompt && guard++ < 200) {
+    const it = b.queue[0]; b.cur = it;
+    if (it.e.if && !condition(S, p, it.e.if, it.ctx)) { b.queue.splice(b.queue.indexOf(it), 1); continue; }
+    const done = doEffect(S, p, it);
+    if (done) { const i = b.queue.indexOf(it); if (i >= 0) b.queue.splice(i, 1); }
+    if (S.phase !== 'combat' || (S.combat && checkEnd(S))) return;
+  }
+  if (!b.queue.length && !b.prompt && b.endPending) finishTurn(S, p);
+}
+function condition(S, p, c, ctx) {
+  const hand = p.cb.hand.filter(u => u !== ctx.src).map(u => C(p.cb.cards[u]));
+  if (c === 'retainInHand') return hand.some(x => x.retain);
+  if (c === 'tackleInHand') return hand.some(x => x.tackle);
+  return true;
+}
+function ask(p, it, prompt) { if (it.ans !== undefined) return false; p.cb.prompt = prompt; return true; }
+function aliveEnemies(S) { return S.combat.enemies.filter(e => !e.gone && e.hp > 0); }
+function rowEnemies(S, row) { return aliveEnemies(S).filter(e => e.all || e.row === row); }
+function rowOf(S, p) { return S.players.indexOf(p); }
+function slimeLvMax(s) { return C(s.id).maxLv || MAX_LV; }
+
+function doEffect(S, p, it) {
+  const e = it.e, b = p.cb, ctx = it.ctx;
+  switch (e.k) {
+    case 'dmg': case 'hits': {
+      const hits = e.k === 'hits' ? e.n : [e.n];
+      let tgt = ctx.target != null ? aliveEnemies(S).find(x => x.uid === ctx.target) : null;
+      if (!tgt) { const al = aliveEnemies(S); if (al.length === 1) tgt = al[0]; else if (al.length) { if (ask(p, it, { kind: 'enemy', why: 'Ziel wählen' })) return false; tgt = al.find(x => x.uid === it.ans); ctx.target = it.ans; } }
+      if (tgt) attack(S, p, tgt, hits, ctx);
+      return true;
+    }
+    case 'aoe': case 'aoeHits': { const hits = e.k === 'aoeHits' ? e.n : [e.n]; rowEnemies(S, rowOf(S, p)).forEach(t => attack(S, p, t, hits, ctx, true)); consumeAttackTokens(p, ctx); return true; }
+    case 'dmgPerSlime': it.e = { k: 'dmg', n: e.n * b.slimes.length }; return doEffect(S, p, it);
+    case 'block': addBlock(S, p, e.n); return true;
+    case 'blockPerSlime': addBlock(S, p, e.n * b.slimes.length); return true;
+    case 'blockX': addBlock(S, p, Math.max(0, ...b.slimes.map(s => s.lv)) + e.n); return true;
+    case 'blockAny': {
+      const al = S.players.filter(x => x.hp > 0);
+      if (al.length === 1) { addBlock(S, al[0], e.n); return true; }
+      if (ask(p, it, { kind: 'player', why: `${e.n} Block an Spieler` })) return false;
+      addBlock(S, S.players.find(x => x.id === it.ans) || p, e.n); return true;
+    }
+    case 'draw': drawCards(S, p, e.n); return true;
+    case 'energy': b.energy = Math.min(6, b.energy + e.n); return true;
+    case 'weak': case 'vuln': {
+      let tgt = ctx.target != null ? aliveEnemies(S).find(x => x.uid === ctx.target) : null;
+      if (!tgt) { const al = aliveEnemies(S); if (al.length === 1) tgt = al[0]; else if (al.length) { if (ask(p, it, { kind: 'enemy', why: e.k === 'weak' ? 'Schwächen: Ziel' : 'Verwundbar: Ziel' })) return false; tgt = al.find(x => x.uid === it.ans); ctx.target = it.ans; } }
+      if (tgt) tgt[e.k] = Math.min(3, tgt[e.k] + e.n); return true;
+    }
+    case 'aoeWeak': rowEnemies(S, rowOf(S, p)).forEach(t => t.weak = Math.min(3, t.weak + e.n)); return true;
+    case 'grow': case 'growCmd': {
+      if (!b.slimes.length) return true;
+      it.left = it.left == null ? (e.k === 'grow' ? e.n : 1) : it.left;
+      const ok = b.slimes.filter(s => s.lv < slimeLvMax(s));
+      if (!ok.length) return true;
+      if (ask(p, it, { kind: 'slime', why: 'Schleim wachsen lassen', only: ok.map(s => s.uid) })) return false;
+      const s = b.slimes.find(x => x.uid === it.ans); it.ans = undefined;
+      if (s) growSlime(S, p, s, e.k === 'growCmd');
+      it.left--; return it.left <= 0;
+    }
+    case 'growUpTo': case 'cmdUpTo': case 'cmdX': {
+      it.picked = it.picked || [];
+      let max = e.n; if (e.k === 'cmdX') max = (ctx.x || 0) + e.n;
+      const pool = b.slimes.filter(s => !it.picked.includes(s.uid) && (e.k !== 'growUpTo' || s.lv < slimeLvMax(s)));
+      if (it.picked.length >= max || !pool.length) return true;
+      if (ask(p, it, { kind: 'slime', why: (e.k === 'growUpTo' ? 'Wachsen' : 'Befehl') + ` (${it.picked.length + 1}/${max})`, only: pool.map(s => s.uid), canStop: it.picked.length > 0 || e.k !== 'cmdX' })) return false;
+      const ans = it.ans; it.ans = undefined;
+      if (ans === 'stop') return true;
+      const s = b.slimes.find(x => x.uid === ans); if (!s) return true;
+      it.picked.push(ans);
+      if (e.k === 'growUpTo') growSlime(S, p, s); else commandSlime(S, p, s);
+      return false; // weiter fragen (Befehl läuft vorher, da vorne eingereiht)
+    }
+    case 'cmd': {
+      it.left = it.left == null ? e.n : it.left;
+      if (!b.slimes.length || it.left <= 0) return true;
+      if (ask(p, it, { kind: 'slime', why: 'Befehl: Schleim wählen', only: b.slimes.map(s => s.uid) })) return false;
+      const s = b.slimes.find(x => x.uid === it.ans); it.ans = undefined; it.left--;
+      if (s) commandSlime(S, p, s);
+      return false;
+    }
+    case 'cmdThis': { const s = b.slimes.find(x => x.uid === e.n); if (s) commandSlime(S, p, s); return true; }
+    case 'cmdAll': { b.slimes.slice().reverse().forEach(s => commandSlime(S, p, s)); return true; }
+    case 'cmdOneX': {
+      const x = b.hand.filter(u => u !== ctx.src && C(b.cards[u]).retain).length;
+      if (!b.slimes.length || !x) return true;
+      if (ask(p, it, { kind: 'slime', why: `Befehl ${x}× an einen Schleim`, only: b.slimes.map(s => s.uid) })) return false;
+      const s = b.slimes.find(q => q.uid === it.ans); if (s) for (let i = 0; i < x; i++) commandSlime(S, p, s); return true;
+    }
+    case 'slimeStr': case 'slimeStrTempCmd': {
+      if (!b.slimes.length) return true;
+      if (ask(p, it, { kind: 'slime', why: 'Schleim stärken', only: b.slimes.map(s => s.uid) })) return false;
+      const s = b.slimes.find(q => q.uid === it.ans); if (!s) return true;
+      if (e.k === 'slimeStr') s.str += e.n; else { s.tmp += e.n; commandSlime(S, p, s); }
+      if (C(s.id).pas && C(s.id).pas.onStrCmd && !b.f.strCmd[s.uid]) { b.f.strCmd[s.uid] = 1; commandSlime(S, p, s); }
+      return true;
+    }
+    case 'exhaustHand': {
+      const opts = b.hand.filter(u => u !== ctx.src);
+      if (!opts.length) return true;
+      if (ask(p, it, { kind: 'hand', why: 'Karte aus der Hand verbannen', only: opts })) return false;
+      const u = it.ans; if (!b.hand.includes(u)) return true;
+      const cost = C(b.cards[u]).c; b.hand = b.hand.filter(x => x !== u); b.exh.push(u);
+      if ((cost === 'X' ? 0 : cost) >= 2) queue2front(p, e.hi, ctx);
+      return true;
+    }
+    case 'nextAttackFree': S.combat.freeAttack = true; return true;
+    case 'discountNext': b.f.discount = e.n; return true;
+    case 'slimeTap': {
+      if (!b.slimes.length) return true;
+      if (ask(p, it, { kind: 'slime', why: 'Schleim anzapfen', only: b.slimes.map(s => s.uid) })) return false;
+      const s = b.slimes.find(q => q.uid === it.ans); if (s) { drawCards(S, p, s.lv); b.energy = Math.min(6, b.energy + s.lv); } return true;
+    }
+    case 'overexert': {
+      if (!it.drawn) { drawCards(S, p, e.n); it.drawn = 1; }
+      const opts = b.hand.filter(u => u !== ctx.src && !C(b.cards[u]).unplayable && C(b.cards[u]).t !== 'T');
+      if (!opts.length) return true;
+      if (ask(p, it, { kind: 'hand', why: 'Karte gratis spielen', only: opts })) return false;
+      playCard(S, p, it.ans, null, { free: true, twiceIfAttack: true, nested: true }); return true;
+    }
+    case 'replicate': {
+      const opts = b.draw.filter(u => C(b.cards[u]).t === 'L');
+      if (!opts.length) return true;
+      if (ask(p, it, { kind: 'draw', why: 'Schleim aus dem Nachziehstapel', only: opts })) return false;
+      const u = it.ans; b.draw = b.draw.filter(x => x !== u); b.hand.push(u);
+      playCard(S, p, u, null, { free: true, growAfter: e.n > 0, nested: true }); shuffle(S, b.draw); return true;
+    }
+    case 'crush': {
+      const t = rowEnemies(S, rowOf(S, p)).sort((a, c) => c.hp - a.hp)[0] || aliveEnemies(S)[0];
+      if (t) damageEnemy(S, p, t, e.n, false);
+      b.powers = b.powers.filter(id => id !== e.pid); return true;
+    }
+  }
+  return true;
+}
+function queue2front(p, effs, ctx) { const i = p.cb.queue.indexOf(p.cb.cur); p.cb.queue.splice(i < 0 ? 0 : i + 1, 0, ...effs.map(e => ({ e, ctx }))); }
+function addBlock(S, p, n) { p.cb.block = Math.min(CHARS[p.ch].maxBlock, p.cb.block + n); }
+
+/* ---------- Schleime ---------- */
+function growSlime(S, p, s, thenCmd) {
+  if (s.lv < slimeLvMax(s)) s.lv++;
+  p.cb.slimes.forEach(o => { const pas = C(o.id).pas; if (pas && pas.onGrowCmd) commandSlime(S, p, o); });
+  if (thenCmd) commandSlime(S, p, s);
+}
+function slimeEffects(S, p, s) {
+  const lv = C(s.id).lv[Math.min(s.lv, C(s.id).lv.length) - 1] || []; const ctx = { slime: s.uid };
+  return lv.map(e => ({ e, ctx }));
+}
+// Befehl: Effekte VOR dem aktuellen Eintrag einreihen → laufen sofort, danach geht es weiter
+function commandSlime(S, p, s) { const q = p.cb.queue; const i = q.indexOf(p.cb.cur); q.splice(i < 0 ? 0 : i, 0, ...slimeEffects(S, p, s)); }
+
+/* ---------- Schaden ---------- */
+function attack(S, p, t, hits, ctx, aoe) {
+  const b = p.cb; const s = ctx.slime != null ? b.slimes.find(x => x.uid === ctx.slime) : null;
+  let bonus = s ? s.str + s.tmp : b.str;
+  if (!s && ctx.tackle) bonus += b.powers.reduce((a, id) => a + (C(id).pw.tackleBonus || 0), 0);
+  for (const h of hits) {
+    if (t.hp <= 0 || t.gone) break;
+    let d = Math.max(0, h + bonus - (!s && b.weak ? 1 : 0));
+    if (t.vuln) d *= 2;
+    damageEnemy(S, p, t, d, true);
+  }
+  if (t.vuln) t.vuln--;
+  if (!aoe) consumeAttackTokens(p, ctx);
+}
+function consumeAttackTokens(p, ctx) { if (ctx.slime == null && p.cb.weak && !ctx.weakUsed) { p.cb.weak--; ctx.weakUsed = 1; } }
+function damageEnemy(S, p, t, d, isAttack) {
+  const blk = Math.min(t.block, d); t.block -= blk; d -= blk;
+  t.hp = Math.max(0, t.hp - d);
+  const pas = EN[t.id].pas || {};
+  if (d > 0 && pas.curl && !t.curl && t.hp > 0) { t.curl = true; t.block += pas.curl; }
+  if (d > 0 && pas.angry && isAttack && t.hp > 0) t.str = Math.min(8, t.str + 1);
+  if (t.hp <= 0 && !t.gone) killEnemy(S, t);
+}
+function killEnemy(S, t) {
+  t.gone = true; t.dead = true;
+  const pas = EN[t.id].pas || {};
+  if (pas.spore) { const p = S.players[t.row]; if (p && p.cb) p.cb.vuln = Math.min(3, p.cb.vuln + 1); }
+  log(S, `Gegner besiegt.`);
+}
+function hurtPlayer(S, p, d, unblockable) {
+  if (p.hp <= 0) return 0;
+  if (!unblockable) { const blk = Math.min(p.cb.block, d); p.cb.block -= blk; d -= blk; }
+  p.hp = Math.max(0, p.hp - d);
+  if (p.hp <= 0) checkLose(S);
+  return d;
+}
+
+/* ---------- Karten spielen ---------- */
+function cardCost(S, p, u) {
+  const b = p.cb, d = C(b.cards[u]);
+  if (d.c === 'X') return b.energy;
+  let c = d.c;
+  if (d.t === 'A' && S.combat.freeAttack) return 0;
+  if (d.freeIfSpent2 && b.f.spent2) return 0;
+  if (d.retainDiscount) c -= b.hand.filter(x => x !== u && C(b.cards[x]).retain).length;
+  if (d.tackleDiscount) c -= b.hand.filter(x => x !== u && C(b.cards[x]).tackle).length;
+  if (b.f.discount && (d.t === 'P' || d.t === 'L')) c -= b.f.discount;
+  return Math.max(0, c);
+}
+function canPlay(S, p, u) {
+  const b = p.cb; if (!b || !b.hand.includes(u) || b.prompt || b.queue.length || p.ready || b.endPending) return false;
+  const d = C(b.cards[u]); if (d.unplayable || d.t === 'T') return false;
+  return cardCost(S, p, u) <= b.energy;
+}
+function playCard(S, p, u, target, opt) {
+  opt = opt || {}; const b = p.cb, id = b.cards[u], d = C(id);
+  const cost = opt.free ? 0 : cardCost(S, p, u);
+  if (!opt.free) {
+    b.energy -= cost;
+    if (d.t === 'A' && S.combat.freeAttack && d.c !== 0) S.combat.freeAttack = false;
+    if (b.f.discount && (d.t === 'P' || d.t === 'L')) b.f.discount = 0;
+  }
+  b.hand = b.hand.filter(x => x !== u);
+  const ctx = { src: u, target, tackle: !!d.tackle, x: d.c === 'X' ? cost : 0 };
+  // Gegner-Passiv: nach Fertigkeit 1 Schaden (wütender Elite)
+  if (d.t === 'S') aliveEnemies(S).filter(e => e.enraged).forEach(() => hurtPlayer(S, p, 1));
+  if (S.phase !== 'combat') return;
+  // Ablage
+  if (d.t === 'P') b.powers.push(id);
+  else if (d.t === 'L') { const s = { uid: S.uid++, id, lv: 1, str: 0, tmp: 0, card: u }; b.slimes.push(s); if (opt.growAfter) queue(S, p, [{ k: 'growCmd', n: 1 }], ctx, opt.nested); }
+  else if (d.exhaust) b.exh.push(u); else b.disc.push(u);
+  // Effekte
+  const effs = (d.t === 'L' ? d.onPlay || [] : d.e || []);
+  const times = opt.twiceIfAttack && d.t === 'A' ? 2 : (d.t === 'A' && b.powers.some(x => C(x).pw.doubleAttack) && !b.f.doubled ? (b.f.doubled = 1, 2) : 1);
+  for (let i = 0; i < times; i++) queue(S, p, effs, ctx, opt.nested);
+  // Auslöser
+  if (cost >= 2) { if (!b.f.spent2) b.f.spent2 = 1; b.slimes.forEach(s => { if (C(s.id).pas && C(s.id).pas.onSpend2Cmd) queue(S, p, [{ k: 'cmdThis', n: s.uid }], {}); }); }
+  if (d.tackle) b.powers.forEach(x => { const pw = C(x).pw; if (pw.onTackleBlock) addBlock(S, p, pw.onTackleBlock); if (pw.playbook && !b.f.playbook) { b.f.playbook = 1; drawCards(S, p, pw.playbook); b.energy = Math.min(6, b.energy + 1); } });
+  if (d.retain && b.powers.some(x => C(x).pw.retainCmdBuddy)) { const bd = b.slimes.find(s => s.buddy); if (bd) queue(S, p, [{ k: 'cmdThis', n: bd.uid }], {}); }
+  if (!opt.nested) pump(S, p);
+}
+
+/* ---------- Zugende ---------- */
+function endTurn(S, p) {
+  const b = p.cb; if (!b || p.ready || b.endPending || b.prompt || b.queue.length) return;
+  b.endPending = true;
+  b.slimes.forEach(s => { const pas = C(s.id).pas; if (pas && pas.endTurnCmd) queue(S, p, [{ k: 'cmdThis', n: s.uid }], {}); });
+  pump(S, p);
+}
+function finishTurn(S, p) {
+  const b = p.cb; b.endPending = false;
+  // Fluch-Brand (Boss), flüchtige Karten, Hand ablegen
+  const hexes = b.hand.filter(u => C(b.cards[u]).hexLoss).length;
+  if (hexes && aliveEnemies(S).some(e => (EN[e.id].pas || {}).hexBurn)) hurtPlayer(S, p, hexes, true);
+  const keep = [];
+  b.hand.forEach(u => { const d = C(b.cards[u]); if (d.ethereal) b.exh.push(u); else if (d.retain) keep.push(u); else b.disc.push(u); });
+  b.hand = keep;
+  b.slimes.forEach(s => s.tmp = 0);
+  p.ready = true;
+  if (checkLose(S)) return;
+  if (S.players.every(x => x.ready || x.hp <= 0)) enemyTurn(S);
+}
+
+/* ---------- Gegnerzug ---------- */
+function enemyTurn(S) {
+  const cb = S.combat; if (!cb || cb.over) return;
+  aliveEnemies(S).forEach(e => e.block = 0);
+  const order = aliveEnemies(S).slice().sort((a, b) => (a.all - b.all) || ((EN[a.id].pas || {}).last ? 1 : 0) - ((EN[b.id].pas || {}).last ? 1 : 0) || a.row - b.row);
+  for (const e of order) {
+    if (e.gone || e.hp <= 0) continue;
+    const acts = currentIntent(S, e);
+    e.lastDrain = 0;
+    acts.forEach(ef => enemyEffect(S, e, ef));
+    if (e.weak) e.weak--;
+    advanceCube(e);
+    if (checkLose(S) || checkEnd(S)) return;
+  }
+  S.combat.freeAttack = false;
+  startRound(S);
+}
+function currentIntent(S, e) {
+  const it = EN[e.id].intent; const d = S.combat.die;
+  if (it.t === 'one') return it.a;
+  if (it.t === 'die') return it.r[d <= 2 ? 12 : d <= 4 ? 34 : 56];
+  if (it.t === 'die3') return it.r[d <= 3 ? 123 : 456];
+  if (it.t === 'cube') return it.rows[Math.min(e.cube, it.rows.length - 1)].a;
+  return [];
+}
+function advanceCube(e) {
+  const it = EN[e.id].intent; if (it.t !== 'cube') return;
+  e.cube++;
+  if (e.cube >= it.rows.length) { const r = it.rows.findIndex(x => !x.g); e.cube = r < 0 ? it.rows.length - 1 : r; }
+}
+function targetsOf(S, e) { const al = S.players.filter(p => p.hp > 0); if (e.all) return al; const p = S.players[e.row]; return p && p.hp > 0 ? [p] : al.slice(0, 1); }
+function enemyEffect(S, e, ef) {
+  const all = S.players.filter(p => p.hp > 0 && p.cb);
+  const hit = (p, n) => { let d = Math.max(0, n + e.str - (e.weak ? 1 : 0)); if (p.cb.vuln) d *= 2; const real = hurtPlayer(S, p, d); e.lastDrain += real; };
+  const after = ps => ps.forEach(p => { if (p.cb.vuln) p.cb.vuln--; });
+  switch (ef.k) {
+    case 'dmg': { const ps = targetsOf(S, e); ps.forEach(p => hit(p, ef.n)); after(ps); break; }
+    case 'aoe': all.forEach(p => hit(p, ef.n)); after(all); break;
+    case 'aoeHits': all.forEach(p => ef.n.forEach(n => hit(p, n))); after(all); break;
+    case 'block': e.block += ef.n; break;
+    case 'str': e.str = Math.min(8, e.str + ef.n); break;
+    case 'weak': targetsOf(S, e).forEach(p => p.cb.weak = Math.min(3, p.cb.weak + ef.n)); break;
+    case 'vuln': targetsOf(S, e).forEach(p => p.cb.vuln = Math.min(3, p.cb.vuln + ef.n)); break;
+    case 'aoeWeak': all.forEach(p => p.cb.weak = Math.min(3, p.cb.weak + ef.n)); break;
+    case 'daze': targetsOf(S, e).forEach(p => addStatus(S, p, 'X_DAZE', ef.n, 'disc')); break;
+    case 'hexAll': all.forEach(p => addStatus(S, p, 'X_HEX', ef.n, S.combat.round ? 'disc' : 'draw')); break;
+    case 'summonNext': S.combat.next.push({ name: ef.n, row: e.row }); break;
+    case 'loseGold': targetsOf(S, e).forEach(p => p.gold = Math.max(0, p.gold - ef.n)); break;
+    case 'leave': e.gone = true; e.left = true; break;
+    case 'die': e.gone = true; break;
+    case 'enrage': e.enraged = true; break;
+    case 'wrath': e.wrath = true; break;
+    case 'drain': e.block += e.lastDrain; break;
+    case 'channel': S.players.forEach((p, i) => { if (p.hp > 0) summonInto(S, 'orb', i); }); break;
+  }
+}
+function addStatus(S, p, id, n, where) {
+  for (let i = 0; i < n; i++) { const u = S.uid++; p.cb.cards[u] = id; if (where === 'draw') { p.cb.draw.push(u); shuffle(S, p.cb.draw); } else p.cb.disc.push(u); }
+}
+
+/* ---------- Kampfende ---------- */
+function checkLose(S) {
+  if (S.players.some(p => p.hp <= 0)) { S.phase = 'lose'; S.combat && (S.combat.over = true); log(S, 'Die Gruppe ist gefallen.'); return true; }
+  return false;
+}
+function checkEnd(S) {
+  const cb = S.combat; if (!cb || cb.over) return cb && cb.over;
+  if (aliveEnemies(S).length || cb.next.length) return false;
+  cb.over = true;
+  // Belohnungen
+  const kind = cb.kind;
+  S.players.forEach((p, i) => {
+    const main = kind === 'boss' || kind === 'elite' ? cb.enemies[0] : cb.enemies.find(e => e.row === i && ACT1.enc.concat(ACT1.first).includes(e.id)) || cb.enemies[0];
+    const rw = EN[main.id].rw || {};
+    p.gold += rw.g || 0;
+    p.reward = { cards: drawReward(S, p, 3), rare: rw.relic || rw.rare ? drawRare(S, p, 3) : null, picked: false, gold: rw.g || 0, pot: !!rw.pot, relic: !!rw.relic };
+    p.ready = false; p.cb = null;
+  });
+  S.phase = kind === 'boss' ? 'win' : 'reward';
+  log(S, kind === 'boss' ? 'Akt 1 geschafft!' : 'Kampf gewonnen.');
+  return true;
+}
+function drawReward(S, p, n) {
+  const out = [];
+  while (out.length < n && p.rewardPile.length) {
+    const id = p.rewardPile.shift();
+    if (C(id).ticket) { p.rewardPile.push(id); const r = drawRare(S, p, 1)[0]; if (r) out.push(r); }
+    else out.push(id);
+  }
+  return out;
+}
+function drawRare(S, p, n) { const out = []; while (out.length < n && p.rarePile.length) out.push(p.rarePile.shift()); return out; }
+
+/* ---------- Aktionen (einziger Einstieg von außen) ---------- */
+function act(S, pid, a) {
+  const p = S.players.find(x => x.id === pid);
+  if (a.t === 'join') { addPlayer(S, pid, a.name, a.ch); return; }
+  if (!p) return;
+  if (a.t === 'name') { p.name = String(a.name || '').slice(0, 16) || p.name; return; }
+  if (a.t === 'start') { startRun(S); return; }
+  if (a.t === 'node' && S.phase === 'map') {
+    const opts = S.map[S.floor].opts; if (!opts.includes(a.node)) return;
+    S.floor++;
+    if (a.node === 'rest') { S.phase = 'rest'; S.players.forEach(x => { x.ready = false; x.restDone = false; }); return; }
+    startCombat(S, a.node === 'first' ? 'first' : a.node); return;
+  }
+  if (S.phase === 'combat' && p.cb) {
+    const b = p.cb;
+    if (a.t === 'play' && canPlay(S, p, a.u)) playCard(S, p, a.u, a.target);
+    else if (a.t === 'answer' && b.prompt) {
+      const pr = b.prompt, it = b.queue[0]; let ok = false;
+      if (a.v === 'stop' && pr.canStop) ok = true;
+      else if (pr.kind === 'enemy') ok = aliveEnemies(S).some(e => e.uid === a.v);
+      else if (pr.kind === 'player') ok = S.players.some(x => x.id === a.v);
+      else ok = !pr.only || pr.only.includes(a.v);
+      if (ok && it) { it.ans = a.v; b.prompt = null; pump(S, p); }
+    }
+    else if (a.t === 'end') endTurn(S, p);
+    return;
+  }
+  if (S.phase === 'reward' && p.reward && !p.ready) {
+    if (a.t === 'take' && (p.reward.cards.includes(a.id) || (p.reward.rare || []).includes(a.id))) {
+      p.deck.push(a.id);
+      if (p.reward.rare && p.reward.rare.includes(a.id)) p.reward.rare = null; else { p.reward.cards.filter(x => x !== a.id).forEach(x => p.rewardPile.push(x)); p.reward.cards = []; }
+    }
+    if (a.t === 'skip') { if (a.what === 'rare') p.reward.rare = null; else { p.reward.cards.forEach(x => p.rewardPile.push(x)); p.reward.cards = []; } }
+    if (!p.reward.cards.length && !p.reward.rare) { p.ready = true; p.reward = null; }
+    if (S.players.every(x => x.ready)) { S.phase = S.floor >= S.map.length ? 'win' : 'map'; S.players.forEach(x => x.ready = false); }
+    return;
+  }
+  if (S.phase === 'rest' && !p.ready) {
+    if (a.t === 'heal') { p.hp = Math.min(p.maxHp, p.hp + 3); p.ready = true; }
+    if (a.t === 'upgrade') { const i = p.deck.indexOf(a.id); if (i >= 0 && C(a.id).up) { p.deck[i] = C(a.id).up; p.ready = true; } }
+    if (S.players.every(x => x.ready)) { S.phase = 'map'; S.players.forEach(x => x.ready = false); }
+    return;
+  }
+  if ((S.phase === 'win' || S.phase === 'lose') && a.t === 'again') {
+    const keep = S.players.map(x => ({ id: x.id, name: x.name, ch: x.ch }));
+    Object.assign(S, newGame(S.rng)); keep.forEach(k => addPlayer(S, k.id, k.name, k.ch));
+  }
+}
+if (typeof module !== 'undefined') module.exports = { newGame, act, addPlayer, canPlay, cardCost, currentIntent, aliveEnemies };
+
+</script>
+<script>
+/* =====================================================================
+   BILD-IMPORT AUS DEM TTS-WORKSHOP-MOD
+   Lädt die Mod-Datei direkt von Steam, findet die Kartenbögen, schneidet
+   nur die benötigten Karten aus und speichert sie verkleinert auf dem
+   Gerät (IndexedDB). Es werden keine Bilder mit der App verteilt.
+   ===================================================================== */
+'use strict';
+const IMG = {};            // id -> objectURL (nach dem Laden)
+const IMPORT_CFG_KEY = 'ts_import_cfg';
+
+/* ---------- IndexedDB ---------- */
+function idb() {
+  return new Promise((res, rej) => {
+    const r = indexedDB.open('turmsturm-img', 1);
+    r.onupgradeneeded = () => r.result.createObjectStore('img');
+    r.onsuccess = () => res(r.result); r.onerror = () => rej(r.error);
+  });
+}
+async function idbAll() {
+  const db = await idb();
+  return new Promise((res, rej) => {
+    const out = {}; const tx = db.transaction('img'); const st = tx.objectStore('img');
+    const cur = st.openCursor();
+    cur.onsuccess = () => { const c = cur.result; if (c) { out[c.key] = c.value; c.continue(); } else res(out); };
+    cur.onerror = () => rej(cur.error);
+  });
+}
+async function idbPut(key, blob) { const db = await idb(); return new Promise((res, rej) => { const tx = db.transaction('img', 'readwrite'); tx.objectStore('img').put(blob, key); tx.oncomplete = res; tx.onerror = () => rej(tx.error); }); }
+async function idbClear() { const db = await idb(); return new Promise(res => { const tx = db.transaction('img', 'readwrite'); tx.objectStore('img').clear(); tx.oncomplete = res; }); }
+async function loadStoredImages() {
+  try { const all = await idbAll(); for (const k in all) { if (IMG[k]) URL.revokeObjectURL(IMG[k]); IMG[k] = URL.createObjectURL(all[k]); } } catch (e) { console.warn('Bilder nicht ladbar', e); }
+  return Object.keys(IMG).length;
+}
+
+/* ---------- BSON (TTS-Speicherformat) ---------- */
+function decodeBSON(buf) {
+  const dv = new DataView(buf), td = new TextDecoder();
+  const cstr = o => { let e = o; while (dv.getUint8(e) !== 0) e++; return [td.decode(new Uint8Array(buf, o, e - o)), e + 1]; };
+  function doc(o, arr) {
+    const len = dv.getInt32(o, true), end = o + len - 1; o += 4; const out = arr ? [] : {};
+    while (o < end) {
+      const t = dv.getUint8(o); o++; let k; [k, o] = cstr(o); let v;
+      switch (t) {
+        case 1: v = dv.getFloat64(o, true); o += 8; break;
+        case 2: { const l = dv.getInt32(o, true); v = td.decode(new Uint8Array(buf, o + 4, l - 1)); o += 4 + l; break; }
+        case 3: case 4: { const l = dv.getInt32(o, true); v = doc(o, t === 4); o += l; break; }
+        case 5: { const l = dv.getInt32(o, true); o += 5 + l; v = null; break; }
+        case 8: v = dv.getUint8(o) !== 0; o += 1; break;
+        case 10: v = null; break;
+        case 16: v = dv.getInt32(o, true); o += 4; break;
+        case 18: v = Number(dv.getBigInt64(o, true)); o += 8; break;
+        case 9: case 17: o += 8; v = null; break;
+        case 7: o += 12; v = null; break;
+        default: throw new Error('BSON-Typ ' + t);
+      }
+      if (arr) out.push(v); else out[k] = v;
+    }
+    return out;
+  }
+  return doc(0, false);
+}
+function parseModFile(buf) {
+  const u8 = new Uint8Array(buf, 0, 1);
+  if (u8[0] === 0x7b) return JSON.parse(new TextDecoder().decode(buf)); // JSON-Variante
+  return decodeBSON(buf);
+}
+
+/* ---------- Mod-Datei besorgen ---------- */
+function importCfg() { try { return JSON.parse(localStorage.getItem(IMPORT_CFG_KEY) || '{}'); } catch (e) { return {}; } }
+function cdnUrl(u) { return String(u).replace(/^http:/, 'https:').replace('steamusercontent-a.akamaihd.net', 'cdn.steamusercontent.com').replace('cloud-3.steamusercontent.com', 'cdn.steamusercontent.com'); }
+async function fetchModFile(status) {
+  const cfg = importCfg();
+  let url = null;
+  if (cfg.worker) {
+    try { status('Frage aktuellen Download-Link bei Steam an …'); const r = await fetch(cfg.worker.replace(/\/$/, '') + '/?id=' + MOD_ID); const j = await r.json(); url = j.file_url || null; } catch (e) { console.warn('Worker', e); }
+  }
+  url = url || MOD_FILE_FALLBACK;
+  status('Lade Mod-Datei von Steam …');
+  const r = await fetch(cdnUrl(url));
+  if (!r.ok) throw new Error('Steam antwortet mit ' + r.status + ' (Mod evtl. aktualisiert – Datei manuell wählen)');
+  return r.arrayBuffer();
+}
+
+/* ---------- Zuordnung Karte → Bogen ---------- */
+function locateFaces(mod) {
+  const byGuid = {}, byUgc = {};
+  (function walk(list, decks) {
+    for (const o of list || []) {
+      const d = Object.assign({}, decks, o.CustomDeck || {});
+      if (String(o.Name || '').startsWith('Card') && o.CardID != null) {
+        const cd = d[String(Math.floor(o.CardID / 100))];
+        if (cd) {
+          const loc = { url: cdnUrl(cd.FaceURL), i: o.CardID % 100, w: cd.NumWidth, h: cd.NumHeight };
+          if (o.GUID) byGuid[o.GUID] = loc;
+          const m = /\/ugc\/(\d+)\//.exec(cd.FaceURL); if (m) byUgc[m[1] + ':' + loc.i] = loc;
+        }
+      }
+      walk(o.ContainedObjects, d); if (o.States) walk(Object.values(o.States), d);
+    }
+  })(mod.ObjectStates, {});
+  const out = {}; let miss = 0;
+  for (const id in IMGMAP) {
+    const m = IMGMAP[id];
+    const loc = m.g.map(g => byGuid[g]).find(Boolean) || byUgc[m.u + ':' + m.i];
+    if (loc) out[id] = loc; else miss++;
+  }
+  return { faces: out, miss };
+}
+
+/* ---------- Bögen laden & zuschneiden ---------- */
+async function loadImage(blob) {
+  if (window.createImageBitmap) { try { return await createImageBitmap(blob); } catch (e) { /* Fallback */ } }
+  return new Promise((res, rej) => { const im = new Image(); im.onload = () => res(im); im.onerror = rej; im.src = URL.createObjectURL(blob); });
+}
+async function cutFaces(sheetBlob, list) {
+  const img = await loadImage(sheetBlob);
+  const W = img.width, H = img.height;
+  for (const f of list) {
+    const cw = W / f.loc.w, ch = H / f.loc.h, r = Math.floor(f.loc.i / f.loc.w), c = f.loc.i % f.loc.w;
+    const tw = Math.round(Math.min(cw, cw > ch ? 720 : 380)), th = Math.round(tw * ch / cw);
+    const cv = document.createElement('canvas'); cv.width = tw; cv.height = th;
+    cv.getContext('2d').drawImage(img, c * cw, r * ch, cw, ch, 0, 0, tw, th);
+    const blob = await new Promise(res => cv.toBlob(res, 'image/jpeg', 0.85));
+    if (blob) await idbPut(f.id, blob);
+    cv.width = cv.height = 0;
+  }
+  if (img.close) img.close();
+}
+async function runImport(status, fileBuf) {
+  if (navigator.storage && navigator.storage.persist) { try { await navigator.storage.persist(); } catch (e) { } }
+  const buf = fileBuf || await fetchModFile(status);
+  status('Lese Mod-Datei …');
+  const mod = parseModFile(buf);
+  const { faces, miss } = locateFaces(mod);
+  const bySheet = {};
+  for (const id in faces) (bySheet[faces[id].url] = bySheet[faces[id].url] || []).push({ id, loc: faces[id] });
+  const sheets = Object.keys(bySheet); let n = 0, done = 0;
+  for (const url of sheets) {
+    n++; status(`Lade Kartenbogen ${n}/${sheets.length} …`);
+    const r = await fetch(url); if (!r.ok) { console.warn('Bogen fehlt', url); continue; }
+    await cutFaces(await r.blob(), bySheet[url]); done += bySheet[url].length;
+  }
+  const total = await loadStoredImages();
+  status(`Fertig: ${total} Bilder gespeichert` + (miss ? ` · ${miss} nicht gefunden (bleiben Platzhalter)` : ''));
+  return total;
+}
+async function clearImages() { await idbClear(); for (const k in IMG) { URL.revokeObjectURL(IMG[k]); delete IMG[k]; } }
+
+</script>
+<script>
+/* =====================================================================
+   KOOP-MULTIPLAYER (Trystero = WebRTC ohne eigenen Server)
+   Host führt das Spiel, Gäste schicken nur Aktionen.
+   Passwort = Raum-Passwort von Trystero (falsches Passwort → keine Verbindung).
+   ===================================================================== */
+'use strict';
+const NET = { room: null, host: false, code: '', pw: '', peers: new Set(), hostPeer: null, sendState: null, sendAct: null, sendHello: null, status: 'aus', onChange: () => { } };
+
+async function turnServers() {
+  const cfg = (() => { try { return JSON.parse(localStorage.getItem('ts_net') || '{}'); } catch (e) { return {}; } })();
+  let list = [];
+  if (cfg.api) { try { const r = await fetch(cfg.api); const j = await r.json(); list = (Array.isArray(j) ? j : j.iceServers || []).filter(x => x && x.urls); } catch (e) { } }
+  if (!list.length && Array.isArray(TURN_CONFIG.servers)) list = TURN_CONFIG.servers;
+  return list;
+}
+async function netJoin(code, pw, asHost) {
+  netLeave();
+  NET.code = code; NET.pw = pw; NET.host = asHost; NET.status = 'verbinde';
+  const turn = await turnServers();
+  const cfg = { appId: 'turmsturm-coop-v1', password: pw || undefined };
+  if (turn.length) cfg.turnConfig = turn;
+  const room = window.Trystero.joinRoom(cfg, 'ts-' + code.toLowerCase(), { onJoinError: d => { console.warn('join error', d); NET.status = 'Fehler (Passwort?)'; NET.onChange(); } });
+  NET.room = room;
+  const st = room.makeAction('st'), ac = room.makeAction('ac'), he = room.makeAction('he');
+  NET.sendState = m => { try { st.send(m); } catch (e) { } };
+  NET.sendAct = m => { try { ac.send(m, NET.hostPeer ? { target: NET.hostPeer } : undefined); } catch (e) { } };
+  NET.sendHello = m => { try { he.send(m); } catch (e) { } };
+  room.onPeerJoin = id => { NET.peers.add(id); NET.status = 'verbunden'; if (NET.host) netBroadcast(); else hello(); NET.onChange(); };
+  room.onPeerLeave = id => { NET.peers.delete(id); if (id === NET.hostPeer) { NET.hostPeer = null; NET.status = 'Host getrennt – warte …'; } if (NET.host) markOnline(); NET.onChange(); };
+  he.onMessage = (m, info) => {
+    const id = info && info.peerId; if (!m) return;
+    if (m.host && !NET.host) { NET.hostPeer = id; NET.status = 'verbunden'; NET.onChange(); return; }
+    if (NET.host && m.pid) { PEER_PID[id] = m.pid; act(GAME.S, m.pid, { t: 'join', name: m.name, ch: m.ch }); const p = GAME.S.players.find(x => x.id === m.pid); if (p) { p.online = true; if (m.name) p.name = String(m.name).slice(0, 16); } NET.sendHello({ host: true }); netBroadcast(); }
+  };
+  ac.onMessage = (m, info) => { if (!NET.host || !m || !m.a) return; const pid = PEER_PID[info.peerId] || m.pid; if (pid !== m.pid) return; act(GAME.S, pid, m.a); GAME.changed(); };
+  st.onMessage = (m, info) => { if (NET.host || !m || !m.S) return; NET.hostPeer = info.peerId; if (!GAME.S || m.S.stamp >= (GAME.S.stamp || 0) || m.S.v !== (GAME.S && GAME.S.v)) { GAME.S = m.S; GAME.render(); } };
+  if (!asHost) setTimeout(hello, 400);
+  NET.onChange();
+}
+const PEER_PID = {};
+function hello() { NET.sendHello({ pid: GAME.me, name: GAME.name, ch: 'SB' }); }
+function markOnline() { const on = new Set(Object.entries(PEER_PID).filter(([k]) => NET.peers.has(k)).map(([, v]) => v)); GAME.S.players.forEach(p => p.online = p.id === GAME.me || on.has(p.id)); }
+function netBroadcast() { if (!NET.room || !NET.host) return; GAME.S.stamp = (GAME.S.stamp || 0) + 1; NET.sendState({ S: GAME.S }); }
+function netLeave() { try { NET.room && NET.room.leave(); } catch (e) { } NET.room = null; NET.peers.clear(); NET.hostPeer = null; NET.status = 'aus'; }
+// iPhone/Android: nach dem Zurückkehren in die App neu verbinden
+document.addEventListener('visibilitychange', () => {
+  if (document.visibilityState !== 'visible' || !NET.code) return;
+  setTimeout(() => { if (!NET.peers.size) netJoin(NET.code, NET.pw, NET.host); else if (!NET.host) hello(); }, 600);
+});
+
+</script>
+<script>
+/* =====================================================================
+   OBERFLÄCHE & STEUERUNG
+   ===================================================================== */
+'use strict';
+const $ = s => document.querySelector(s);
+const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+const LS = { get(k, d) { try { const v = localStorage.getItem(k); return v == null ? d : JSON.parse(v); } catch (e) { return d; } }, set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) { } } };
+
+const IN_ARTIFACT = !!window.claude || /claudeusercontent|claude\.ai/.test(location.hostname);
+const GAME = {
+  S: null, me: LS.get('ts_pid', null), name: LS.get('ts_name', ''), mode: null, // 'solo' | 'host' | 'guest'
+  ui: { sel: null, zoom: null, panel: null, deck: false, importMsg: '' },
+  dispatch(a) {
+    if (this.mode === 'guest') { NET.sendAct({ pid: this.me, a }); this.ui.sel = null; return; }
+    act(this.S, this.me, a); this.ui.sel = null; this.changed();
+  },
+  changed() { if (this.mode !== 'guest') { LS.set('ts_save', { S: this.S, mode: this.mode, code: NET.code, pw: NET.pw }); netBroadcast(); } this.render(); },
+  render() { render(); },
+};
+if (!GAME.me) { GAME.me = 'p' + Math.random().toString(36).slice(2, 10); LS.set('ts_pid', GAME.me); }
+NET.onChange = () => render();
+
+/* ---------- Start ---------- */
+function newCode() { const a = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'; let s = ''; for (let i = 0; i < 5; i++) s += a[Math.floor(Math.random() * a.length)]; return s; }
+function startSolo() { GAME.mode = 'solo'; GAME.S = newGame((Math.random() * 2 ** 31) | 0); act(GAME.S, GAME.me, { t: 'join', name: GAME.name || 'Ich' }); GAME.changed(); }
+function startHost(pw) { GAME.mode = 'host'; GAME.S = newGame((Math.random() * 2 ** 31) | 0); act(GAME.S, GAME.me, { t: 'join', name: GAME.name || 'Host' }); netJoin(newCode(), pw, true); GAME.changed(); }
+function startGuest(code, pw) { GAME.mode = 'guest'; GAME.S = null; netJoin(code.toUpperCase().trim(), pw, false); render(); }
+function resume() { const sv = LS.get('ts_save', null); if (!sv) return; GAME.S = sv.S; GAME.mode = sv.mode; if (sv.mode === 'host') netJoin(sv.code, sv.pw, true); render(); }
+function leaveGame() { netLeave(); GAME.S = null; GAME.mode = null; NET.code = ''; render(); }
+
+/* ---------- Bausteine ---------- */
+function cardHTML(id, opts) {
+  opts = opts || {}; const d = CARDS[id] || {};
+  const img = IMG[id] || (id.startsWith('48_0') && IMG[{ '48_03': '48_02', '48_04': '48_02', '48_05': '48_02', '48_07': '48_06', '48_08': '48_06', '48_09': '48_06' }[id]]);
+  const cls = `card t-${d.t || 'X'} ${opts.cls || ''} ${img ? 'has-img' : ''}`;
+  const attrs = Object.entries(opts.data || {}).map(([k, v]) => ` data-${k}="${esc(v)}"`).join('');
+  const cost = opts.cost != null ? opts.cost : d.c;
+  if (img) return `<div class="${cls}"${attrs}><img src="${img}" alt="" draggable="false">${opts.cost != null && opts.cost !== d.c ? `<span class="cost mod">${cost}</span>` : ''}</div>`;
+  return `<div class="${cls}"${attrs}><div class="ph-top"><span class="cost">${d.unplayable || d.t === 'T' ? '–' : cost}</span><span class="ph-name">${esc(cardTitle(id))}</span></div>
+    <div class="ph-type">${TYPE_LABEL[d.t] || ''}${d.rare ? ' · selten' : ''}</div><div class="ph-body">${cardLines(id).map(l => `<div>${esc(l)}</div>`).join('')}</div></div>`;
+}
+function me() { return GAME.S && GAME.S.players.find(p => p.id === GAME.me); }
+function statusBadges(o) { return `${o.block ? `<b class="bd blk">🛡${o.block}</b>` : ''}${o.str ? `<b class="bd">💪${o.str}</b>` : ''}${o.weak ? `<b class="bd">⤵${o.weak}</b>` : ''}${o.vuln ? `<b class="bd">💔${o.vuln}</b>` : ''}`; }
+function needsTarget(id) {
+  const d = CARDS[id]; const effs = d.t === 'L' ? d.onPlay || [] : d.e || [];
+  return effs.some(e => ['dmg', 'hits', 'weak', 'vuln', 'dmgPerSlime'].includes(e.k));
+}
+
+/* ---------- Bildschirme ---------- */
+function render() {
+  const el = $('#app'); const S = GAME.S; let h = '';
+  if (!S) h = GAME.mode === 'guest' ? viewWaiting() : viewStart();
+  else if (S.phase === 'lobby') h = viewLobby();
+  else if (S.phase === 'map') h = viewMap();
+  else if (S.phase === 'combat') h = viewCombat();
+  else if (S.phase === 'reward') h = viewReward();
+  else if (S.phase === 'rest') h = viewRest();
+  else h = viewEnd();
+  el.innerHTML = h + viewOverlay();
+}
+function topBar(extra) {
+  const net = GAME.mode && GAME.mode !== 'solo' ? `<span class="net ${NET.peers.size ? 'on' : ''}">${GAME.mode === 'host' ? 'Host' : 'Gast'} · ${esc(NET.code)} · ${NET.peers.size + 1} online</span>` : '';
+  return `<header><span class="logo">Turmsturm</span>${net}${extra || ''}<span class="grow"></span><button data-a="panel" data-v="menu" class="ic">☰</button></header>`;
+}
+function viewStart() {
+  const sv = LS.get('ts_save', null); const nImg = Object.keys(IMG).length;
+  const q = new URLSearchParams(location.search); const room = q.get('room') || '';
+  return `${topBar()}<main class="start">
+  <h1>Turmsturm</h1><p class="sub">Koop-Deckbuilder · Prototyp (1 Held, Akt 1)</p>
+  <label>Dein Name<input id="nm" maxlength="16" value="${esc(GAME.name)}" placeholder="Name"></label>
+  <button class="big" data-a="solo">Allein spielen</button>
+  ${IN_ARTIFACT ? '<p class="hint">Testversion in Claude: nur Allein-Modus mit Platzhaltern. Multiplayer und Bild-Import funktionieren erst in der veröffentlichten Version (GitHub Pages).</p>' : `<div class="box"><b>Gruppe hosten</b><label>Gruppen-Passwort<input id="hpw" type="password" placeholder="für deine Freunde"></label><button data-a="host">Raum erstellen</button></div>
+  <div class="box"><b>Beitreten</b><label>Raum-Code<input id="jc" maxlength="5" value="${esc(room)}" placeholder="z. B. K7Q2M" style="text-transform:uppercase"></label><label>Passwort<input id="jpw" type="password"></label><button data-a="join">Beitreten</button></div>`}
+  ${sv && sv.S && sv.mode !== 'guest' && sv.S.phase !== 'lobby' ? `<button data-a="resume">Letztes Spiel fortsetzen</button>` : ''}
+  <p class="hint">Bilder: ${nImg ? `${nImg} importiert ✓` : 'Platzhalter – im Menü ☰ „Bilder importieren“'}</p></main>`;
+}
+function viewWaiting() { return `${topBar()}<main class="start"><h2>Verbinde mit Raum ${esc(NET.code)} …</h2><p>${esc(NET.status)}</p><p class="hint">Falsches Passwort = keine Verbindung.</p><button data-a="leave">Abbrechen</button></main>`; }
+function viewLobby() {
+  const S = GAME.S; const host = GAME.mode !== 'guest';
+  const link = `${location.origin}${location.pathname}?room=${NET.code}`;
+  return `${topBar()}<main class="lobby"><h2>Gruppe</h2>
+  ${GAME.mode !== 'solo' ? `<div class="box">Raum-Code: <b class="code">${esc(NET.code)}</b><br><small>Link (ohne Passwort): <a href="${link}">${esc(link)}</a></small><br><button data-a="copy" data-v="${esc(link)}">Link kopieren</button></div>` : ''}
+  <ul class="plist">${S.players.map(p => `<li>${esc(p.name)} <small>· ${CHARS[p.ch].label}</small>${p.id === GAME.me ? ' (du)' : ''}${p.online === false ? ' ⚠ offline' : ''}</li>`).join('')}</ul>
+  ${host ? `<button class="big" data-a="start">Aufstieg starten</button>` : '<p>Warte auf den Host …</p>'}
+  <button data-a="leave">Verlassen</button></main>`;
+}
+const NODE = { first: ['🌱', 'Erster Kampf'], enc: ['⚔', 'Kampf'], elite: ['💀', 'Elite'], rest: ['🔥', 'Rast'], boss: ['👑', 'Boss'] };
+function viewMap() {
+  const S = GAME.S;
+  const rows = S.map.map((f, i) => {
+    const cur = i === S.floor;
+    return `<div class="floor ${i < S.floor ? 'done' : ''} ${cur ? 'cur' : ''}"><span class="fl">${i + 1}</span>${f.opts.map(o => cur ? `<button class="node" data-a="node" data-v="${o}">${NODE[o][0]} ${NODE[o][1]}</button>` : `<span class="node">${NODE[o][0]}</span>`).join('')}</div>`;
+  }).reverse().join('');
+  return `${topBar()}<main class="map"><div class="party">${partyChips()}</div><h2>Akt 1 · Etage ${S.floor + 1}/${S.map.length}</h2><p class="hint">Jeder darf wählen – erster Tipp zählt.</p>${rows}${deckButton()}</main>`;
+}
+function partyChips(pickable) {
+  return GAME.S.players.map(p => `<span class="chip ${p.id === GAME.me ? 'me' : ''} ${pickable ? 'pick' : ''}" ${pickable ? `data-a="pickp" data-v="${p.id}"` : ''}>${esc(p.name)} ❤${p.hp}/${p.maxHp}${p.cb ? ` ${statusBadges(p.cb)}` : ''} 💰${p.gold}${p.ready ? ' ✓' : ''}${p.online === false ? ' ⚠' : ''}</span>`).join('');
+}
+function deckButton() { return `<button class="ghost" data-a="deck">📚 Deck ansehen</button>`; }
+
+function viewCombat() {
+  const S = GAME.S, cb = S.combat, p = me();
+  if (!p || !p.cb) return `${topBar()}<main><p>Zuschauer …</p></main>`;
+  const b = p.cb, pr = b.prompt, myRow = S.players.indexOf(p);
+  const enemyTile = e => {
+    const intent = intentText(currentIntent(S, e));
+    const pick = (pr && pr.kind === 'enemy') || (!pr && GAME.ui.sel != null);
+    const img = IMG[e.id];
+    return `<div class="enemy ${pick ? 'pick' : ''} ${EN[e.id].boss ? 'boss' : ''}" data-a="enemy" data-v="${e.uid}">
+      ${img ? `<img src="${img}" alt="">` : `<div class="eph">${esc(enemyLabel(e.id))}<small>${esc(enemyPassives(e.id).join(' · '))}</small></div>`}
+      <div class="ebar"><div class="hp"><i style="width:${Math.round(100 * e.hp / e.maxHp)}%"></i><span>${e.hp}/${e.maxHp}</span></div>${statusBadges(e)}</div>
+      <div class="intent">${intent}</div></div>`;
+  };
+  const alive = aliveEnemies(S);
+  const shared = alive.filter(e => e.all);
+  const rows = S.players.map((pl, i) => ({ pl, i, list: alive.filter(e => !e.all && e.row === i) })).sort((a, c) => (c.i === myRow) - (a.i === myRow));
+  const slimes = b.slimes.map(s => {
+    const pick = pr && pr.kind === 'slime' && pr.only.includes(s.uid);
+    return `<div class="slime ${pick ? 'pick' : ''}" data-a="slime" data-v="${s.uid}">${IMG[s.id] ? `<img src="${IMG[s.id]}">` : `<div class="sph">${esc(cardTitle(s.id))}</div>`}<div class="lv">${'●'.repeat(s.lv)}${'○'.repeat((CARDS[s.id].maxLv || 3) - s.lv)}${s.str + s.tmp ? ` 💪${s.str + s.tmp}` : ''}</div></div>`;
+  }).join('');
+  const hand = b.hand.map(u => {
+    const id = b.cards[u]; const ok = canPlay(S, p, u); const pickH = pr && (pr.kind === 'hand') && pr.only.includes(u);
+    return cardHTML(id, { cls: `${ok ? 'ok' : 'no'} ${GAME.ui.sel === u ? 'sel' : ''} ${pickH ? 'pick' : ''}`, data: { a: 'card', v: u, id }, cost: CARDS[id].unplayable ? null : cardCost(S, p, u) });
+  }).join('');
+  let banner = '';
+  if (pr) {
+    if (pr.kind === 'draw') banner = `<div class="prompt">${esc(pr.why)}<div class="choose">${pr.only.map(u => cardHTML(b.cards[u], { data: { a: 'drawpick', v: u } })).join('')}</div></div>`;
+    else banner = `<div class="prompt">👉 ${esc(pr.why)}${pr.canStop ? ' <button data-a="stop">Fertig</button>' : ''}</div>`;
+  } else if (GAME.ui.sel != null) banner = `<div class="prompt">👉 Ziel antippen <button data-a="unsel">Abbrechen</button></div>`;
+  const waiting = p.ready ? `<div class="prompt soft">Warte auf die anderen … (${S.players.filter(x => x.ready).length}/${S.players.length})</div>` : '';
+  return `${topBar(`<span class="die">🎲${cb.die}</span><span class="rnd">R${cb.round}</span>`)}<main class="combat">
+    <div class="party">${partyChips(pr && pr.kind === 'player')}</div>
+    <div class="field">
+      ${shared.length ? `<div class="row allrow"><div class="rlab">Alle Reihen</div><div class="elist">${shared.map(enemyTile).join('')}</div></div>` : ''}
+      ${rows.map(r => r.list.length || r.i === myRow ? `<div class="row ${r.i === myRow ? 'mine' : 'other'}"><div class="rlab">${r.i === myRow ? 'Deine Reihe' : 'Reihe ' + esc(r.pl.name)}</div><div class="elist">${r.list.map(enemyTile).join('') || '<span class="hint">frei</span>'}</div></div>` : '').join('')}
+    </div>
+    <div class="slimes">${slimes}</div>
+    ${banner}${waiting}
+    <div class="me"><span class="hpbig">❤ ${p.hp}/${p.maxHp}</span>${statusBadges(b)}<span class="en">${'⚡'.repeat(b.energy)}<small>${b.energy}</small></span>
+      <span class="piles" data-a="deck">📥${b.draw.length} 📤${b.disc.length} ✖${b.exh.length}</span>${b.powers.length ? `<span class="pw" data-a="powers">✦${b.powers.length}</span>` : ''}
+      <button class="end" data-a="end" ${p.ready || pr || b.queue.length ? 'disabled' : ''}>Zug beenden</button></div>
+    <div class="hand">${hand || '<span class="hint">Keine Karten</span>'}</div>
+  </main>`;
+}
+function viewReward() {
+  const p = me(); const S = GAME.S;
+  if (!p || !p.reward) return `${topBar()}<main><div class="party">${partyChips()}</div><h2>Warte auf die anderen …</h2></main>`;
+  const r = p.reward;
+  return `${topBar()}<main class="reward"><h2>Belohnung</h2><p>${r.gold ? `+${r.gold} 💰 · ` : ''}${r.pot ? 'Trank (folgt in späterer Version) · ' : ''}${r.relic ? 'Relikt → hier vorerst seltene Karte' : ''}</p>
+  ${r.cards.length ? `<h3>Wähle eine Karte</h3><div class="choose">${r.cards.map(id => cardHTML(id, { data: { a: 'take', v: id } })).join('')}</div><button data-a="skip" data-v="cards">Überspringen</button>` : ''}
+  ${r.rare ? `<h3>Seltene Karte</h3><div class="choose">${r.rare.map(id => cardHTML(id, { data: { a: 'take', v: id } })).join('')}</div><button data-a="skip" data-v="rare">Überspringen</button>` : ''}
+  <p class="hint">Tippe lange auf eine Karte zum Vergrößern.</p></main>`;
+}
+function viewRest() {
+  const p = me();
+  if (!p || p.ready) return `${topBar()}<main><div class="party">${partyChips()}</div><h2>Rast · Warte auf die anderen …</h2></main>`;
+  const ups = [...new Set(p.deck.filter(id => CARDS[id].up))];
+  return `${topBar()}<main class="rest"><h2>🔥 Rast</h2><button class="big" data-a="heal">Ausruhen: +3 ❤ (${p.hp}/${p.maxHp})</button>
+  <h3>… oder eine Karte verbessern</h3><div class="ups">${ups.map(id => `<div class="up" data-a="upg" data-v="${id}">${cardHTML(id)}<span>→</span>${cardHTML(CARDS[id].up)}</div>`).join('')}</div></main>`;
+}
+function viewEnd() {
+  const S = GAME.S; const win = S.phase === 'win';
+  return `${topBar()}<main class="start"><h1>${win ? '🏆 Akt 1 geschafft!' : '💀 Gefallen'}</h1><p>Etage ${S.floor}/${S.map.length}</p><div class="party">${partyChips()}</div>
+  ${GAME.mode !== 'guest' ? '<button class="big" data-a="again">Neue Runde</button>' : ''}<button data-a="leave">Hauptmenü</button></main>`;
+}
+function viewOverlay() {
+  const u = GAME.ui;
+  if (u.zoom) return `<div class="ov" data-a="close">${u.zoom.startsWith('E:') ? enemyZoom(u.zoom.slice(2)) : cardHTML(u.zoom, { cls: 'zoom' })}<p class="hint">${u.zoom.startsWith('E:') ? '' : esc(cardLines(u.zoom).join(' · '))}</p></div>`;
+  if (u.deck) {
+    const p = me(); if (!p) return '';
+    const list = p.cb ? Object.values(p.cb.cards) : p.deck;
+    return `<div class="ov scroll" data-a="close"><h3>Dein Deck (${p.deck.length})</h3><div class="choose">${p.deck.map(id => cardHTML(id)).join('')}</div>${p.cb && p.cb.powers.length ? `<h3>Aktive Kräfte</h3><div class="choose">${p.cb.powers.map(id => cardHTML(id)).join('')}</div>` : ''}</div>`;
+  }
+  if (u.panel === 'menu') {
+    const cfg = importCfg(); const net = LS.get('ts_net', {});
+    return `<div class="ov scroll"><div class="panel"><h3>Menü</h3>
+    <h4>Bilder aus dem TTS-Mod</h4><p class="hint">Lädt die Kartenbilder direkt von Steam auf dein Gerät (ca. 55 MB Download, WLAN empfohlen). Die App selbst enthält keine Bilder.</p>
+    ${IN_ARTIFACT ? '<p class="hint">Hier nicht verfügbar (Testversion in Claude).</p>' : ''}<button data-a="import" ${IN_ARTIFACT ? 'disabled' : ''}>Bilder importieren</button> <label class="file">Mod-Datei wählen<input type="file" id="modfile" accept=".bson,.json"></label> <button data-a="clearimg">Bilder löschen</button>
+    <p class="status">${esc(u.importMsg || (Object.keys(IMG).length ? Object.keys(IMG).length + ' Bilder gespeichert' : 'Keine Bilder – Platzhalter aktiv'))}</p>
+    <h4>Erweitert</h4><label>Steam-Worker-URL (optional)<input id="cfgworker" value="${esc(cfg.worker || '')}" placeholder="https://…workers.dev"></label>
+    <label>TURN-API-URL (optional)<input id="cfgturn" value="${esc(net.api || '')}" placeholder="https://…/turn"></label><button data-a="savecfg">Speichern</button>
+    ${GAME.S ? '<h4>Spiel</h4><button data-a="leave">Spiel verlassen</button>' : ''}
+    <p><button data-a="close">Schließen</button></p></div></div>`;
+  }
+  return '';
+}
+function enemyZoom(id) { return `<div class="ezoom">${IMG[id] ? `<img src="${IMG[id]}">` : ''}<h3>${esc(enemyLabel(id))}</h3><p>${esc(enemyPassives(id).join(' · '))}</p></div>`; }
+
+/* ---------- Eingaben ---------- */
+let pressTimer = null, longPressed = false;
+document.addEventListener('pointerdown', e => {
+  const c = e.target.closest('.card,.enemy'); longPressed = false; clearTimeout(pressTimer);
+  if (!c) return;
+  pressTimer = setTimeout(() => { longPressed = true; const id = c.dataset.id || (c.classList.contains('enemy') ? 'E:' + aliveEnemies(GAME.S).find(x => String(x.uid) === c.dataset.v).id : null); if (id) { GAME.ui.zoom = id; render(); } }, 480);
+});
+['pointerup', 'pointercancel', 'pointermove'].forEach(t => document.addEventListener(t, ev => { if (t !== 'pointermove' || Math.abs(ev.movementX) + Math.abs(ev.movementY) > 6) clearTimeout(pressTimer); }));
+document.addEventListener('contextmenu', e => { if (e.target.closest('.card,.enemy')) e.preventDefault(); });
+document.addEventListener('change', async e => {
+  if (e.target.id === 'modfile' && e.target.files[0]) { const buf = await e.target.files[0].arrayBuffer(); doImport(buf); }
+});
+document.addEventListener('click', e => {
+  if (longPressed) { longPressed = false; return; }
+  const t = e.target.closest('[data-a]'); if (!t) return;
+  const a = t.dataset.a, v = t.dataset.v, S = GAME.S, p = me(), u = GAME.ui;
+  const num = x => (isNaN(+x) ? x : +x);
+  switch (a) {
+    case 'solo': saveName(); startSolo(); break;
+    case 'host': { saveName(); const pw = $('#hpw').value.trim(); if (pw.length < 4) return alert('Bitte ein Passwort mit mind. 4 Zeichen wählen.'); startHost(pw); break; }
+    case 'join': { saveName(); const c = $('#jc').value.trim(), pw = $('#jpw').value.trim(); if (c.length !== 5) return alert('Code hat 5 Zeichen.'); startGuest(c, pw); break; }
+    case 'resume': resume(); break;
+    case 'leave': u.panel = null; leaveGame(); break;
+    case 'copy': navigator.clipboard && navigator.clipboard.writeText(v); t.textContent = 'Kopiert ✓'; break;
+    case 'start': GAME.dispatch({ t: 'start' }); break;
+    case 'node': GAME.dispatch({ t: 'node', node: v }); break;
+    case 'card': {
+      const uid = +v; const b = p.cb;
+      if (b.prompt && b.prompt.kind === 'hand') { if (b.prompt.only.includes(uid)) GAME.dispatch({ t: 'answer', v: uid }); return; }
+      if (u.sel === uid) { u.sel = null; render(); return; }
+      if (!canPlay(S, p, uid)) { u.zoom = b.cards[uid]; render(); return; }
+      if (needsTarget(b.cards[uid]) && aliveEnemies(S).length > 1) { u.sel = uid; render(); return; }
+      GAME.dispatch({ t: 'play', u: uid, target: null }); break;
+    }
+    case 'enemy': {
+      const uid = +v; const b = p && p.cb; if (!b) return;
+      if (b.prompt && b.prompt.kind === 'enemy') GAME.dispatch({ t: 'answer', v: uid });
+      else if (u.sel != null) GAME.dispatch({ t: 'play', u: u.sel, target: uid });
+      break;
+    }
+    case 'slime': if (p.cb.prompt && p.cb.prompt.kind === 'slime') GAME.dispatch({ t: 'answer', v: +v }); else { u.zoom = p.cb.slimes.find(s => s.uid === +v).id; render(); } break;
+    case 'drawpick': GAME.dispatch({ t: 'answer', v: +v }); break;
+    case 'pickp': if (p.cb && p.cb.prompt && p.cb.prompt.kind === 'player') GAME.dispatch({ t: 'answer', v }); break;
+    case 'stop': GAME.dispatch({ t: 'answer', v: 'stop' }); break;
+    case 'unsel': u.sel = null; render(); break;
+    case 'end': GAME.dispatch({ t: 'end' }); break;
+    case 'take': GAME.dispatch({ t: 'take', id: v }); break;
+    case 'skip': GAME.dispatch({ t: 'skip', what: v }); break;
+    case 'heal': GAME.dispatch({ t: 'heal' }); break;
+    case 'upg': GAME.dispatch({ t: 'upgrade', id: v }); break;
+    case 'again': GAME.dispatch({ t: 'again' }); break;
+    case 'deck': u.deck = true; render(); break;
+    case 'powers': u.deck = true; render(); break;
+    case 'panel': u.panel = v; render(); break;
+    case 'close': if (e.target.closest('.panel') && e.target !== t) return; u.zoom = null; u.deck = false; u.panel = null; render(); break;
+    case 'import': doImport(); break;
+    case 'clearimg': clearImages().then(() => { u.importMsg = 'Bilder gelöscht'; render(); }); break;
+    case 'savecfg': { const c = importCfg(); c.worker = $('#cfgworker').value.trim(); localStorage.setItem(IMPORT_CFG_KEY, JSON.stringify(c)); const n = LS.get('ts_net', {}); n.api = $('#cfgturn').value.trim(); LS.set('ts_net', n); u.importMsg = 'Gespeichert'; render(); break; }
+  }
+});
+function saveName() { const el = $('#nm'); if (el) { GAME.name = el.value.trim().slice(0, 16); LS.set('ts_name', GAME.name); } }
+async function doImport(buf) {
+  const u = GAME.ui; const st = m => { u.importMsg = m; if (u.panel === 'menu') { const s = document.querySelector('.panel .status'); if (s) s.textContent = m; } };
+  try { await runImport(st, buf); } catch (e) { st('Fehler: ' + e.message); console.error(e); }
+  render();
+}
+
+/* ---------- Start ---------- */
+loadStoredImages().then(render);
+render();
+if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js').catch(() => { });
+
+</script>
+</body>
+</html>
