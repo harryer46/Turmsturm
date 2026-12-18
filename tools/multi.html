@@ -24,5 +24,5 @@ const load = u => new Promise(res => { const im = new Image(); im.crossOrigin = 
     if (im) { const cw = im.width / e.c, ch = im.height / e.r; g.drawImage(im, (k % e.c) * cw, Math.floor(k / e.c) * ch, cw, ch, x, y, tw, th); }
     const t = e.lab + '_' + k; g.fillStyle = '#000'; g.fillRect(x, y, g.measureText(t).width + 6, 18); g.fillStyle = '#ff0'; g.fillText(t, x + 3, y + 14); });
   document.title = 'OK ' + tiles.length + ' ' + ims.filter(Boolean).length + '/' + ims.length;
-})();
+}})();
 </script></body></html>
