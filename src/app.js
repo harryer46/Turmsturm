@@ -21,6 +21,7 @@ if (!GAME.me) { GAME.me = 'p' + Math.random().toString(36).slice(2, 10); LS.set(
 NET.onChange = () => render();
 
 /* ---------- Start ---------- */
+const FX = { prev: null, reduce: window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches };
 function newCode() { const a = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'; let s = ''; for (let i = 0; i < 5; i++) s += a[Math.floor(Math.random() * a.length)]; return s; }
 function startSolo() { GAME.mode = 'solo'; GAME.S = newGame((Math.random() * 2 ** 31) | 0); act(GAME.S, GAME.me, { t: 'join', name: GAME.name || 'Ich', ch: GAME.ch }); GAME.changed(); }
 function startHost(pw) { GAME.mode = 'host'; GAME.S = newGame((Math.random() * 2 ** 31) | 0); act(GAME.S, GAME.me, { t: 'join', name: GAME.name || 'Host', ch: GAME.ch }); netJoin(newCode(), pw, true); GAME.changed(); }
@@ -50,35 +51,39 @@ function needsTarget(id) {
 
 /* ---------- Acryl-Würfel auf Brett & Karten ---------- */
 const CUBE = k => `img/cube-${k}.png`;
-function cubeAt(kind, x, y, size) { return `<img class="cube" src="${CUBE(kind)}" style="left:${(x * 100).toFixed(2)}%;top:${(y * 100).toFixed(2)}%;width:${size}" alt="">`; }
-function trackHTML(label, min, max, val, kind) {
+function cubeAt(kind, x, y, size, key) { return `<img class="cube" ${key ? `data-k="${key}" data-flip` : ''} src="${CUBE(kind)}" style="left:${(x * 100).toFixed(2)}%;top:${(y * 100).toFixed(2)}%;width:${size}" alt="">`; }
+function trackHTML(label, min, max, val, kind, key) {
   let h = `<div class="trk"><span class="tl">${label}</span><div class="cells">`;
-  for (let v = min; v <= max; v++) h += `<span class="cell">${v}${v === Math.min(max, val) ? `<img class="cube in" src="${CUBE(kind)}" alt="">` : ''}</span>`;
+  for (let v = min; v <= max; v++) h += `<span class="cell">${v}${v === Math.min(max, val) ? `<img class="cube in" ${key ? `data-k="${key}" data-flip` : ''} src="${CUBE(kind)}" alt="">` : ''}</span>`;
   return h + '</div></div>';
+}
+function dieFace(n) {
+  const P = { 1: [[50, 50]], 2: [[28, 28], [72, 72]], 3: [[26, 26], [50, 50], [74, 74]], 4: [[28, 28], [72, 28], [28, 72], [72, 72]], 5: [[26, 26], [74, 26], [50, 50], [26, 74], [74, 74]], 6: [[28, 24], [72, 24], [28, 50], [72, 50], [28, 76], [72, 76]] }[n] || [];
+  return `<svg class="dieface" data-k="die" viewBox="0 0 100 100" aria-label="Würfel ${n}"><rect x="4" y="4" width="92" height="92" rx="18"/>${P.map(([x, y]) => `<circle cx="${x}" cy="${y}" r="9"/>`).join('')}</svg>`;
 }
 function boardHTML(p) {
   const b = p.cb, bd = BOARDS[p.ch], img = IMG['B_' + p.ch];
   const pos = (t, v) => { const c = Math.max(t.min, Math.min(t.max, v)); return [t.x0 + (c - t.min) * t.dx, t.y]; };
   if (img && bd) {
     const e = pos(bd.energy, b.energy), k = pos(bd.block, b.block), h = pos(bd.hp, p.hp);
-    return `<div class="board" style="aspect-ratio:${bd.ratio}"><img class="bimg" src="${img}" alt="">${cubeAt('energy', e[0], e[1], '9%')}${cubeAt('block', k[0], k[1], '9%')}${p.hp > 0 ? cubeAt('hp', h[0], h[1], '9%') : ''}</div>`;
+    return `<div class="board" data-k="board" style="aspect-ratio:${bd.ratio}"><img class="bimg" src="${img}" alt="">${cubeAt('energy', e[0], e[1], '9%', 'cE')}${cubeAt('block', k[0], k[1], '9%', 'cB')}${p.hp > 0 ? cubeAt('hp', h[0], h[1], '9%', 'cH') : ''}<div class="otok">${statusBadges({ str: b.str + b.tmpStr, weak: b.weak, vuln: b.vuln })}</div></div>`;
   }
   const cd = CHARS[p.ch];
-  return `<div class="board own">${trackHTML('⚡', 0, 6, b.energy, 'energy')}${trackHTML('🛡', 0, cd.maxBlock, b.block, 'block')}${trackHTML('❤', 1, p.maxHp, p.hp, 'hp')}</div>`;
+  return `<div class="board own" data-k="board">${trackHTML('⚡', 0, 6, b.energy, 'energy', 'cE')}${trackHTML('🛡', 0, hasPw(p, 'barricade') || b.f.cap20 ? 20 : cd.maxBlock, b.block, 'block', 'cB')}${trackHTML('❤', 1, p.maxHp, p.hp, 'hp', 'cH')}</div>`;
 }
 function enemyCubes(e) {
   const t = HPTRACK[e.id];
   if (t && !EN[e.id].hpPP) {
     const [y0, dy, base] = t; let h = '';
     let ones = e.hp;
-    if (base === 0 && e.hp >= 10) { h += cubeAt('tens', HPTENS.x, HPTENS.y, '30%'); ones = e.hp - 10; }
-    h += cubeAt('enemy', HPTRACK_X, y0 + (ones - base) * dy, '30%');
+    if (base === 0 && e.hp >= 10) { h += cubeAt('tens', HPTENS.x, HPTENS.y, '30%', 'ct' + e.uid); ones = e.hp - 10; }
+    h += cubeAt('enemy', HPTRACK_X, y0 + (ones - base) * dy, '30%', 'ce' + e.uid);
     return h;
   }
   return '';
 }
 function hpDial(e) { // eigene HP-Anzeige für Elites/Bosse (Zehner + Einer)
-  return `<div class="dial">${trackHTML('10er', 0, 9, Math.floor(e.hp / 10), 'tens')}${trackHTML('1er', 0, 9, e.hp % 10, 'enemy')}</div>`;
+  return `<div class="dial">${trackHTML('10er', 0, 9, Math.floor(e.hp / 10), 'tens', 'ct' + e.uid)}${trackHTML('1er', 0, 9, e.hp % 10, 'enemy', 'ce' + e.uid)}</div>`;
 }
 
 /* ---------- Bildschirme ---------- */
@@ -90,7 +95,9 @@ function render() {
   else if (S.phase === 'combat') h = viewCombat();
   else if (S.phase === 'tasks') h = viewTasks();
   else h = viewEnd();
+  const snap = fxSnap();
   el.innerHTML = h + viewOverlay();
+  fxPlay(snap);
 }
 function topBar(extra) {
   const net = GAME.mode && GAME.mode !== 'solo' ? `<span class="net ${NET.peers.size ? 'on' : ''}">${GAME.mode === 'host' ? 'Host' : 'Gast'} · ${esc(NET.code)} · ${NET.peers.size + 1} online</span>` : '';
@@ -156,8 +163,8 @@ function viewMap() {
 }
 function myItems() {
   const p = me(); if (!p || !p.relics) return '';
-  const rel = p.relics.map(r => relicHTML(r.id)).join('');
-  const pot = (p.potions || []).map((id, i) => potionHTML(id, `data-a="potout" data-v="${i}"`)).join('');
+  const rel = p.relics.map(r => relicHTML(r.id, `data-a="relic" data-v="${r.id}"`)).join('');
+  const pot = (p.potions || []).map((id, i) => potionHTML(id, `data-a="pot" data-v="${i}"`)).join('');
   return `<div class="items">${rel}${pot}</div>`;
 }
 function relicHTML(id, attrs, cls) {
@@ -179,11 +186,12 @@ function viewCombat() {
     const intent = intentText(currentIntent(S, e));
     const pick = (pr && pr.kind === 'enemy') || (!pr && GAME.ui.sel != null);
     const img = IMG[e.id];
-    return `<div class="enemy ${pick ? 'pick' : ''} ${EN[e.id].boss ? 'boss' : ''}" data-a="enemy" data-v="${e.uid}">
-      ${img ? `<div class="eimg"><img src="${img}" alt="">${enemyCubes(e)}</div>` : `<div class="eph">${esc(enemyLabel(e.id))}<small>${esc(enemyPassives(e.id).join(' · '))}</small></div>`}
+    const onCard = img && HPTRACK[e.id] && !EN[e.id].hpPP; // LP stehen als Würfel auf der Karte
+    return `<div class="enemy ${pick ? 'pick' : ''} ${EN[e.id].boss ? 'boss' : ''} ${img ? 'withimg' : ''}" data-a="enemy" data-v="${e.uid}" data-k="e${e.uid}">
+      ${img ? `<div class="eimg"><img src="${img}" alt="">${enemyCubes(e)}<div class="otok">${statusBadges(e)}</div>${EN[e.id].intent.t === 'cube' ? `<div class="ichip">◆ Zeile ${e.cube + 1}</div>` : ''}</div>` : `<div class="eph">${esc(enemyLabel(e.id))}<small>${esc(enemyPassives(e.id).join(' · '))}</small></div>`}
       ${img && EN[e.id].hpPP ? hpDial(e) : ''}
-      <div class="ebar"><div class="hp"><i style="width:${Math.round(100 * e.hp / e.maxHp)}%"></i><span>${e.hp}/${e.maxHp}</span></div>${statusBadges(e)}</div>
-      <div class="intent">${intent}</div></div>`;
+      ${onCard ? '' : `<div class="ebar"><div class="hp"><i style="width:${Math.round(100 * e.hp / e.maxHp)}%"></i><span>${e.hp}/${e.maxHp}</span></div>${img ? '' : statusBadges(e)}</div>`}
+      ${img ? '' : `<div class="intent">${intent}</div>`}</div>`;
   };
   const alive = aliveEnemies(S);
   const shared = alive.filter(e => e.all);
@@ -194,7 +202,7 @@ function viewCombat() {
   }).join('');
   const hand = b.hand.map(u => {
     const id = b.cards[u]; const ok = canPlay(S, p, u); const pickH = pr && (pr.kind === 'hand') && pr.only.includes(u);
-    return cardHTML(id, { cls: `${ok ? 'ok' : 'no'} ${GAME.ui.sel === u ? 'sel' : ''} ${pickH ? 'pick' : ''}`, data: { a: 'card', v: u, id }, cost: CARDS[id].unplayable ? null : cardCost(S, p, u) });
+    return cardHTML(id, { cls: `${ok ? 'ok' : 'no'} ${GAME.ui.sel === u ? 'sel' : ''} ${pickH ? 'pick' : ''}`, data: { a: 'card', v: u, id, k: 'h' + u }, cost: CARDS[id].unplayable ? null : cardCost(S, p, u) });
   }).join('');
   let banner = '';
   if (pr) {
@@ -204,7 +212,7 @@ function viewCombat() {
     else banner = `<div class="prompt">👉 ${esc(pr.why)}${pr.canStop ? ' <button data-a="stop">Fertig</button>' : ''}</div>`;
   } else if (GAME.ui.sel != null) banner = `<div class="prompt">👉 Ziel antippen <button data-a="unsel">Abbrechen</button></div>`;
   const waiting = p.ready ? `<div class="prompt soft">Warte auf die anderen … (${S.players.filter(x => x.ready).length}/${S.players.length})</div>` : '';
-  return `${topBar(`<span class="die">🎲${cb.die}</span><span class="rnd">R${cb.round}</span>`)}<main class="combat">
+  return `${topBar(`${dieFace(cb.die)}<span class="rnd">R${cb.round}</span>`)}<main class="combat">
     <div class="party">${partyChips(pr && pr.kind === 'player')}</div>
     <div class="field">
       ${shared.length ? `<div class="row allrow"><div class="rlab">Alle Reihen</div><div class="elist">${shared.map(enemyTile).join('')}</div></div>` : ''}
@@ -212,9 +220,9 @@ function viewCombat() {
     </div>
     <div class="slimes">${slimes}</div>
     ${banner}${waiting}
-    <div class="items">${(p.relics || []).map(r => { const can = relicUsable(S, p, r); return relicHTML(r.id, can ? `data-a="userelic" data-v="${r.id}"` : '', can ? 'pick' : (RELICS[r.id].once && r.used ? 'used' : '')); }).join('')}${(p.potions || []).map((id, i) => potionHTML(id, POTIONS[id].a ? `data-a="usepot" data-v="${i}"` : '')).join('')}</div>
+    <div class="items">${(p.relics || []).map(r => { const can = relicUsable(S, p, r); return relicHTML(r.id, `data-a="relic" data-v="${r.id}"`, can ? 'pick' : (RELICS[r.id].once && r.used ? 'used' : '')); }).join('')}${(p.potions || []).map((id, i) => potionHTML(id, `data-a="pot" data-v="${i}"`, POTIONS[id].a ? 'pick' : '')).join('')}</div>
     ${boardHTML(p)}
-    <div class="me"><span class="hpbig">❤ ${p.hp}/${p.maxHp}</span><span class="en">⚡${b.energy}</span>${b.block ? `<b class="bd blk">🛡${b.block}</b>` : ''}${b.str ? `<b class="bd">💪${b.str}</b>` : ''}${b.weak ? `<b class="bd">⤵${b.weak}</b>` : ''}${b.vuln ? `<b class="bd">💔${b.vuln}</b>` : ''}
+    <div class="me">${IMG['B_' + p.ch] ? '' : `<span class="hpbig">❤ ${p.hp}/${p.maxHp}</span><span class="en">⚡${b.energy}</span>${statusBadges({ block: b.block, str: b.str + b.tmpStr, weak: b.weak, vuln: b.vuln })}`}
       <span class="piles" data-a="deck">📥${b.draw.length} 📤${b.disc.length} ✖${b.exh.length}</span>${b.powers.length ? `<span class="pw" data-a="powers">✦${b.powers.length}</span>` : ''}
       <button class="end" data-a="end" ${p.ready || pr || b.queue.length ? 'disabled' : ''}>Zug beenden</button></div>
     <div class="hand">${hand || '<span class="hint">Keine Karten</span>'}</div>
@@ -261,7 +269,14 @@ function viewOverlay() {
   const u = GAME.ui;
   if (u.zoom) {
     const z = u.zoom, k = z.slice(0, 2), id = z.slice(2);
-    if (k === 'R:' || k === 'P:') return `<div class="ov" data-a="close">${IMG[id] ? `<img class="zoomimg" src="${IMG[id]}">` : ''}<p>${esc(k === 'R:' ? relicText(id) : potionText(id))}</p></div>`;
+    if (k === 'R:' || k === 'P:') {
+      const S = GAME.S, p = me(); let btn = '';
+      if (k === 'R:' && p && S && S.phase === 'combat') { const r = (p.relics || []).find(x => x.id === id); if (r && relicUsable(S, p, r)) btn = `<button class="big" data-a="userelic" data-v="${id}">Benutzen</button>`; }
+      if (k === 'P:' && p && u.zoomPot != null && p.potions[u.zoomPot] === id) {
+        if (S.phase === 'combat' ? POTIONS[id].a : POTIONS[id].outOfCombat) btn = `<button class="big" data-a="${S.phase === 'combat' ? 'usepot' : 'potout'}" data-v="${u.zoomPot}">Trinken</button>`;
+      }
+      return `<div class="ov zoomov" data-a="close">${IMG[id] ? `<img class="zoomimg pop" src="${IMG[id]}">` : `<p class="ztext">${esc(k === 'R:' ? relicText(id) : potionText(id))}</p>`}${btn}</div>`;
+    }
     return `<div class="ov" data-a="close">${k === 'E:' ? enemyZoom(id) : cardHTML(z, { cls: 'zoom' })}<p class="hint">${k === 'E:' ? '' : esc(cardLines(z).join(' · '))}</p></div>`;
   }
   if (u.deck) {
@@ -320,9 +335,11 @@ document.addEventListener('click', e => {
     case 'buyrelic': GAME.dispatch({ t: 'buyRelic', id: v }); break;
     case 'buypot': GAME.dispatch({ t: 'buyPotion', id: v }); break;
     case 'shopremove': GAME.dispatch({ t: 'remove', j: +v }); break;
-    case 'userelic': GAME.dispatch({ t: 'relic', id: v }); break;
-    case 'usepot': GAME.dispatch({ t: 'potion', i: +v }); break;
-    case 'potout': { const id = p.potions[+v]; if (POTIONS[id].outOfCombat) GAME.dispatch({ t: 'potionOut', i: +v }); else { u.zoom = 'P:' + id; render(); } break; }
+    case 'relic': u.zoom = 'R:' + v; render(); break;
+    case 'pot': u.zoom = 'P:' + p.potions[+v]; u.zoomPot = +v; render(); break;
+    case 'userelic': u.zoom = null; GAME.dispatch({ t: 'relic', id: v }); break;
+    case 'usepot': u.zoom = null; GAME.dispatch({ t: 'potion', i: +v }); break;
+    case 'potout': { u.zoom = null; GAME.dispatch({ t: 'potionOut', i: +v }); break; }
     case 'card': {
       const uid = +v; const b = p.cb;
       if (b.prompt && b.prompt.kind === 'hand') { if (b.prompt.only.includes(uid)) GAME.dispatch({ t: 'answer', v: uid }); return; }
@@ -369,3 +386,68 @@ async function doImport(buf) {
 loadStoredImages().then(render);
 render();
 if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js').catch(() => { });
+
+
+/* ---------- Animationen & Effekte ---------- */
+function fxVals() { // vergleichbare Werte aus dem Spielzustand
+  const S = GAME.S; if (!S || S.phase !== 'combat' || !S.combat) return null;
+  const v = { round: S.combat.round, die: S.combat.die, e: {}, p: {} };
+  S.combat.enemies.forEach(e => { v.e[e.uid] = { hp: e.hp, block: e.block || 0, dead: e.hp <= 0 || !!e.gone }; });
+  S.players.forEach(p => { v.p[p.id] = { hp: p.hp, block: p.cb ? p.cb.block : 0, energy: p.cb ? p.cb.energy : 0 }; });
+  return v;
+}
+function fxSnap() {
+  if (FX.reduce || !GAME.S || GAME.S.phase !== 'combat') return null;
+  const r = {}; document.querySelectorAll('#app [data-k]').forEach(el => { r[el.dataset.k] = { rect: el.getBoundingClientRect(), html: el.outerHTML }; });
+  return { rects: r, vals: FX.prev };
+}
+function fxLayer() { let l = document.getElementById('fx'); if (!l) { l = document.createElement('div'); l.id = 'fx'; document.body.appendChild(l); } return l; }
+function fxFloat(target, text, cls) { // schwebende Zahl über einem Element
+  const el = typeof target === 'string' ? document.querySelector(`#app [data-k="${target}"]`) : target; if (!el) return;
+  const r = el.getBoundingClientRect(), f = document.createElement('div');
+  f.className = 'fxnum ' + (cls || ''); f.textContent = text;
+  f.style.left = (r.left + r.width / 2 + (Math.random() * 24 - 12)) + 'px'; f.style.top = (r.top + r.height * 0.35) + 'px';
+  fxLayer().appendChild(f); setTimeout(() => f.remove(), 1100);
+}
+function fxGhost(old, cls, ms) { // Kopie eines verschwundenen Elements an alter Stelle
+  const g = document.createElement('div'); g.className = 'fxghost ' + cls; g.innerHTML = old.html;
+  Object.assign(g.style, { left: old.rect.left + 'px', top: old.rect.top + 'px', width: old.rect.width + 'px', height: old.rect.height + 'px' });
+  fxLayer().appendChild(g); setTimeout(() => g.remove(), ms || 700);
+}
+function fxClass(key, cls, ms) { const el = document.querySelector(`#app [data-k="${key}"]`); if (!el) return; el.classList.remove(cls); void el.offsetWidth; el.classList.add(cls); setTimeout(() => el.classList.remove(cls), ms || 500); }
+function fxBanner(text) { const b = document.createElement('div'); b.className = 'fxbanner'; b.textContent = text; fxLayer().appendChild(b); setTimeout(() => b.remove(), 1300); }
+function fxPlay(snap) {
+  const now = fxVals(); const prev = snap && snap.vals; FX.prev = now;
+  if (!snap || !now) return;
+  const old = snap.rects;
+  // 1) Würfel & Karten gleiten von alter zu neuer Position (FLIP)
+  document.querySelectorAll('#app [data-flip]').forEach(el => {
+    const o = old[el.dataset.k]; if (!o) return; const n = el.getBoundingClientRect();
+    const dx = o.rect.left - n.left, dy = o.rect.top - n.top; if (Math.abs(dx) + Math.abs(dy) < 1) return;
+    let base = getComputedStyle(el).transform; if (base === 'none') base = '';
+    el.animate([{ transform: `translate(${dx}px,${dy}px) ${base}` }, { transform: base || 'none' }], { duration: 380, easing: 'cubic-bezier(.3,1.4,.5,1)' });
+  });
+  // 2) Handkarten: neu gezogene fächern ein, ausgespielte fliegen weg
+  const handNow = [...document.querySelectorAll('#app .hand [data-k^="h"]')];
+  let k = 0; handNow.forEach(el => { if (!old[el.dataset.k]) { el.style.animationDelay = (k++ * 60) + 'ms'; el.classList.add('drawn'); } });
+  const gone = Object.keys(old).filter(key => /^h\d+$/.test(key) && !document.querySelector(`#app [data-k="${key}"]`));
+  gone.forEach((key, i) => fxGhost(old[key], gone.length <= 2 ? 'played' : 'discarded', 650));
+  if (!prev) return;
+  // 3) Gegner: Treffer, Block, Tod
+  for (const uid in now.e) {
+    const a = prev.e[uid], b = now.e[uid]; if (!a) continue; const key = 'e' + uid;
+    if (b.hp < a.hp) { fxFloat(key, '−' + (a.hp - b.hp), 'dmg'); fxClass(key, 'hit', 450); }
+    if (b.hp > a.hp) fxFloat(key, '+' + (b.hp - a.hp), 'heal');
+    if (b.block > a.block) fxFloat(key, '+' + (b.block - a.block) + ' 🛡', 'blk');
+    if (b.dead && !a.dead && old[key]) fxGhost(old[key], 'dying', 800);
+  }
+  // 4) Eigene Werte
+  const mine = now.p[GAME.me], pm = prev.p[GAME.me];
+  if (mine && pm) {
+    if (mine.hp < pm.hp) { fxFloat('board', '−' + (pm.hp - mine.hp) + ' ❤', 'dmg big'); document.body.classList.remove('hurt'); void document.body.offsetWidth; document.body.classList.add('hurt'); setTimeout(() => document.body.classList.remove('hurt'), 600); }
+    if (mine.hp > pm.hp) fxFloat('board', '+' + (mine.hp - pm.hp) + ' ❤', 'heal');
+    if (mine.block > pm.block) { fxFloat('cB', '+' + (mine.block - pm.block), 'blk'); fxClass('cB', 'pulse', 500); }
+    if (mine.energy > pm.energy) fxClass('cE', 'pulse', 500);
+  }
+  if (now.round !== prev.round) { fxBanner('Runde ' + now.round); fxClass('die', 'roll', 700); }
+}
