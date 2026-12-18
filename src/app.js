@@ -46,6 +46,40 @@ function needsTarget(id) {
   return effs.some(e => ['dmg', 'hits', 'weak', 'vuln', 'dmgPerSlime'].includes(e.k));
 }
 
+
+/* ---------- Acryl-Würfel auf Brett & Karten ---------- */
+const CUBE = k => `img/cube-${k}.png`;
+function cubeAt(kind, x, y, size) { return `<img class="cube" src="${CUBE(kind)}" style="left:${(x * 100).toFixed(2)}%;top:${(y * 100).toFixed(2)}%;width:${size}" alt="">`; }
+function trackHTML(label, min, max, val, kind) {
+  let h = `<div class="trk"><span class="tl">${label}</span><div class="cells">`;
+  for (let v = min; v <= max; v++) h += `<span class="cell">${v}${v === Math.min(max, val) ? `<img class="cube in" src="${CUBE(kind)}" alt="">` : ''}</span>`;
+  return h + '</div></div>';
+}
+function boardHTML(p) {
+  const b = p.cb, bd = BOARDS[p.ch], img = IMG['B_' + p.ch];
+  const pos = (t, v) => { const c = Math.max(t.min, Math.min(t.max, v)); return [t.x0 + (c - t.min) * t.dx, t.y]; };
+  if (img && bd) {
+    const e = pos(bd.energy, b.energy), k = pos(bd.block, b.block), h = pos(bd.hp, p.hp);
+    return `<div class="board" style="aspect-ratio:${bd.ratio}"><img class="bimg" src="${img}" alt="">${cubeAt('energy', e[0], e[1], '9%')}${cubeAt('block', k[0], k[1], '9%')}${p.hp > 0 ? cubeAt('hp', h[0], h[1], '9%') : ''}</div>`;
+  }
+  const cd = CHARS[p.ch];
+  return `<div class="board own">${trackHTML('⚡', 0, 6, b.energy, 'energy')}${trackHTML('🛡', 0, cd.maxBlock, b.block, 'block')}${trackHTML('❤', 1, p.maxHp, p.hp, 'hp')}</div>`;
+}
+function enemyCubes(e) {
+  const t = HPTRACK[e.id];
+  if (t && !EN[e.id].hpPP) {
+    const [y0, dy, base] = t; let h = '';
+    let ones = e.hp;
+    if (base === 0 && e.hp >= 10) { h += cubeAt('tens', HPTENS.x, HPTENS.y, '30%'); ones = e.hp - 10; }
+    h += cubeAt('enemy', HPTRACK_X, y0 + (ones - base) * dy, '30%');
+    return h;
+  }
+  return '';
+}
+function hpDial(e) { // eigene HP-Anzeige für Elites/Bosse (Zehner + Einer)
+  return `<div class="dial">${trackHTML('10er', 0, 9, Math.floor(e.hp / 10), 'tens')}${trackHTML('1er', 0, 9, e.hp % 10, 'enemy')}</div>`;
+}
+
 /* ---------- Bildschirme ---------- */
 function render() {
   const el = $('#app'); const S = GAME.S; let h = '';
@@ -107,7 +141,8 @@ function viewCombat() {
     const pick = (pr && pr.kind === 'enemy') || (!pr && GAME.ui.sel != null);
     const img = IMG[e.id];
     return `<div class="enemy ${pick ? 'pick' : ''} ${EN[e.id].boss ? 'boss' : ''}" data-a="enemy" data-v="${e.uid}">
-      ${img ? `<img src="${img}" alt="">` : `<div class="eph">${esc(enemyLabel(e.id))}<small>${esc(enemyPassives(e.id).join(' · '))}</small></div>`}
+      ${img ? `<div class="eimg"><img src="${img}" alt="">${enemyCubes(e)}</div>` : `<div class="eph">${esc(enemyLabel(e.id))}<small>${esc(enemyPassives(e.id).join(' · '))}</small></div>`}
+      ${img && EN[e.id].hpPP ? hpDial(e) : ''}
       <div class="ebar"><div class="hp"><i style="width:${Math.round(100 * e.hp / e.maxHp)}%"></i><span>${e.hp}/${e.maxHp}</span></div>${statusBadges(e)}</div>
       <div class="intent">${intent}</div></div>`;
   };
@@ -136,7 +171,8 @@ function viewCombat() {
     </div>
     <div class="slimes">${slimes}</div>
     ${banner}${waiting}
-    <div class="me"><span class="hpbig">❤ ${p.hp}/${p.maxHp}</span>${statusBadges(b)}<span class="en">${'⚡'.repeat(b.energy)}<small>${b.energy}</small></span>
+    ${boardHTML(p)}
+    <div class="me"><span class="hpbig">❤ ${p.hp}/${p.maxHp}</span><span class="en">⚡${b.energy}</span>${b.block ? `<b class="bd blk">🛡${b.block}</b>` : ''}${b.str ? `<b class="bd">💪${b.str}</b>` : ''}${b.weak ? `<b class="bd">⤵${b.weak}</b>` : ''}${b.vuln ? `<b class="bd">💔${b.vuln}</b>` : ''}
       <span class="piles" data-a="deck">📥${b.draw.length} 📤${b.disc.length} ✖${b.exh.length}</span>${b.powers.length ? `<span class="pw" data-a="powers">✦${b.powers.length}</span>` : ''}
       <button class="end" data-a="end" ${p.ready || pr || b.queue.length ? 'disabled' : ''}>Zug beenden</button></div>
     <div class="hand">${hand || '<span class="hint">Keine Karten</span>'}</div>

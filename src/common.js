@@ -1,0 +1,50 @@
+/* =====================================================================
+   GEMEINSAME KARTEN: Flüche, Status, Gaben des Herzens (Start-Bonus)
+   ===================================================================== */
+'use strict';
+Object.assign(CARDS, {
+  '12_00': { t: 'C', c: 0, unplayable: 1 },
+  '12_02': { t: 'C', c: 0, unplayable: 1, ethereal: 1 },
+  '12_04': { t: 'C', c: 0, unplayable: 1, onRemove: [E('loseHp', 2)] },
+  '12_06': { t: 'C', c: 0, unplayable: 1, retain: 1 },
+  '12_08': { t: 'C', c: 1, exhaust: 1, e: [] },
+  '12_09': { t: 'C', c: 0, unplayable: 1, endTurnInHand: [E('selfWeak', 1)] },
+  '12_10': { t: 'C', c: 0, unplayable: 1, endTurnInHand: [E('loseHp', 1, { if: 'hand2' })] },
+  '12_11': { t: 'C', c: 0, unplayable: 1, endTurnInHand: [E('loseBlock', 1)] },
+  '12_12': { t: 'C', c: 0, unplayable: 1, endTurnInHand: [E('selfDmg', 1)] },
+  '12_13': { t: 'C', c: 1, e: [E('draw', 1)] },
+  '12_15': { t: 'C', c: 0, unplayable: 1, endTurnInHand: [E('selfDaze', 1), E('exhaustSelf', 1)] },
+  '12_16': { t: 'C', c: 1, exhaust: 1, e: [], endTurnInHand: [E('topOfDraw', 1)] },
+  '12_17': { t: 'C', c: 0, unplayable: 1, normality: 1 },
+  '12_18': { t: 'C', c: 0, e: [E('draw', 1), E('selfDmg', 1)] },
+  '12_19': { t: 'C', c: 1, exhaust: 1, haunted: 1, e: [] },
+  '12_20': { t: 'C', c: 0, exhaust: 1, e: [E('draw', 1), E('loseHp', 1)] },
+  '12_21': { t: 'C', c: 0, exhaust: 1, e: [E('exhaustTopDraw', 1)] },
+  '60_00': { t: 'C', c: 0, unplayable: 1, ethereal: 1, noRemove: 1 },
+});
+const CURSE_POOL = ['12_00', '12_00', '12_02', '12_02', '12_04', '12_04', '12_06', '12_06', '12_08', '12_09', '12_10', '12_11', '12_12', '12_13', '12_13', '12_15', '12_16', '12_17', '12_18', '12_19', '12_20', '12_21'];
+
+/* Gaben des Herzens (vor dem ersten Kampf): Basis + 1 von 3 Optionen */
+const NEOW = {
+  '39_00': [[E('colorlessReward', 1)], [E('potion', 2)], [E('upgradeStarter', 1, { str: 1, def: 1 }), E('maxHp', -1)]],
+  '39_01': [[E('cardReward', 1)], [E('gold', 8), E('maxHp', -1)], [E('upgradeStarter', 1, { str: 1, def: 1 }), E('loseGold', 3)]],
+  '39_02': [[E('removeCard', 1)], [E('relic', 1), E('maxHp', -1)], [E('transform', 1, { upgrade: 1 }), E('loseHp', 2)]],
+  '39_03': [[E('upgradeStarter', 1, { str: 2 }), E('loseHp', 1)], [E('potion', 2)], [E('rareColorless', 1), E('loseHp', 3)]],
+  '39_04': [[E('transform', 1)], [E('randomRare', 1)], [E('rareReward', 1), E('maxHp', -2)]],
+  '39_05': [[E('cardReward', 1)], [E('relic', 1), E('maxHp', -1)], [E('removeCard', 2), E('loseGold', 3)]],
+  '39_06': [[E('potion', 2)], [E('upgradeStarter', 1, { str: 2 }), E('loseHp', 1)], [E('removeCard', 2), E('maxHp', -2)]],
+  '39_07': [[E('transform', 1)], [E('upgradeStarter', 1, { str: 2 }), E('loseHp', 1)], [E('rareReward', 1), E('curse', 1)]],
+  '39_08': [[E('upgradeAny', 1)], [E('transform', 1)], [E('rareReward', 1), E('maxHp', -2)]],
+  '39_09': [[E('upgradeAny', 1)], [E('relic', 1), E('maxHp', -1)], [E('gold', 11), E('maxHp', -2)]],
+  '39_10': [[E('removeStarterDef', 2)], [E('upgradeAny', 1)], [E('transform', 1, { upgrade: 1 }), E('maxHp', -1)]],
+  '39_11': [[E('gold', 8), E('maxHp', -1)], [E('removeCard', 1)], [E('transform', 1, { upgrade: 1 }), E('loseGold', 3)]],
+  '39_12': [[E('upgradeAny', 1)], [E('randomRare', 1)], [E('chooseRelic', 3), E('curse', 1)]],
+  '39_13': [[E('potion', 3)], [E('gold', 11), E('maxHp', -2)], [E('rareColorless', 1), E('curse', 1)]],
+  '39_14': [[E('removeCard', 1)], [E('randomColorless', 2)], [E('chooseRelic', 3), E('maxHp', -2)]],
+  '39_15': [[E('colorlessReward', 1)], [E('gold', 8), E('maxHp', -1)], [E('randomRewardCards', 2)]],
+  '39_16': [[E('randomRare', 1)], [E('relic', 1), E('loseGold', 3)], [E('randomColorless', 1, { upgrade: 1 }), E('maxHp', -1)]],
+  '39_17': [[E('gold', 5)], [E('colorlessReward', 1)], [E('cardReward', 3), E('maxHp', -1)]],
+  '39_18': [[E('potion', 3)], [E('upgradeAny', 1)], [E('rareColorless', 1), E('loseHp', 3)]],
+  '39_19': [[E('potion', 3)], [E('removeStarterDef', 2)], [E('rareReward', 1, { look: 5 }), E('loseGold', 1), E('loseHp', 1)]],
+};
+const NEOW_BASE = [E('cardReward', 3)];

@@ -140,6 +140,18 @@ async function runImport(status, fileBuf) {
     const r = await fetch(url); if (!r.ok) { console.warn('Bogen fehlt', url); continue; }
     await cutFaces(await r.blob(), bySheet[url]); done += bySheet[url].length;
   }
+  // Spielbretter der Helden
+  const byGuid = {}; (function walk(list) { for (const o of list || []) { if (o.GUID) byGuid[o.GUID] = o; walk(o.ContainedObjects); } })(mod.ObjectStates);
+  for (const ch in BOARDS) {
+    const o = byGuid[BOARDS[ch].guid]; const u = o && o.CustomImage && o.CustomImage.ImageURL; if (!u) continue;
+    status('Lade Spielbrett …');
+    try {
+      const r = await fetch(cdnUrl(u)); if (!r.ok) continue;
+      const img = await loadImage(await r.blob()); const tw = Math.min(1400, img.width), th = Math.round(tw * img.height / img.width);
+      const cv = document.createElement('canvas'); cv.width = tw; cv.height = th; cv.getContext('2d').drawImage(img, 0, 0, tw, th);
+      const blob = await new Promise(res => cv.toBlob(res, 'image/jpeg', 0.88)); if (blob) await idbPut('B_' + ch, blob);
+    } catch (e) { console.warn('Brett', ch, e); }
+  }
   const total = await loadStoredImages();
   status(`Fertig: ${total} Bilder gespeichert` + (miss ? ` · ${miss} nicht gefunden (bleiben Platzhalter)` : ''));
   return total;

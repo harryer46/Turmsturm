@@ -1,0 +1,37 @@
+/* =====================================================================
+   EREIGNISSE („?“-Räume) – nur Mechanik
+   opts: Liste von Optionen [Effekte]; diff: jeder Spieler eine andere Option
+   party: Effekt gilt einmal für die Gruppe · special: shop / fight / elite
+   firstRedraw: ist es das erste „?“ im Akt → neu ziehen
+   ===================================================================== */
+'use strict';
+const EVENTS = {
+  // Akt 1
+  '58_00': { approx: 1, opts: [[E('upgradeRandom', 1)], [E('loseGold', 1), E('upgradeRandom', 1)]] },
+  '58_01': { approx: 1, opts: [[E('cardReward', 1), E('chanceGold', 2)]] },
+  '58_02': { opts: [[E('colorlessReward', 1)], [E('maxHp', -1), E('upgradeAny', 1)], [E('loseHp', 3), E('rareColorless', 1)]] },
+  '58_03': { diff: 1, opts: [[E('cardReward', 1)], [E('loseHp', 1), E('upgradeAny', 1)], [E('potion', 2)], [E('removeType', 1, { type: 'S' })]] },
+  '58_04': { opts: [[E('heal', 3), E('randomRewardCards', 1)], [E('loseHp', 3), E('chooseRelic', 4)]] },
+  '58_05': { opts: [[E('removeCard', 1)], [E('transform', 1)], [E('upgradeAny', 1)]] },
+  '58_06': { opts: [[E('relic', 1), E('loseHpQueue', 1)], []] },
+  '58_07': { approx: 1, opts: [[E('removeCard', 1), E('heal', 3)]] },
+  '58_08': { opts: [[E('cardReward', 1, { look: 5 })], [E('heal', 3)]] },
+  '58_09': { diff: 1, opts: [[E('heal', 2)], [E('upgradeStarter', 1, { str: 1 })], [E('relic', 1), E('curse', 1)], [E('removeStarter', 1, { kind: 'str' })]] },
+  '58_10': { opts: [[E('rollEach', 0, { r: { 1: [E('heal', 99)], 2: [E('curse', 1)], 3: [E('removeCard', 1)], 4: [E('relic', 1)], 5: [E('gold', 4)], 6: [E('loseHp', 2)] } })]] },
+  '58_11': { opts: [[E('transform', 1)], [E('transform', 2), E('curse', 1)]] },
+  '58_12': { opts: [[E('loseGold', 1, { need: 1 }), E('heal', 3)], [E('loseGold', 2, { need: 2 }), E('upgradeAny', 1)], [E('loseGold', 3, { need: 3 }), E('removeCard', 1)], []] },
+  '58_13': { opts: [[E('potion', 1), E('partyDie', 0, { r: { 4: [E('potionOne', 1)], 5: [E('potionOne', 1)], 6: [E('potionOne', 1)] } })]] },
+  '58_14': { opts: [[E('upgradeAny', 1)], [E('upgradeRandom', 2), E('loseHp', 2)]] },
+  '58_15': { opts: [[E('removeCard', 1), E('loseHp', 2)], [E('gold', 2)]] },
+  '58_16': { opts: [[E('relic', 1), E('rollEach', 0, { r: { 1: [E('curse', 1)], 2: [E('curse', 1)], 3: [E('curse', 1)] } })], [E('upgradeAny', 1), E('loseHp', 2)]] },
+  // Akt 1 – ab Ascension 3
+  '59_00': { asc: 3, opts: [[E('gold', 8), E('curse', 1)], [E('cardReward', 1), E('loseHp', 2)], [E('removeCard', 1), E('loseAllGold', 1)]] },
+  '59_01': { asc: 3, opts: [[E('gold', 3), E('loseHp', 2)], [E('relic', 1), E('curse', 1)], [E('loseGold', 1)]] },
+  '59_02': { asc: 3, approx: 1, opts: [[E('loseHp', 1), E('rollEach', 0, { r: { 3: [E('gold', 2)], 4: [E('gold', 2)], 5: [E('relic', 1)], 6: [E('relic', 1)] } })], []] },
+  '59_03': { asc: 3, firstRedraw: 1, opts: [[E('partyDie', 0, { r: { 1: [E('fight', 'elite')], 2: [E('fight', 'elite')], 3: [E('goldAll', 2)], 4: [E('goldAll', 2)], 5: [E('relicOne', 1)], 6: [E('relicOne', 1)] } })], []] },
+  '59_04': { asc: 3, firstRedraw: 1, special: 'shop' },
+  '59_05': { asc: 3, firstRedraw: 1, special: 'fight' },
+  '59_06': { asc: 3, firstRedraw: 1, special: 'fight' },
+};
+const EVENT_DECKS = { 1: Object.keys(EVENTS).filter(k => k.startsWith('58_')), 2: [], 3: [] };
+const EVENT_ASC = { 1: Object.keys(EVENTS).filter(k => k.startsWith('59_')), 2: [], 3: [] };

@@ -41,12 +41,13 @@ label { display: block; font-size: 13px; color: var(--mu); }
 .hp { flex: 1; height: 14px; background: #3a1414; border-radius: 4px; position: relative; overflow: hidden; } .hp i { position: absolute; inset: 0 auto 0 0; background: var(--bad); }
 .hp span { position: absolute; inset: 0; font-size: 10px; font-weight: 700; padding-left: 4px; line-height: 14px; }
 .intent { font-size: 13px; padding: 2px 4px; background: #000c; text-align: center; font-weight: 600; }
+.board { margin-top: auto; }
 .slimes { display: flex; gap: 5px; overflow-x: auto; min-height: 10px; }
 .slime { width: 64px; flex: 0 0 auto; background: #24402a; border-radius: 8px; overflow: hidden; font-size: 10px; }
 .slime img { width: 100%; display: block; } .sph { padding: 4px; min-height: 40px; } .lv { text-align: center; color: #9be08f; background: #000a; }
 .prompt { background: #3d3214; border: 1px solid var(--acc); border-radius: 10px; padding: 7px 10px; font-weight: 600; } .prompt.soft { background: var(--pan); border-color: #3a3f4b; font-weight: 400; }
 .prompt button { padding: 4px 10px; margin-left: 6px; }
-.me { margin-top: auto; display: flex; align-items: center; gap: 8px; flex-wrap: wrap; background: var(--pan); border-radius: 10px; padding: 6px 8px; }
+.me { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; background: var(--pan); border-radius: 10px; padding: 6px 8px; }
 .hpbig { font-weight: 700; color: #ff9a8f; } .en { color: #ffd257; letter-spacing: -2px; } .en small { letter-spacing: 0; color: var(--mu); margin-left: 4px; }
 .piles, .pw { font-size: 12px; color: var(--mu); } .end { margin-left: auto; background: var(--blue); border: 0; font-weight: 700; }
 .hand { display: flex; gap: 6px; overflow-x: auto; padding: 6px 2px 4px; scroll-snap-type: x proximity; }
@@ -72,3 +73,16 @@ label { display: block; font-size: 13px; color: var(--mu); }
 .panel .status { color: var(--acc); font-size: 13px; }
 .file { display: inline-block; background: var(--pan2); border: 1px solid #3a3f4b; border-radius: 10px; padding: 9px 14px; color: var(--tx); font-size: 15px; } .file input { display: none; }
 .ezoom { max-width: 92vw; text-align: center; } .ezoom img { max-width: 92vw; max-height: 60vh; border-radius: 10px; }
+
+/* Acryl-Würfel & Spielbrett */
+.cube { position: absolute; transform: translate(-50%, -58%); pointer-events: none; filter: drop-shadow(0 1px 1px #0008); transition: left .35s cubic-bezier(.3,1.4,.5,1), top .35s cubic-bezier(.3,1.4,.5,1); }
+.board { position: relative; width: 100%; border-radius: 10px; overflow: hidden; background: var(--pan); }
+.board .bimg { width: 100%; height: 100%; display: block; }
+.board .cube { width: 9%; }
+.board.own { padding: 6px 8px; display: flex; flex-direction: column; gap: 4px; background: linear-gradient(135deg, #2a3a2c, #1e2129); }
+.trk { display: flex; align-items: center; gap: 6px; } .tl { width: 26px; font-size: 13px; text-align: center; }
+.cells { flex: 1; display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 2px; }
+.cell { position: relative; height: 26px; display: grid; place-items: center; background: #0006; border-radius: 5px; font-size: 11px; color: var(--mu); }
+.cube.in { position: absolute; left: 50%; top: 50%; width: 30px; max-width: 160%; }
+.eimg { position: relative; } .eimg img:first-child { width: 100%; display: block; }
+.dial { padding: 2px 3px; background: #000a; } .dial .cell { height: 16px; font-size: 9px; } .dial .tl { width: 22px; font-size: 9px; } .dial .cube.in { width: 18px; }
