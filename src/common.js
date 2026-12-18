@@ -26,25 +26,25 @@ const CURSE_POOL = ['12_00', '12_00', '12_02', '12_02', '12_04', '12_04', '12_06
 
 /* Gaben des Herzens (vor dem ersten Kampf): Basis + 1 von 3 Optionen */
 const NEOW = {
-  '39_00': [[E('colorlessReward', 1)], [E('potion', 2)], [E('upgradeStarter', 1, { str: 1, def: 1 }), E('maxHp', -1)]],
+  '39_00': [[E('colorlessReward', 1)], [E('gold', 2), E('potion', 2)], [E('upgradeStarter', 1, { str: 1, def: 1 }), E('maxHp', -1)]],
   '39_01': [[E('cardReward', 1)], [E('gold', 8), E('maxHp', -1)], [E('upgradeStarter', 1, { str: 1, def: 1 }), E('loseGold', 3)]],
   '39_02': [[E('removeCard', 1)], [E('relic', 1), E('maxHp', -1)], [E('transform', 1, { upgrade: 1 }), E('loseHp', 2)]],
-  '39_03': [[E('upgradeStarter', 1, { str: 2 }), E('loseHp', 1)], [E('potion', 2)], [E('rareColorless', 1), E('loseHp', 3)]],
-  '39_04': [[E('transform', 1)], [E('randomRare', 1)], [E('rareReward', 1), E('maxHp', -2)]],
+  '39_03': [[E('upgradeStarter', 1, { str: 2 }), E('loseHp', 1)], [E('potion', 2)], [E('colorlessReward', 1, { upgrade: 1 }), E('loseHp', 3)]],
+  '39_04': [[E('transform', 1)], [E('randomRare', 1)], [E('cardReward', 1, { upgrade: 1 }), E('maxHp', -2)]],
   '39_05': [[E('cardReward', 1)], [E('relic', 1), E('maxHp', -1)], [E('removeCard', 2), E('loseGold', 3)]],
-  '39_06': [[E('potion', 2)], [E('upgradeStarter', 1, { str: 2 }), E('loseHp', 1)], [E('removeCard', 2), E('maxHp', -2)]],
+  '39_06': [[E('gold', 2), E('potion', 2)], [E('upgradeStarter', 1, { str: 2 }), E('loseHp', 1)], [E('removeCard', 2), E('maxHp', -2)]],
   '39_07': [[E('transform', 1)], [E('upgradeStarter', 1, { str: 2 }), E('loseHp', 1)], [E('rareReward', 1), E('curse', 1)]],
   '39_08': [[E('upgradeAny', 1)], [E('transform', 1)], [E('rareReward', 1), E('maxHp', -2)]],
   '39_09': [[E('upgradeAny', 1)], [E('relic', 1), E('maxHp', -1)], [E('gold', 11), E('maxHp', -2)]],
   '39_10': [[E('removeStarterDef', 2)], [E('upgradeAny', 1)], [E('transform', 1, { upgrade: 1 }), E('maxHp', -1)]],
   '39_11': [[E('gold', 8), E('maxHp', -1)], [E('removeCard', 1)], [E('transform', 1, { upgrade: 1 }), E('loseGold', 3)]],
   '39_12': [[E('upgradeAny', 1)], [E('randomRare', 1)], [E('chooseRelic', 3), E('curse', 1)]],
-  '39_13': [[E('potion', 3)], [E('gold', 11), E('maxHp', -2)], [E('rareColorless', 1), E('curse', 1)]],
+  '39_13': [[E('gold', 3), E('potion', 1)], [E('gold', 11), E('maxHp', -2)], [E('cardReward', 1, { upgrade: 1 }), E('curse', 1)]],
   '39_14': [[E('removeCard', 1)], [E('randomColorless', 2)], [E('chooseRelic', 3), E('maxHp', -2)]],
   '39_15': [[E('colorlessReward', 1)], [E('gold', 8), E('maxHp', -1)], [E('randomRewardCards', 2)]],
   '39_16': [[E('randomRare', 1)], [E('relic', 1), E('loseGold', 3)], [E('randomColorless', 1, { upgrade: 1 }), E('maxHp', -1)]],
-  '39_17': [[E('gold', 5)], [E('colorlessReward', 1)], [E('cardReward', 3), E('maxHp', -1)]],
-  '39_18': [[E('potion', 3)], [E('upgradeAny', 1)], [E('rareColorless', 1), E('loseHp', 3)]],
-  '39_19': [[E('potion', 3)], [E('removeStarterDef', 2)], [E('rareReward', 1, { look: 5 }), E('loseGold', 1), E('loseHp', 1)]],
+  '39_17': [[E('gold', 5)], [E('colorlessReward', 1)], [E('gold', 3), E('cardReward', 1), E('maxHp', -1)]],
+  '39_18': [[E('potion', 3)], [E('upgradeAny', 1)], [E('cardReward', 1, { upgrade: 1 }), E('loseHp', 3)]],
+  '39_19': [[E('gold', 3), E('potion', 1)], [E('removeStarterDef', 2)], [E('rareReward', 1, { look: 5 }), E('loseGold', 1), E('loseHp', 1)]],
 };
-const NEOW_BASE = [E('cardReward', 3)];
+const NEOW_BASE = [E('gold', 3), E('cardReward', 1)];

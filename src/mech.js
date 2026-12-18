@@ -186,10 +186,37 @@ const EN = {
   '78_01': { elite: 1, hpPP: [14, 28, 42, 56], intent: { t: 'cube', rows: [{ g: 1, a: [E('enrage', 1)] }, { a: [E('aoe', 3)] }] }, rw: { g: 2, relic: 1, card: 1 } },
   '78_02': { elite: 1, perRow: 1, hp: 7, intent: { t: 'die3', r: { 123: [E('dmg', 2)], 456: [E('daze', 1)] } }, summon: ['sentries'], rw: { g: 2, relic: 1, card: 1 } },
   // Bosse
-  '14_00': { boss: 1, hpPP: [35, 72, 111, 152], start: [E('hexAll', 2)], pas: { hexBurn: 1 }, intent: { t: 'cube', rows: [{ g: 1, a: [E('aoeWeak', 1), E('hexAll', 3)] }, { a: [E('aoe', 3), E('hexAll', 1)] }, { a: [E('aoeHits', [1, 1])] }, { a: [E('aoe', 2), E('str', 1), E('hexAll', 1)] }] }, rw: { g: 3, rare: 1 } },
-  '14_01': { boss: 1, hpPP: [32, 66, 102, 140], intent: { t: 'cube', rows: [{ g: 1, a: [E('aoe', 2), E('channel', 1)] }, { a: [E('aoe', 4)] }, { a: [E('aoeHits', [1, 1])] }, { a: [E('aoe', 3), E('block', 3)] }, { a: [E('str', 1), E('channel', 1)] }] }, rw: { g: 3, rare: 1 } },
-  '14_02': { boss: 1, hpPP: [44, 93, 147, 205], intent: { t: 'cube', rows: [{ g: 1, a: [E('aoe', 3), E('drain', 1)] }, { g: 1, a: [E('aoe', 2)] }, { g: 1, a: [E('aoe', 3), E('wrath', 1)] }, { a: [E('aoeHits', [2, 2]), E('str', 1)] }] }, pas: { indignation: 1 }, rw: { g: 3, rare: 1 } },
+  '14_00': { boss: 1, hpPP: [35, 72, 111, 152], start: [E('hexAll', 2)], pas: { hexBurn: 1 }, intent: { t: 'cube', rows: [{ g: 1, a: [E('aoeWeak', 1), E('hexAll', 3)] }, { a: [E('aoe', 3), E('hexAll', 1)] }, { a: [E('aoeHits', [1, 1])] }, { a: [E('aoe', 2), E('str', 1), E('hexAll', 1)] }] }, rw: { g: 2, bossRelic: 1, rare: 1 } },
+  '14_01': { boss: 1, hpPP: [32, 66, 102, 140], intent: { t: 'cube', rows: [{ g: 1, a: [E('aoe', 2), E('channel', 1)] }, { a: [E('aoe', 4)] }, { a: [E('aoeHits', [1, 1])] }, { a: [E('aoe', 3), E('block', 3)] }, { a: [E('str', 1), E('channel', 1)] }] }, rw: { g: 2, bossRelic: 1, rare: 1 } },
+  '14_02': { boss: 1, hpPP: [44, 93, 147, 205], intent: { t: 'cube', rows: [{ g: 1, a: [E('aoe', 3), E('drain', 1)] }, { g: 1, a: [E('aoe', 2)] }, { g: 1, a: [E('aoe', 3), E('wrath', 1)] }, { a: [E('aoeHits', [2, 2]), E('str', 1)] }] }, pas: { indignation: 1 }, rw: { g: 2, bossRelic: 1, rare: 1 } },
 
+
+  // ---- Ascension-Varianten Akt 1 ----
+  // A1 Elites
+  '68_03': { elite: 1, hpPP: [17, 35, 53, 70], intent: { t: 'cube', rows: [{ g: 1, a: [E('enrage', 1)] }, { a: [E('aoe', 3), E('str', 1)] }] }, rw: { g: 2, relic: 1, card: 1 } },
+  '68_04': { elite: 1, hpPP: [22, 44, 66, 88], intent: { t: 'cube', rows: [{ a: [E('aoeWeak', 2)] }, { a: [E('aoe', 4)] }, { a: [E('aoe', 4), E('str', 1)] }] }, rw: { g: 2, relic: 1, card: 1 } },
+  '68_05': { elite: 1, perRow: 1, hp: 8, intent: { t: 'cube', rows: [{ g: 1, a: [E('daze', 1)] }, { a: [E('dmg', 2)] }, { a: [E('daze', 2)] }] }, summon: ['sentries'], rw: { g: 2, relic: 1, card: 1 } },
+  // A12 Elites
+  '85_00': { elite: 1, hpPP: [24, 49, 76, 105], intent: { t: 'cube', rows: [{ a: [E('aoeWeak', 2)] }, { a: [E('aoe', 4), E('str', 1)] }, { a: [E('aoe', 4)] }] }, rw: { g: 2, relic: 1, card: 1 } },
+  '85_01': { elite: 1, hpPP: [19, 39, 61, 85], intent: { t: 'cube', rows: [{ g: 1, a: [E('aoe', 1), E('enrage', 1)] }, { a: [E('aoe', 3), E('str', 1)] }] }, rw: { g: 2, relic: 1, card: 1 } },
+  '85_02': { elite: 1, perRow: 1, hp: 9, intent: { t: 'cube', rows: [{ g: 1, a: [E('aoeDaze', 1)] }, { a: [E('dmg', 2)] }, { a: [E('daze', 2)] }] }, summon: ['sentries'], rw: { g: 2, relic: 1, card: 1 } },
+  // A7 Begegnungen
+  '81_00': { hp: 9, intent: { t: 'one', a: [E('dmg', 1), E('str', 1)] }, summon: ['spike'], rw: { g: 1, pot: 1, card: 1 } },
+  '81_01': { hp: 9, intent: { t: 'one', a: [E('dmg', 1), E('str', 1)] }, summon: ['gl'], rw: { g: 1, card: 1 } },
+  '81_02': { hp: 6, intent: { t: 'die', r: { 12: [E('dmg', 2)], 34: [E('aoe', 1), E('str', 1)], 56: [E('str', 2)] } }, pas: { spore: 1 }, summon: ['fungi'], rw: { g: 1, pot: 1, card: 1 } },
+  '81_03': { hp: 3, intent: { t: 'one', a: [E('dmg', 1)] }, summon: ['acid', 'spike'], rw: { g: 1, card: 1 } },
+  '81_04': { hp: 4, intent: { t: 'die', r: { 12: [E('str', 1)], 34: [E('dmg', 2)], 56: [E('dmg', 2)] } }, pas: { curl: 2 }, summon: ['gl', 'rl'], rw: { g: 1, card: 1 } },
+  '81_05': { hp: 9, intent: { t: 'cube', rows: [{ a: [E('aoe', 2)] }, { a: [E('dmg', 4), E('daze', 2)] }, { a: [E('summonNext', 'acid')] }] }, rw: { g: 1, pot: 1, card: 1 } },
+  '81_06': { hp: 2, intent: { t: 'one', a: [E('dmg', 2)] }, summon: ['grem3'], rw: { g: 1, pot: 1, card: 1 } },
+  '81_07': { hp: 4, intent: { t: 'one', a: [E('dmg', 1)] }, pas: { angry: 1 }, summon: ['grem3'], rw: { g: 2, card: 1 } },
+  '81_08': { hp: 10, intent: { t: 'die', r: { 12: [E('dmg', 2), E('weak', 1)], 34: [E('dmg', 3)], 56: [E('dmg', 2), E('daze', 1)] } }, rw: { g: 2, card: 1 } },
+  '81_09': { hp: 10, intent: { t: 'die', r: { 12: [E('dmg', 2), E('daze', 1)], 34: [E('dmg', 2), E('vuln', 1)], 56: [E('dmg', 3)] } }, pas: { last: 1 }, rw: { g: 1, card: 1 } },
+  '81_10': { hp: 7, intent: { t: 'cube', rows: [{ g: 1, a: [E('dmg', 2)] }, { g: 1, a: [E('dmg', 3), E('block', 1)] }, { g: 1, a: [E('loseGold', 2), E('leave', 1)] }] }, summon: ['acid'], rw: { pot: 1, card: 1 } },
+  '81_11': { hp: 7, intent: { t: 'die', r: { 12: [E('dmg', 2), E('block', 1)], 34: [E('block', 2), E('str', 1)], 56: [E('dmg', 3)] } }, summon: ['spike'], rw: { g: 1, card: 1 } },
+  // A10 Bosse
+  '34_00': { boss: 1, hpPP: [38, 80, 118, 160], start: [E('hexAll', 3)], pas: { hexBurn: 1 }, intent: { t: 'cube', rows: [{ g: 1, a: [E('aoeWeak', 1), E('hexAll', 3)] }, { a: [E('aoe', 4), E('hexAll', 1)] }, { a: [E('aoeHits', [1, 1])] }, { a: [E('aoe', 2), E('str', 1), E('hexAll', 2)] }] }, rw: { g: 2, bossRelic: 1, rare: 1 } },
+  '34_01': { boss: 1, hpPP: [35, 72, 111, 152], intent: { t: 'cube', rows: [{ g: 1, a: [E('aoe', 3), E('channel', 1)] }, { a: [E('aoe', 4)] }, { a: [E('aoeHits', [1, 1])] }, { a: [E('aoe', 4), E('block', 4)] }, { a: [E('str', 1), E('channel', 1)] }] }, pas: { orbBuff: 1 }, rw: { g: 2, bossRelic: 1, rare: 1 } },
+  '34_02': { boss: 1, hpPP: [47, 100, 156, 218], intent: { t: 'cube', rows: [{ g: 1, a: [E('aoe', 3), E('drain', 1)] }, { g: 1, a: [E('aoe', 4)] }, { g: 1, a: [E('aoe', 3), E('wrath', 1)] }, { a: [E('aoeHits', [2, 2]), E('str', 1)] }] }, pas: { indignation: 1 }, rw: { g: 2, bossRelic: 1, rare: 1 } },
   // Beschwörungen
   '10_00': { hp: 4, intent: { t: 'cube', rows: [{ g: 1, a: [E('sleep', 0)] }, { a: [E('aoe', 3)] }] } },
   '10_01': { hp: 2, intent: { t: 'one', a: [E('dmg', 2)] } },
@@ -226,4 +253,7 @@ const ACT1 = {
   enc: ['76_00', '76_01', '76_02', '76_03', '76_04', '76_05', '76_06', '76_07', '76_08', '76_09', '76_10', '76_11'],
   elite: ['78_00', '78_01', '78_02'],
   boss: ['14_00', '14_01', '14_02'],
+  eliteA1: ['68_03', '68_04', '68_05'], eliteA12: ['85_00', '85_01', '85_02'],
+  encA7: ['81_00', '81_01', '81_02', '81_03', '81_04', '81_05', '81_06', '81_07', '81_08', '81_09', '81_10', '81_11'],
+  bossA10: ['34_00', '34_01', '34_02'],
 };

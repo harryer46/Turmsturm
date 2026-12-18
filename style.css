@@ -86,3 +86,23 @@ label { display: block; font-size: 13px; color: var(--mu); }
 .cube.in { position: absolute; left: 50%; top: 50%; width: 30px; max-width: 160%; }
 .eimg { position: relative; } .eimg img:first-child { width: 100%; display: block; }
 .dial { padding: 2px 3px; background: #000a; } .dial .cell { height: 16px; font-size: 9px; } .dial .tl { width: 22px; font-size: 9px; } .dial .cube.in { width: 18px; }
+
+/* Karte (Spielplan) */
+.mapinfo { font-size: 13px; color: var(--mu); }
+.mapwrap { position: relative; width: 100%; aspect-ratio: 0.62; background: radial-gradient(ellipse at 50% 30%, #3a3226, #1b1915); border-radius: 12px; overflow: hidden; }
+.mapwrap svg { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; } .mapwrap line { stroke: #8a7a5c66; stroke-width: .5; stroke-dasharray: 1 1; } .mapwrap line.hot { stroke: var(--acc); }
+.mnode { position: absolute; z-index: 1; transform: translate(-50%, -50%); width: 34px; height: 34px; padding: 0; border-radius: 50%; display: grid; place-items: center; font-size: 17px; background: #2a2620; border: 2px solid #5a5040; }
+.mnode img { width: 100%; height: 100%; object-fit: contain; } .mnode .pawn { position: absolute; width: 30px; height: 30px; top: -16px; }
+.mnode.can { border-color: var(--acc); box-shadow: 0 0 10px var(--acc); animation: pulse 1.2s infinite; } .mnode:disabled { opacity: .75; }
+.mnode.cur { border-color: #fff; } .mnode.burn { box-shadow: 0 0 0 3px #ff5a1f, 0 0 14px #ff5a1f; } .mnode.t-boss { width: 52px; height: 52px; font-size: 26px; }
+/* Gegenstände */
+.items { display: flex; flex-wrap: wrap; gap: 5px; }
+.relic, .potion { width: 44px; height: 44px; border-radius: 10px; background: #2b2a33; display: grid; place-items: center; overflow: hidden; position: relative; border: 1px solid #444; }
+.relic img, .potion img { width: 100%; height: 100%; object-fit: cover; } .relic small, .potion small { display: none; }
+.relic.big, .potion.big { width: 30vw; max-width: 150px; height: auto; aspect-ratio: 520/744; } .relic.big small, .potion.big small { display: block; font-size: 11px; padding: 4px; text-align: center; }
+.potion { border-radius: 50%; } .potion.big { border-radius: 12px; } .relic.used { opacity: .35; }
+.opts { display: flex; flex-direction: column; gap: 8px; } .opt { text-align: left; } .evimg { width: 60%; max-width: 260px; align-self: center; border-radius: 10px; }
+.buy { display: flex; flex-direction: column; align-items: center; gap: 2px; } .buy span { font-weight: 700; color: var(--acc); }
+.bd.tk img { width: 14px; height: 14px; vertical-align: -2px; margin-right: 1px; } .zoomimg { max-width: 80vw; max-height: 60vh; border-radius: 10px; }
+.tasks h2 { margin-top: 6px; }
+.mnode:active { transform: translate(-50%, -50%) scale(.94); }

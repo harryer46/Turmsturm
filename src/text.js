@@ -6,7 +6,8 @@ const TYPE_LABEL = { A: 'Angriff', S: 'Fertigkeit', P: 'Kraft', L: 'Schleim', X:
 const ICON = { dmg: '⚔', block: '🛡', str: '💪', weak: '⤵', vuln: '💔', aoe: '💥', daze: '🌀', hex: '🕯', energy: '⚡' };
 function n2(n) { return Array.isArray(n) ? n.join('+') : n; }
 function descEff(e) {
-  const c = e.if === 'retainInHand' ? ' (wenn Behalten-Karte in der Hand)' : e.if === 'tackleInHand' ? ' (wenn Rempler in der Hand)' : '';
+  const CT = { retainInHand: 'wenn Behalten-Karte in der Hand', tackleInHand: 'wenn Rempler in der Hand', retainedLast: 'wenn letzten Zug behalten', noAttackInHand: 'wenn kein Angriff in der Hand', hp4: 'wenn du 4 LP oder weniger hast', noBlock: 'wenn du keinen Block hast', hp5: 'ab 5 LP', hand2: 'wenn 2 oder weniger Handkarten' };
+  const c = e.if && CT[e.if] ? ` (${CT[e.if]})` : '';
   switch (e.k) {
     case 'dmg': return `${e.n} ${ICON.dmg}` + c;
     case 'hits': return `${n2(e.n)} ${ICON.dmg} (Treffer)` + c;
@@ -84,3 +85,36 @@ function enemyPassives(id) {
   if (p.last) L.push('Handelt zuletzt'); if (p.hexBurn) L.push('Zugende: 1 LP Verlust je Fluch in der Hand'); if (p.indignation) L.push('Im Zorn: jede Runde +1 Verwundbar');
   return L;
 }
+
+/* ---------- Relikte, Tränke, Effekte außerhalb des Kampfes ---------- */
+const OOC_TEXT = {
+  gold: e => `+${e.n} Gold`, loseGold: e => `−${e.n} Gold`, loseAllGold: () => 'Alles Gold verlieren', goldAll: e => `Alle +${e.n} Gold`, chanceGold: e => `vielleicht +${e.n} Gold`,
+  maxHp: e => e.n > 0 ? `+${e.n} max. LP` : `${e.n} max. LP`, loseHp: e => `−${e.n} LP`, loseHpQueue: () => '−1 LP (+1 je Spieler vor dir)', heal: e => e.n >= 99 ? 'Voll heilen' : `+${e.n} LP`,
+  potion: e => `${e.n} Trank`, potionOne: () => 'ein Spieler +1 Trank', relic: e => `${e.n} Relikt`, relicOne: () => 'ein Spieler +1 Relikt', chooseRelic: e => `1 von ${e.n} Relikten wählen`,
+  curse: e => `${e.n} Fluch`, cardReward: e => `Kartenbelohnung${e.look ? ` (aus ${e.look})` : ''}${e.upgrade ? ' (verbessert)' : ''}`, rareReward: e => `Seltene Karte${e.look ? ` (aus ${e.look})` : ''}`,
+  colorlessReward: e => `Farblose Karte${e.upgrade ? ' (verbessert)' : ''}`, rareColorless: () => 'Seltene farblose Karte', randomRare: () => 'Zufällige seltene Karte', randomColorless: e => `${e.n} zufällige farblose Karte(n)`,
+  randomRewardCards: e => `${e.n} zufällige Belohnungskarten`, upgradeAny: e => `${e.n} Karte verbessern`, upgradeRandom: e => `${e.n} zufällige Karte(n) verbessern`,
+  upgradeStarter: e => `Starter verbessern (${e.str ? e.str + '× Angriff' : ''}${e.def ? ' + Verteidigung' : ''})`, upgradeType: () => 'Starter-Karte + eine weitere verbessern',
+  removeCard: e => `${e.n} Karte entfernen`, removeType: () => 'Fertigkeit entfernen', removeStarter: () => 'Starter-Angriff entfernen', removeStarterDef: e => `${e.n} Starter-Verteidigungen entfernen`,
+  transform: e => `${e.n} Karte verwandeln${e.upgrade ? ' + verbessern' : ''}`, rollEach: () => 'Würfeln (Ergebnis zählt)', partyDie: () => 'Gruppenwurf', fight: () => 'Kampf!',
+};
+function oocText(e) { return OOC_TEXT[e.k] ? OOC_TEXT[e.k](e) : descEff(e); }
+const PAS_R = { restHeal: n => `Rast heilt +${n}`, strikeBonus: n => `Starter-Angriffe +${n} Schaden`, powerBlock: n => `Kraft gespielt: +${n} Block`, shopRestock: () => 'Händler: Ware nachlegen', keepEnergy: () => 'Übrige Energie bleibt (max. 6)', eventGold: n => `Bei „?“: +${n} Gold`, curseStr: () => 'Fluch gezogen: +1 Stärke (Zug)', noCurses: () => 'Keine Flüche', flyPath: n => `${n}× Pfad ignorieren`, autoUpgrade: v => `Neue ${TYPE_LABEL[v]} wird verbessert (3×)`, potionSlots: n => `+${n} Trankplätze`, noGold: () => 'Kein Gold mehr', zeroAttackBonus: () => '0-Kosten-Angriffe +1 Schaden', noRest: () => 'Kein Ausruhen', noSmith: () => 'Kein Schmieden', noPotions: () => 'Keine Tränke' };
+function relicText(id) {
+  const R = RELICS[id]; if (!R) return id; const L = [];
+  if (R.start) L.push('Kampfbeginn: ' + R.start.map(descEff2).join(', '));
+  if (R.bossStart) L.push('Bosskampf-Beginn: ' + R.bossStart.map(descEff2).join(', '));
+  if (R.turn) L.push('Zugbeginn: ' + R.turn.map(descEff2).join(', '));
+  if (R.endTurn) L.push('Zugende: ' + R.endTurn.map(descEff2).join(', '));
+  if (R.endCombat) L.push('Kampfende: ' + R.endCombat.map(descEff2).join(', '));
+  if (R.die) L.push(Object.entries(R.die).map(([d, a]) => `🎲${d}: ` + a.map(descEff2).join(', ')).join(' · '));
+  if (R.once) L.push('1× pro Kampf' + (R.once.cost ? ` (${R.once.cost}⚡)` : '') + ': ' + R.once.a.map(descEff2).join(', '));
+  if (R.room) L.push('1× pro Raum: ' + { reroll: 'Würfel neu werfen', dieUp: 'Würfel +1', dieDown: 'Würfel −1' }[R.room]);
+  if (R.rest) L.push('Rast: zusätzlich ' + (R.rest === 'remove' ? 'Karte entfernen' : 'Karte verwandeln'));
+  if (R.obtain) L.push('Sofort: ' + R.obtain.map(oocText).join(', '));
+  if (R.pas) for (const k in R.pas) if (PAS_R[k]) L.push(PAS_R[k](R.pas[k]));
+  return (R.boss ? 'Boss-Relikt · ' : '') + L.join(' · ') + (R.approx ? ' (vereinfacht)' : '');
+}
+function potionText(id) { const P = POTIONS[id]; if (!P) return id; if (P.fairy) return `Fällst du auf 0 LP: stattdessen ${P.fairy} LP`; return (P.a || []).map(descEff2).join(', ') + (P.outOfCombat ? ' (auch außerhalb des Kampfes)' : '') + (P.approx ? ' (vereinfacht)' : ''); }
+const EFF2 = { heal: e => `+${e.n} LP`, gold: e => `+${e.n} Gold`, tempStr: e => `+${e.n} 💪 bis Zugende`, tempStrAttack: e => `+${e.n} 💪 für einen Angriff`, str: e => `+${e.n} 💪`, blockAll: e => `${e.n} 🛡 an alle (solo 3)`, capLoss: () => 'Diese Runde max. 1 LP Verlust', nextAttackTwice: () => 'Nächster Angriff doppelt', nextSkillTwice: () => 'Nächste Fertigkeit doppelt', nextAttackFreeSelf: () => 'Nächster Angriff kostet 0', nextFree: () => 'Nächste Karte kostet 0', nextCostOne: () => 'Nächste Karte kostet 1', keepBlock: () => 'Block bleibt', retainAll: () => 'Alle Karten behalten', cubes: e => `${e.n} Würfel → je 1 ⚡`, selfDaze: e => `${e.n} Benommen`, loseHp: e => `−${e.n} LP`, maxHp: e => `+${e.n} max. LP`, cleanse: () => 'Schwäche/Verwundbar entfernen', drawPerExhaust: () => 'Ziehe je verbannter Karte', drawTo: e => `Ziehe bis ${e.n} Handkarten`, allDraw: e => `Alle ziehen ${e.n} (solo ${e.n * 2})`, blockPerAttackInHand: e => `${e.n} 🛡 je Angriff in der Hand`, dmgGold: e => `${e.n} ⚔ (+5 ab 7 Gold)`, dmgGoldAll: () => 'Schaden = dein Gold', aoeRow: e => `${e.n} ⚔ an eine Reihe`, byDie: () => 'Je nach Würfel: 4 ⚔ / ziehe 3 / +2 ⚡', setDie: () => 'Würfel frei festlegen', discardN: e => `${e.n} Karten abwerfen`, exhaustHandOpt: e => `Bis zu ${e.n} Handkarten verbannen` + (e.then ? ' → ' + e.then.map(descEff2).join(', ') : ''), exhaustStatusDraw: () => 'Status/Flüche verbannen, je 1 ziehen', exhaustToHand: () => 'Verbannte Karte zurück (kostet 0)', discardToHand: () => 'Abgelegte Karte zurück (kostet 0)', scry: e => `Vorschau ${e.n}`, playTop: e => `Spiele die obersten ${e.n} gratis`, transformHand: () => 'Handkarte verwandeln', potion: e => `${e.n} Trank`, discardPotion: () => 'Trank abwerfen', hpFloor: e => `LP unter ${e.n} → ${e.n}`, hits: e => `${e.n.join('+')} ⚔` };
+function descEff2(e) { return EFF2[e.k] ? EFF2[e.k](e) : descEff(e); }

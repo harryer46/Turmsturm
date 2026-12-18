@@ -1,0 +1,249 @@
+/* =====================================================================
+   LAUF-SYSTEME AUSSERHALB DES KAMPFES
+   Gaben des Herzens, Spielplan, Belohnungen, Händler, Schatz, Rast,
+   Ereignisse, Boss-Relikte, Ascension (Akt 1)
+   Jeder Spieler arbeitet eine Liste offener Aufgaben (p.tasks) ab.
+   ===================================================================== */
+'use strict';
+const SHOP_CARD_PRICE = 3, SHOP_RARE_PRICE = 6, SHOP_COLORLESS_PRICE = 4; // Annahme (nicht im Regelheft)
+const REMOVE_PRICE = 3, REMOVE_PRICE_A8 = 4;                            // Annahme Basis; A8 laut Regelheft 4
+const ASC_TEXT = ['Normal', 'Stärkere Elites', '−1 max. LP', 'Härtere Ereignisse', 'Nur 2 Tränke', 'Start mit Fluch', 'Nach Boss nur +4 LP', 'Härtere Begegnungen', 'Entfernen kostet 4', 'Start mit −1 LP', 'Härtere Bosse', 'Härterer Akt 4', 'Noch stärkere Elites', 'Doppelter Akt-3-Boss'];
+
+function relicIds(p) { return (p.relics || []).map(r => r.id); }
+function hasRelic(p, id) { return (p.relics || []).some(r => r.id === id); }
+function relicPas(p, key) { return (p.relics || []).reduce((a, r) => { const v = (RELICS[r.id].pas || {})[key]; return v ? (typeof v === 'number' ? a + v : v) : a; }, 0); }
+function potionMax(S, p) { return (S.asc >= 4 ? 2 : 3) + relicPas(p, 'potionSlots'); }
+function drawFrom(S, key, pool, n) { // gemeinsamer Stapel, nachmischen bei Bedarf
+  S.piles = S.piles || {}; let pile = S.piles[key];
+  const out = [];
+  for (let i = 0; i < n; i++) { if (!pile || !pile.length) pile = S.piles[key] = shuffle(S, pool.slice()); if (!pile.length) break; out.push(pile.shift()); }
+  return out;
+}
+function backTo(S, key, ids) { S.piles = S.piles || {}; (S.piles[key] = S.piles[key] || []).push(...ids); }
+
+/* ---------- Spielplan (vorerst generiert; Original-Plan folgt) ---------- */
+function makeActMap(S) {
+  const F = 12, COLS = 5, nodes = [];
+  const pickType = f => {
+    if (f === 0) return 'enc';
+    if (f === 5) return 'treasure';
+    if (f === F - 1) return 'rest';
+    const r = rnd(S);
+    if (f < 3) return r < .72 ? 'enc' : r < .94 ? 'event' : 'shop';
+    return r < .42 ? 'enc' : r < .62 ? 'event' : r < .76 ? 'elite' : r < .9 ? 'rest' : 'shop';
+  };
+  // 3–4 Pfade von unten nach oben, Knoten pro Spalte
+  const grid = Array.from({ length: F }, () => Array(COLS).fill(null));
+  const starts = shuffle(S, [0, 1, 2, 3, 4]).slice(0, 3);
+  const edges = new Set();
+  starts.forEach(c0 => {
+    let c = c0;
+    for (let f = 0; f < F; f++) {
+      if (!grid[f][c]) grid[f][c] = { id: f + ':' + c, f, c, type: pickType(f), next: [] };
+      if (f < F - 1) { const nc = Math.max(0, Math.min(COLS - 1, c + Math.floor(rnd(S) * 3) - 1)); edges.add(f + ':' + c + '>' + (f + 1) + ':' + nc); c = nc; }
+    }
+  });
+  edges.forEach(e => { const [a, b] = e.split('>'); const [f, c] = a.split(':').map(Number); if (!grid[f][c].next.includes(b)) grid[f][c].next.push(b); });
+  grid.forEach(row => row.forEach(n => n && nodes.push(n)));
+  // Brennende Elite (Smaragd-Schlüssel, für Akt 4) – Markierung auf einer Elite
+  const elites = nodes.filter(n => n.type === 'elite'); if (elites.length) pick(S, elites).burning = true;
+  nodes.push({ id: 'boss', f: F, c: 2, type: 'boss', next: [] });
+  nodes.filter(n => n.f === F - 1).forEach(n => n.next = ['boss']);
+  return { nodes, pos: null, floors: F };
+}
+function mapNext(S) { const m = S.mapA; if (!m.pos) return m.nodes.filter(n => n.f === 0).map(n => n.id); const cur = m.nodes.find(n => n.id === m.pos); return cur ? cur.next : []; }
+
+/* ---------- Lauf starten ---------- */
+function startRunFull(S) {
+  if (S.phase !== 'lobby' || !S.players.length) return;
+  S.act = 1; S.mapA = makeActMap(S); S.keys = { ruby: false, sapphire: false, emerald: false };
+  S.players.forEach(p => {
+    const cd = CHARS[p.ch];
+    p.rewardPile = shuffle(S, cd.reward.slice()); p.rarePile = shuffle(S, cd.rare.slice());
+    p.relics = []; p.potions = []; p.gold = 3; p.tasks = []; p.ready = false;
+    p.maxHp = cd.hp - (S.asc >= 2 ? 1 : 0); p.hp = p.maxHp - (S.asc >= 9 ? 1 : 0);
+    if (S.asc >= 5) p.deck.push('60_00');
+    const neow = drawFrom(S, 'neow', Object.keys(NEOW), 1)[0];
+    applyAll(S, p, NEOW_BASE);
+    p.tasks.push({ k: 'option', title: 'Gabe des Herzens', src: neow, opts: NEOW[neow] });
+  });
+  S.phase = 'tasks'; S.after = 'map';
+  log(S, 'Die Gaben des Herzens warten.');
+}
+
+/* ---------- Effekte außerhalb des Kampfes ---------- */
+function applyAll(S, p, effs) { (effs || []).forEach(e => applyOOC(S, p, e)); }
+function addCardToDeck(S, p, id) {
+  if (CARDS[id] && CARDS[id].t === 'C' && relicPas(p, 'noCurses')) return;
+  const auto = (p.relics || []).find(r => RELICS[r.id].pas && RELICS[r.id].pas.autoUpgrade === CARDS[id].t && (r.uses || 0) < 3);
+  if (auto && CARDS[id].up) { auto.uses = (auto.uses || 0) + 1; id = CARDS[id].up; }
+  p.deck.push(id);
+}
+function gainRelic(S, p, id) {
+  p.relics.push({ id, uses: 0 });
+  applyAll(S, p, RELICS[id].obtain);
+  if (RELICS[id].consumed) p.relics = p.relics.filter(r => r.id !== id);
+}
+function gainPotion(S, p, n) {
+  if (relicPas(p, 'noPotions')) return;
+  drawFrom(S, 'pot', POTION_POOL, n).forEach(id => { if (p.potions.length < potionMax(S, p)) p.potions.push(id); else p.tasks.unshift({ k: 'potionFull', id }); });
+}
+function applyOOC(S, p, e) {
+  const n = e.n;
+  switch (e.k) {
+    case 'gold': if (!relicPas(p, 'noGold')) p.gold += n; break;
+    case 'loseGold': p.gold = Math.max(0, p.gold - n); break;
+    case 'loseAllGold': p.gold = 0; break;
+    case 'goldAll': S.players.forEach(x => x.gold += n); break;
+    case 'chanceGold': if (rnd(S) < .5) p.gold += n; break;
+    case 'maxHp': p.maxHp = Math.max(1, p.maxHp + n); p.hp = Math.min(p.hp, p.maxHp); if (n > 0) p.hp += n; break;
+    case 'loseHp': p.hp = Math.max(1, p.hp - n); break;
+    case 'loseHpQueue': p.hp = Math.max(1, p.hp - n - (S.templeCount = (S.templeCount || 0) + 1) + 1); break;
+    case 'heal': p.hp = Math.min(p.maxHp, p.hp + n); break;
+    case 'potion': gainPotion(S, p, n); break;
+    case 'potionOne': if (p === S.players[0]) gainPotion(S, p, n); break;
+    case 'relic': for (let i = 0; i < n; i++) { const id = drawFrom(S, 'relic', RELIC_POOL, 1)[0]; if (id) gainRelic(S, p, id); } break;
+    case 'relicOne': if (p === S.players[0]) applyOOC(S, p, E('relic', 1)); break;
+    case 'chooseRelic': p.tasks.push({ k: 'pickRelic', opts: drawFrom(S, 'relic', RELIC_POOL, n), back: 'relic' }); break;
+    case 'curse': for (let i = 0; i < n; i++) { const id = drawFrom(S, 'curse', CURSE_POOL, 1)[0]; if (id) addCardToDeck(S, p, id); if (relicPas(p, 'curseStr')) { } } break;
+    case 'cardReward': for (let i = 0; i < n; i++) { const cs = drawReward(S, p, e.look || 3); p.tasks.push({ k: 'pickCard', opts: e.upgrade ? cs.map(x => CARDS[x].up || x) : cs, back: 'reward', title: 'Kartenbelohnung' }); } break;
+    case 'rareReward': p.tasks.push({ k: 'pickCard', opts: drawRare(S, p, e.look || 3), back: 'rare', title: 'Seltene Karte' }); break;
+    case 'colorlessReward': { const cs = drawFrom(S, 'col', COLORLESS_POOL.concat(COLORLESS_RARE), 3); p.tasks.push({ k: 'pickCard', opts: e.upgrade ? cs.map(x => CARDS[x].up || x) : cs, back: 'col', title: 'Farblose Karte' }); break; }
+    case 'rareColorless': p.tasks.push({ k: 'pickCard', opts: drawFrom(S, 'colR', COLORLESS_RARE, 3), back: 'colR', title: 'Seltene farblose Karte' }); break;
+    case 'randomRare': { const r = drawRare(S, p, 1)[0]; if (r) addCardToDeck(S, p, r); break; }
+    case 'randomColorless': for (let i = 0; i < n; i++) { const c = drawFrom(S, 'col', COLORLESS_POOL, 1)[0]; if (c) addCardToDeck(S, p, e.upgrade ? CARDS[c].up || c : c); } break;
+    case 'randomRewardCards': drawReward(S, p, n).forEach(c => addCardToDeck(S, p, c)); break;
+    case 'upgradeAny': for (let i = 0; i < n; i++) p.tasks.push({ k: 'pickDeck', why: 'upgrade', title: 'Karte verbessern' }); break;
+    case 'upgradeRandom': for (let i = 0; i < n; i++) { const c = shuffle(S, p.deck.map((id, j) => j).filter(j => CARDS[p.deck[j]].up)); if (c.length) p.deck[c[0]] = CARDS[p.deck[c[0]]].up; } break;
+    case 'upgradeStarter': { ['str', 'def'].forEach(kind => { for (let i = 0; i < (e[kind] || 0); i++) { const j = p.deck.findIndex(id => CARDS[id].basic === kind && CARDS[id].up); if (j >= 0) p.deck[j] = CARDS[p.deck[j]].up; } }); break; }
+    case 'upgradeType': p.tasks.push({ k: 'pickDeck', why: 'upgrade', filter: e.type, title: 'Karte verbessern' }); p.tasks.push({ k: 'pickDeck', why: 'upgrade', filter: e.type, title: 'Weitere Karte verbessern' }); break;
+    case 'removeCard': for (let i = 0; i < n; i++) p.tasks.push({ k: 'pickDeck', why: 'remove', title: 'Karte entfernen' }); break;
+    case 'removeType': p.tasks.push({ k: 'pickDeck', why: 'remove', filter: e.type, title: 'Fertigkeit entfernen' }); break;
+    case 'removeStarter': { const j = p.deck.findIndex(id => CARDS[id].basic === e.kind); if (j >= 0) p.deck.splice(j, 1); break; }
+    case 'removeStarterDef': for (let i = 0; i < n; i++) { const j = p.deck.findIndex(id => CARDS[id].basic === 'def'); if (j >= 0) p.deck.splice(j, 1); } break;
+    case 'transform': for (let i = 0; i < n; i++) p.tasks.push({ k: 'pickDeck', why: e.upgrade ? 'transformUp' : 'transform', title: 'Karte verwandeln' }); break;
+    case 'rollEach': { const d = 1 + Math.floor(rnd(S) * 6); log(S, `${p.name} würfelt ${d}.`); applyAll(S, p, (e.r || {})[d]); break; }
+    case 'partyDie': { if (p !== S.players[0]) break; const d = 1 + Math.floor(rnd(S) * 6); log(S, `Gruppe würfelt ${d}.`); applyAll(S, p, (e.r || {})[d]); break; }
+    case 'fight': S.pendingFight = e.n; break;
+  }
+}
+function removeCardAt(S, p, j) { const id = p.deck[j]; if (!id || CARDS[id].noRemove) return false; p.deck.splice(j, 1); applyAll(S, p, CARDS[id].onRemove || []); return true; }
+function transformAt(S, p, j, up) {
+  const old = p.deck[j]; if (!old || CARDS[old].noRemove) return false;
+  const pool = CHARS[p.ch].reward.filter(x => x !== old && !CARDS[x].ticket); let nw = pick(S, pool); if (up && CARDS[nw].up) nw = CARDS[nw].up;
+  p.deck[j] = nw; return true;
+}
+
+/* ---------- Räume ---------- */
+function enterRoom(S, node) {
+  const m = S.mapA; m.pos = node.id; S.roomCount = (S.roomCount || 0) + 1;
+  S.treasureSkip = 0; S.players.forEach(p => { p.tasks = []; p.ready = false; p.restNothing = false; (p.relics || []).forEach(r => r.roomUsed = false); });
+  const t = node.type;
+  if (t === 'enc' || t === 'elite' || t === 'boss') { S.burning = !!node.burning; return startCombat(S, t === 'enc' && !S.firstDone ? 'first' : t); }
+  if (t === 'rest') { S.players.forEach(p => p.tasks.push({ k: 'rest' })); S.phase = 'tasks'; S.after = 'map'; return; }
+  if (t === 'treasure') { S.players.forEach(p => p.tasks.push({ k: 'pickRelic', opts: drawFrom(S, 'relic', RELIC_POOL, 1), back: 'relic', treasure: 1 })); S.phase = 'tasks'; S.after = 'map'; return; }
+  if (t === 'shop') return openShop(S);
+  if (t === 'event') return openEvent(S);
+}
+function openShop(S) {
+  S.shop = { relics: drawFrom(S, 'relic', RELIC_POOL, 3), potions: drawFrom(S, 'pot', POTION_POOL, 3) };
+  S.players.forEach(p => { p.tasks = [{ k: 'shop', cards: drawReward(S, p, 3), col: drawFrom(S, 'col', COLORLESS_POOL, 1), removed: false }]; });
+  S.phase = 'tasks'; S.after = 'map';
+}
+function relicPrice(S, i, id) { return Math.max(0, (RELICS[id].p || 6) - (i === 0 ? 1 : 0)); }
+function openEvent(S) {
+  let id;
+  for (let g = 0; g < 6; g++) {
+    const pool = EVENT_DECKS[S.act].concat(S.asc >= 3 ? EVENT_ASC[S.act] : []);
+    id = drawFrom(S, 'ev' + S.act, pool, 1)[0];
+    if (!(EVENTS[id].firstRedraw && !S.eventSeen)) break;
+  }
+  S.eventSeen = true; const ev = EVENTS[id];
+  if (ev.special === 'shop') return openShop(S);
+  if (ev.special === 'fight') return startCombat(S, 'enc');
+  S.players.forEach(p => p.tasks.push({ k: 'option', title: 'Ereignis', src: id, opts: ev.opts, diff: ev.diff }));
+  S.eventTaken = {}; S.phase = 'tasks'; S.after = 'map';
+}
+
+/* ---------- Belohnungen nach dem Kampf ---------- */
+function combatRewards(S, kind) {
+  const cb = S.combat;
+  S.players.forEach((p, i) => {
+    const main = kind === 'boss' || kind === 'elite' ? cb.enemies[0] : cb.enemies.find(e => e.row === i && !SUMMON_IDS.has(e.id)) || cb.enemies[0];
+    const rw = EN[main.id].rw || {};
+    p.tasks = [];
+    if (rw.g) applyOOC(S, p, E('gold', rw.g));
+    if (rw.pot && !relicPas(p, 'noPotions')) p.tasks.push({ k: 'pickPotion', opts: drawFrom(S, 'pot', POTION_POOL, 1) });
+    if (rw.card) applyOOC(S, p, E('cardReward', 1));
+    if (rw.relic) p.tasks.push({ k: 'pickRelic', opts: drawFrom(S, 'relic', RELIC_POOL, 1), back: 'relic' });
+    if (rw.rare) applyOOC(S, p, E('rareReward', 1));
+    (p.relics || []).forEach(r => applyAll(S, p, (RELICS[r.id].endCombat || []).filter(x => x.k !== 'hpFloor')));
+    p.ready = false; p.cb = null;
+  });
+  if (kind === 'boss') {
+    const offer = drawFrom(S, 'bossRelic', BOSS_RELIC_POOL, S.players.length === 1 ? 3 : S.players.length + 1);
+    S.bossOffer = offer; S.players.forEach(p => p.tasks.push({ k: 'pickBossRelic' }));
+  }
+  if (S.burning && S.emeraldTry) S.keys.emerald = true;
+  S.phase = 'tasks'; S.after = kind === 'boss' ? 'actEnd' : 'map';
+}
+const SUMMON_IDS = new Set(Object.values(SUMMON).flat());
+
+/* ---------- Aufgaben beantworten ---------- */
+function taskAct(S, p, a) {
+  const t = p.tasks[0]; if (!t) return;
+  const done = () => { p.tasks.shift(); };
+  switch (t.k) {
+    case 'option': {
+      if (a.t !== 'opt') return; const o = t.opts[a.i]; if (!o) return;
+      if (t.diff) { S.eventTaken = S.eventTaken || {}; if (S.eventTaken[a.i] && S.players.length <= t.opts.length) return; S.eventTaken[a.i] = 1; }
+      const need = o.find(e => e.need); if (need && p.gold < need.need) return;
+      done(); applyAll(S, p, o); break;
+    }
+    case 'pickCard': if (a.t === 'take' && t.opts.includes(a.id)) { addCardToDeck(S, p, a.id); done(); } else if (a.t === 'skip') { done(); } break;
+    case 'pickRelic': if (a.t === 'take' && t.opts.includes(a.id)) { gainRelic(S, p, a.id); done(); } else if (a.t === 'skip') { if (!t.treasure) backTo(S, 'relic', t.opts); else { S.treasureSkip = (S.treasureSkip || 0) + 1; if (S.treasureSkip >= S.players.length) S.keys.sapphire = true; } done(); } break;
+    case 'pickPotion': if (a.t === 'take') { gainPotion(S, p, 0); if (p.potions.length < potionMax(S, p)) p.potions.push(t.opts[0]); else p.tasks.splice(1, 0, { k: 'potionFull', id: t.opts[0] }); done(); } else if (a.t === 'skip') done(); break;
+    case 'potionFull': if (a.t === 'swap' && p.potions[a.i] != null) { p.potions[a.i] = t.id; done(); } else if (a.t === 'skip') done(); break;
+    case 'pickBossRelic': if (a.t === 'take' && S.bossOffer.includes(a.id)) { S.bossOffer = S.bossOffer.filter(x => x !== a.id); gainRelic(S, p, a.id); done(); } else if (a.t === 'skip') done(); break;
+    case 'pickDeck': {
+      if (a.t === 'skip') { done(); break; }
+      if (a.t !== 'deck' || p.deck[a.j] == null) return; const id = p.deck[a.j];
+      if (t.filter && CARDS[id].t !== t.filter) return;
+      if (t.why === 'upgrade') { if (!CARDS[id].up) return; p.deck[a.j] = CARDS[id].up; }
+      else if (t.why === 'remove') { if (!removeCardAt(S, p, a.j)) return; }
+      else if (!transformAt(S, p, a.j, t.why === 'transformUp')) return;
+      done(); break;
+    }
+    case 'rest': {
+      const ruby = a.t === 'nothing';
+      if (a.t === 'heal' && !relicPas(p, 'noRest')) { p.hp = Math.min(p.maxHp, p.hp + 3 + relicPas(p, 'restHeal')); }
+      else if (a.t === 'smith' && !relicPas(p, 'noSmith')) { done(); p.tasks.unshift({ k: 'pickDeck', why: 'upgrade', title: 'Karte verbessern' }); extraRest(p); return; }
+      else if (!ruby) return;
+      p.restNothing = ruby; done(); extraRest(p);
+      if (S.players.every(x => x.restNothing)) S.keys.ruby = true;
+      break;
+    }
+    case 'shop': return shopAct(S, p, t, a);
+    case 'info': done(); break;
+  }
+}
+function extraRest(p) {
+  (p.relics || []).forEach(r => { const x = RELICS[r.id].rest; if (x === 'remove') p.tasks.unshift({ k: 'pickDeck', why: 'remove', title: 'Zusätzlich: Karte entfernen (optional)' }); if (x === 'transform') p.tasks.unshift({ k: 'pickDeck', why: 'transform', title: 'Zusätzlich: Karte verwandeln (optional)' }); });
+}
+function shopAct(S, p, t, a) {
+  const remove = S.asc >= 8 ? REMOVE_PRICE_A8 : REMOVE_PRICE;
+  if (a.t === 'leave') { p.tasks.shift(); return; }
+  if (a.t === 'buyCard') { const id = a.id, col = t.col.includes(id); const price = col ? SHOP_COLORLESS_PRICE : CARDS[id].rare ? SHOP_RARE_PRICE : SHOP_CARD_PRICE; if ((t.cards.includes(id) || col) && p.gold >= price) { p.gold -= price; addCardToDeck(S, p, id); if (col) t.col = t.col.filter(x => x !== id); else t.cards = t.cards.filter(x => x !== id); } }
+  if (a.t === 'buyRelic') { const i = S.shop.relics.indexOf(a.id); if (i >= 0) { const pr = relicPrice(S, i, a.id); if (p.gold >= pr) { p.gold -= pr; S.shop.relics[i] = null; gainRelic(S, p, a.id); } } }
+  if (a.t === 'buyPotion') { const i = S.shop.potions.indexOf(a.id); if (i >= 0 && p.gold >= POTIONS[a.id].p && p.potions.length < potionMax(S, p)) { p.gold -= POTIONS[a.id].p; S.shop.potions[i] = null; p.potions.push(a.id); } }
+  if (a.t === 'remove' && !t.removed && p.gold >= remove) { const j = a.j; if (p.deck[j] != null && removeCardAt(S, p, j)) { p.gold -= remove; t.removed = true; } }
+}
+/* Nach allen Aufgaben weiter */
+function tasksDone(S) {
+  if (S.phase !== 'tasks' || !S.players.every(p => !p.tasks.length)) return;
+  if (S.pendingFight) { const k = S.pendingFight; S.pendingFight = null; return startCombat(S, k); }
+  if (S.after === 'actEnd') {
+    S.phase = 'win'; log(S, 'Akt 1 geschafft!'); return;
+  }
+  S.phase = 'map';
+}

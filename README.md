@@ -4,6 +4,15 @@ Handy-Web-App (Android & iPhone) für eine private Freundesrunde. Läuft komplet
 
 **Die App enthält keine fremden Inhalte:** keine Bilder, keine Kartennamen, keine Kartentexte. Im Code stehen nur Spielmechaniken (Zahlen/Regeln) mit neutralen IDs. Die Originalbilder lädt jeder Spieler selbst über ☰ → „Bilder importieren“ direkt aus dem öffentlichen TTS-Workshop-Mod (ID 3687082014) von Steam auf sein Gerät.
 
+## Stand (Akt 1 komplett, 18.12.2026)
+- Gaben des Herzens (20), Spielplan mit Kampf/Elite/Ereignis/Händler/Schatz/Rast/Boss (vorerst generiert, Original-Plan folgt)
+- 75 Relikte + 27 Boss-Relikte, 32 Tränke (3 Plätze, A4: 2), 18 Flüche/Status, 38 farblose Karten (+Verbesserungen)
+- 17 Ereignisse + 7 ab Ascension 3, Händler (3 Relikte, 3 Tränke, je Spieler 3 Karten + 1 farblose, 1× Entfernen)
+- Ascension 0–13 (für Akt 1 wirksam: 1,2,3,4,5,7,8,9,10,12), Schlüssel (Rubin/Saphir/Smaragd) werden schon vergeben
+- Marker: Stärke, Schwäche, Verwundbar, Block, Gift (Gift wirkt am Rundenende), Grafiken per Import
+- Kartenpreise beim Händler (3/6, farblos 4) und Entfernen (3, A8: 4) sind geschätzt
+- Vereinfacht (markiert): einzelne Relikte/Tränke/Ereignisse mit Mehrfachauslösern
+
 ## Stand (Prototyp 1)
 - Held: Schleim-Boss (Starterdeck, 47 Belohnungskarten, 11 seltene Karten, alle Verbesserungen)
 - Akt 1: 16 Begegnungen, 3 Elites, 3 Bosse, alle Beschwörungen; Karte mit Kampf/Elite/Rast/Boss

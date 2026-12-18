@@ -40,7 +40,8 @@ function cardHTML(id, opts) {
     <div class="ph-type">${TYPE_LABEL[d.t] || ''}${d.rare ? ' · selten' : ''}</div><div class="ph-body">${cardLines(id).map(l => `<div>${esc(l)}</div>`).join('')}</div></div>`;
 }
 function me() { return GAME.S && GAME.S.players.find(p => p.id === GAME.me); }
-function statusBadges(o) { return `${o.block ? `<b class="bd blk">🛡${o.block}</b>` : ''}${o.str ? `<b class="bd">💪${o.str}</b>` : ''}${o.weak ? `<b class="bd">⤵${o.weak}</b>` : ''}${o.vuln ? `<b class="bd">💔${o.vuln}</b>` : ''}`; }
+function tok(key, fallback, n) { const im = IMG['T_' + key]; return `<b class="bd tk">${im ? `<img src="${im}">` : fallback}${n}</b>`; }
+function statusBadges(o) { return `${o.block ? tok('block', '🛡', o.block) : ''}${o.str ? tok('str', '💪', o.str) : ''}${o.weak ? tok('weak', '⤵', o.weak) : ''}${o.vuln ? tok('vuln', '💔', o.vuln) : ''}${o.poison ? tok('poison', '☠', o.poison) : ''}`; }
 function needsTarget(id) {
   const d = CARDS[id]; const effs = d.t === 'L' ? d.onPlay || [] : d.e || [];
   return effs.some(e => ['dmg', 'hits', 'weak', 'vuln', 'dmgPerSlime'].includes(e.k));
@@ -87,8 +88,7 @@ function render() {
   else if (S.phase === 'lobby') h = viewLobby();
   else if (S.phase === 'map') h = viewMap();
   else if (S.phase === 'combat') h = viewCombat();
-  else if (S.phase === 'reward') h = viewReward();
-  else if (S.phase === 'rest') h = viewRest();
+  else if (S.phase === 'tasks') h = viewTasks();
   else h = viewEnd();
   el.innerHTML = h + viewOverlay();
 }
@@ -115,17 +115,39 @@ function viewLobby() {
   return `${topBar()}<main class="lobby"><h2>Gruppe</h2>
   ${GAME.mode !== 'solo' ? `<div class="box">Raum-Code: <b class="code">${esc(NET.code)}</b><br><small>Link (ohne Passwort): <a href="${link}">${esc(link)}</a></small><br><button data-a="copy" data-v="${esc(link)}">Link kopieren</button></div>` : ''}
   <ul class="plist">${S.players.map(p => `<li>${esc(p.name)} <small>· ${CHARS[p.ch].label}</small>${p.id === GAME.me ? ' (du)' : ''}${p.online === false ? ' ⚠ offline' : ''}</li>`).join('')}</ul>
+  <div class="box"><b>Ascension ${S.asc}</b><small>${esc(ASC_TEXT[S.asc])}${S.asc > 1 ? ' (+ alle darunter)' : ''}</small>${host ? `<input type="range" min="0" max="13" value="${S.asc}" data-a="asc" id="ascr">` : ''}</div>
   ${host ? `<button class="big" data-a="start">Aufstieg starten</button>` : '<p>Warte auf den Host …</p>'}
   <button data-a="leave">Verlassen</button></main>`;
 }
-const NODE = { first: ['🌱', 'Erster Kampf'], enc: ['⚔', 'Kampf'], elite: ['💀', 'Elite'], rest: ['🔥', 'Rast'], boss: ['👑', 'Boss'] };
+const NODE = { enc: ['⚔', 'Kampf'], elite: ['💀', 'Elite'], rest: ['🔥', 'Rast'], boss: ['👑', 'Boss'], event: ['❓', 'Ereignis'], shop: ['💰', 'Händler'], treasure: ['🎁', 'Schatz'] };
 function viewMap() {
-  const S = GAME.S;
-  const rows = S.map.map((f, i) => {
-    const cur = i === S.floor;
-    return `<div class="floor ${i < S.floor ? 'done' : ''} ${cur ? 'cur' : ''}"><span class="fl">${i + 1}</span>${f.opts.map(o => cur ? `<button class="node" data-a="node" data-v="${o}">${NODE[o][0]} ${NODE[o][1]}</button>` : `<span class="node">${NODE[o][0]}</span>`).join('')}</div>`;
-  }).reverse().join('');
-  return `${topBar()}<main class="map"><div class="party">${partyChips()}</div><h2>Akt 1 · Etage ${S.floor + 1}/${S.map.length}</h2><p class="hint">Jeder darf wählen – erster Tipp zählt.</p>${rows}${deckButton()}</main>`;
+  const S = GAME.S, m = S.mapA, nx = mapNext(S);
+  const W = 100, rowsN = m.floors + 1;
+  const px = n => n.type === 'boss' ? 50 : 10 + n.c * 20, py = n => 100 - (n.f + 0.5) / rowsN * 100;
+  const lines = m.nodes.flatMap(n => n.next.map(id => { const t = m.nodes.find(x => x.id === id); return `<line x1="${px(n)}" y1="${py(n)}" x2="${px(t)}" y2="${py(t)}" class="${n.id === m.pos || (!m.pos && false) ? 'hot' : ''}"/>`; })).join('');
+  const nodes = m.nodes.map(n => {
+    const can = nx.includes(n.id), cur = n.id === m.pos;
+    const tok = IMG['MT_' + n.type];
+    return `<button class="mnode ${can ? 'can' : ''} ${cur ? 'cur' : ''} ${n.burning ? 'burn' : ''} t-${n.type}" style="left:${px(n)}%;top:${py(n)}%" ${can ? `data-a="node" data-v="${n.id}"` : 'disabled'} title="${NODE[n.type][1]}">${tok ? `<img src="${tok}">` : NODE[n.type][0]}${cur ? '<img class="pawn" src="img/cube-energy.png">' : ''}</button>`;
+  }).join('');
+  const keys = S.keys || {};
+  return `${topBar()}<main class="map"><div class="party">${partyChips()}</div>
+  <div class="mapinfo"><b>Akt ${S.act}</b> · A${S.asc} · Schlüssel: ${keys.ruby ? '🔴' : '⚪'}${keys.sapphire ? '🔵' : '⚪'}${keys.emerald ? '🟢' : '⚪'}</div>
+  <div class="mapwrap"><svg viewBox="0 0 100 100" preserveAspectRatio="none">${lines}</svg>${nodes}</div>
+  <p class="hint">Leuchtende Räume sind erreichbar – jeder darf wählen, erster Tipp zählt. 🔥-Rand = brennende Elite (Smaragd-Schlüssel).</p>
+  ${myItems()}${deckButton()}</main>`;
+}
+function myItems() {
+  const p = me(); if (!p || !p.relics) return '';
+  const rel = p.relics.map(r => relicHTML(r.id)).join('');
+  const pot = (p.potions || []).map((id, i) => potionHTML(id, `data-a="potout" data-v="${i}"`)).join('');
+  return `<div class="items">${rel}${pot}</div>`;
+}
+function relicHTML(id, attrs, cls) {
+  const img = IMG[id]; return `<span class="relic ${cls || ''}" ${attrs || ''} data-id="${id}">${img ? `<img src="${img}">` : `<b>R</b><small>${esc(relicText(id))}</small>`}</span>`;
+}
+function potionHTML(id, attrs, cls) {
+  const img = IMG[id]; return `<span class="potion ${cls || ''}" ${attrs || ''} data-id="${id}">${img ? `<img src="${img}">` : `<b>T</b><small>${esc(potionText(id))}</small>`}</span>`;
 }
 function partyChips(pickable) {
   return GAME.S.players.map(p => `<span class="chip ${p.id === GAME.me ? 'me' : ''} ${pickable ? 'pick' : ''}" ${pickable ? `data-a="pickp" data-v="${p.id}"` : ''}>${esc(p.name)} ❤${p.hp}/${p.maxHp}${p.cb ? ` ${statusBadges(p.cb)}` : ''} 💰${p.gold}${p.ready ? ' ✓' : ''}${p.online === false ? ' ⚠' : ''}</span>`).join('');
@@ -171,6 +193,7 @@ function viewCombat() {
     </div>
     <div class="slimes">${slimes}</div>
     ${banner}${waiting}
+    <div class="items">${(p.relics || []).map(r => { const can = relicUsable(S, p, r); return relicHTML(r.id, can ? `data-a="userelic" data-v="${r.id}"` : '', can ? 'pick' : (RELICS[r.id].once && r.used ? 'used' : '')); }).join('')}${(p.potions || []).map((id, i) => potionHTML(id, POTIONS[id].a ? `data-a="usepot" data-v="${i}"` : '')).join('')}</div>
     ${boardHTML(p)}
     <div class="me"><span class="hpbig">❤ ${p.hp}/${p.maxHp}</span><span class="en">⚡${b.energy}</span>${b.block ? `<b class="bd blk">🛡${b.block}</b>` : ''}${b.str ? `<b class="bd">💪${b.str}</b>` : ''}${b.weak ? `<b class="bd">⤵${b.weak}</b>` : ''}${b.vuln ? `<b class="bd">💔${b.vuln}</b>` : ''}
       <span class="piles" data-a="deck">📥${b.draw.length} 📤${b.disc.length} ✖${b.exh.length}</span>${b.powers.length ? `<span class="pw" data-a="powers">✦${b.powers.length}</span>` : ''}
@@ -178,30 +201,50 @@ function viewCombat() {
     <div class="hand">${hand || '<span class="hint">Keine Karten</span>'}</div>
   </main>`;
 }
-function viewReward() {
-  const p = me(); const S = GAME.S;
-  if (!p || !p.reward) return `${topBar()}<main><div class="party">${partyChips()}</div><h2>Warte auf die anderen …</h2></main>`;
-  const r = p.reward;
-  return `${topBar()}<main class="reward"><h2>Belohnung</h2><p>${r.gold ? `+${r.gold} 💰 · ` : ''}${r.pot ? 'Trank (folgt in späterer Version) · ' : ''}${r.relic ? 'Relikt → hier vorerst seltene Karte' : ''}</p>
-  ${r.cards.length ? `<h3>Wähle eine Karte</h3><div class="choose">${r.cards.map(id => cardHTML(id, { data: { a: 'take', v: id } })).join('')}</div><button data-a="skip" data-v="cards">Überspringen</button>` : ''}
-  ${r.rare ? `<h3>Seltene Karte</h3><div class="choose">${r.rare.map(id => cardHTML(id, { data: { a: 'take', v: id } })).join('')}</div><button data-a="skip" data-v="rare">Überspringen</button>` : ''}
-  <p class="hint">Tippe lange auf eine Karte zum Vergrößern.</p></main>`;
-}
-function viewRest() {
-  const p = me();
-  if (!p || p.ready) return `${topBar()}<main><div class="party">${partyChips()}</div><h2>Rast · Warte auf die anderen …</h2></main>`;
-  const ups = [...new Set(p.deck.filter(id => CARDS[id].up))];
-  return `${topBar()}<main class="rest"><h2>🔥 Rast</h2><button class="big" data-a="heal">Ausruhen: +3 ❤ (${p.hp}/${p.maxHp})</button>
-  <h3>… oder eine Karte verbessern</h3><div class="ups">${ups.map(id => `<div class="up" data-a="upg" data-v="${id}">${cardHTML(id)}<span>→</span>${cardHTML(CARDS[id].up)}</div>`).join('')}</div></main>`;
+function viewTasks() {
+  const S = GAME.S, p = me();
+  if (!p || !p.tasks.length) return `${topBar()}<main><div class="party">${partyChips()}</div><h2>Warte auf die anderen …</h2>${S.players.map(x => `<div class="hint">${esc(x.name)}: ${x.tasks.length ? x.tasks.length + ' offen' : 'fertig ✓'}</div>`).join('')}${myItems()}</main>`;
+  const t = p.tasks[0]; let h = '';
+  const deckList = (filter, why) => `<div class="choose">${p.deck.map((id, j) => { const ok = (!filter || CARDS[id].t === filter) && (why !== 'upgrade' || CARDS[id].up) && !CARDS[id].noRemove; return ok ? cardHTML(id, { data: { a: 'deckpick', v: j, id } }) : ''; }).join('')}</div>`;
+  switch (t.k) {
+    case 'option': {
+      const src = t.src && (IMG[t.src] ? `<img class="evimg" src="${IMG[t.src]}">` : '');
+      h = `<h2>${esc(t.title)}</h2>${src}<div class="opts">${t.opts.map((o, i) => { const taken = t.diff && S.eventTaken && S.eventTaken[i]; return `<button class="opt" data-a="opt" data-v="${i}" ${taken ? 'disabled' : ''}>${o.length ? esc(o.map(oocText).join(' · ')) : 'Nichts tun'}${taken ? ' (vergeben)' : ''}</button>`; }).join('')}</div>${t.diff ? '<p class="hint">Jeder Spieler wählt eine andere Option.</p>' : ''}`;
+      break;
+    }
+    case 'pickCard': h = `<h2>${esc(t.title || 'Karte wählen')}</h2><div class="choose">${t.opts.map(id => cardHTML(id, { data: { a: 'take', v: id } })).join('')}</div><button data-a="skip">Überspringen</button>`; break;
+    case 'pickRelic': h = `<h2>${t.treasure ? '🎁 Schatz' : 'Relikt'}</h2><div class="choose">${t.opts.map(id => relicHTML(id, `data-a="take" data-v="${id}"`, 'big')).join('')}</div><button data-a="skip">Nicht nehmen${t.treasure ? ' (Saphir-Schlüssel, wenn alle verzichten)' : ''}</button>`; break;
+    case 'pickPotion': h = `<h2>Trank</h2><div class="choose">${t.opts.map(id => potionHTML(id, '', 'big')).join('')}</div><button class="big" data-a="take">Nehmen</button> <button data-a="skip">Überspringen</button>`; break;
+    case 'potionFull': h = `<h2>Kein Platz für den Trank</h2><div class="choose">${potionHTML(t.id, '', 'big')}</div><p>Gegen welchen tauschen?</p><div class="choose">${p.potions.map((id, i) => potionHTML(id, `data-a="swap" data-v="${i}"`, 'big')).join('')}</div><button data-a="skip">Verwerfen</button>`; break;
+    case 'pickBossRelic': h = `<h2>👑 Boss-Relikt</h2><div class="choose">${S.bossOffer.map(id => relicHTML(id, `data-a="take" data-v="${id}"`, 'big')).join('')}</div><button data-a="skip">Keins</button>`; break;
+    case 'pickDeck': h = `<h2>${esc(t.title)}</h2>${deckList(t.filter, t.why)}<button data-a="skip">Überspringen</button>`; break;
+    case 'rest': h = `<h2>🔥 Rast</h2><button class="big" data-a="heal" ${relicPas(p, 'noRest') ? 'disabled' : ''}>Ausruhen: +${3 + relicPas(p, 'restHeal')} ❤ (${p.hp}/${p.maxHp})</button><button data-a="smith" ${relicPas(p, 'noSmith') ? 'disabled' : ''}>Schmieden: Karte verbessern</button><button data-a="nothing">Nichts tun (Rubin-Schlüssel, wenn alle verzichten)</button>`; break;
+    case 'shop': {
+      const S2 = S.shop, rem = S.asc >= 8 ? REMOVE_PRICE_A8 : REMOVE_PRICE;
+      h = `<h2>💰 Händler · ${p.gold} Gold</h2>
+      <h3>Karten</h3><div class="choose">${t.cards.map(id => `<div class="buy">${cardHTML(id, { data: { a: 'buycard', v: id } })}<span>${CARDS[id].rare ? SHOP_RARE_PRICE : SHOP_CARD_PRICE}💰</span></div>`).join('')}${t.col.map(id => `<div class="buy">${cardHTML(id, { data: { a: 'buycard', v: id } })}<span>${SHOP_COLORLESS_PRICE}💰</span></div>`).join('')}</div>
+      <h3>Relikte</h3><div class="choose">${S2.relics.map((id, i) => id ? `<div class="buy">${relicHTML(id, `data-a="buyrelic" data-v="${id}"`, 'big')}<span>${relicPrice(S, i, id)}💰</span></div>` : '').join('')}</div>
+      <h3>Tränke</h3><div class="choose">${S2.potions.map(id => id ? `<div class="buy">${potionHTML(id, `data-a="buypot" data-v="${id}"`, 'big')}<span>${POTIONS[id].p}💰</span></div>` : '').join('')}</div>
+      <h3>Karte entfernen (${rem}💰)${t.removed ? ' – erledigt' : ''}</h3>${t.removed ? '' : `<details><summary>Deck öffnen</summary><div class="choose">${p.deck.map((id, j) => CARDS[id].noRemove ? '' : cardHTML(id, { data: { a: 'shopremove', v: j, id } })).join('')}</div></details>`}
+      <button class="big" data-a="leave">Weiter</button><p class="hint">Preise für Karten/Entfernen sind vorläufig geschätzt.</p>`;
+      break;
+    }
+    default: h = `<button data-a="skip">Weiter</button>`;
+  }
+  return `${topBar()}<main class="tasks"><div class="party">${partyChips()}</div>${h}${myItems()}</main>`;
 }
 function viewEnd() {
   const S = GAME.S; const win = S.phase === 'win';
-  return `${topBar()}<main class="start"><h1>${win ? '🏆 Akt 1 geschafft!' : '💀 Gefallen'}</h1><p>Etage ${S.floor}/${S.map.length}</p><div class="party">${partyChips()}</div>
+  return `${topBar()}<main class="start"><h1>${win ? '🏆 Akt 1 geschafft!' : '💀 Gefallen'}</h1><p>Räume: ${S.roomCount || 0} · Ascension ${S.asc}</p><div class="party">${partyChips()}</div>
   ${GAME.mode !== 'guest' ? '<button class="big" data-a="again">Neue Runde</button>' : ''}<button data-a="leave">Hauptmenü</button></main>`;
 }
 function viewOverlay() {
   const u = GAME.ui;
-  if (u.zoom) return `<div class="ov" data-a="close">${u.zoom.startsWith('E:') ? enemyZoom(u.zoom.slice(2)) : cardHTML(u.zoom, { cls: 'zoom' })}<p class="hint">${u.zoom.startsWith('E:') ? '' : esc(cardLines(u.zoom).join(' · '))}</p></div>`;
+  if (u.zoom) {
+    const z = u.zoom, k = z.slice(0, 2), id = z.slice(2);
+    if (k === 'R:' || k === 'P:') return `<div class="ov" data-a="close">${IMG[id] ? `<img class="zoomimg" src="${IMG[id]}">` : ''}<p>${esc(k === 'R:' ? relicText(id) : potionText(id))}</p></div>`;
+    return `<div class="ov" data-a="close">${k === 'E:' ? enemyZoom(id) : cardHTML(z, { cls: 'zoom' })}<p class="hint">${k === 'E:' ? '' : esc(cardLines(z).join(' · '))}</p></div>`;
+  }
   if (u.deck) {
     const p = me(); if (!p) return '';
     const list = p.cb ? Object.values(p.cb.cards) : p.deck;
@@ -225,13 +268,14 @@ function enemyZoom(id) { return `<div class="ezoom">${IMG[id] ? `<img src="${IMG
 /* ---------- Eingaben ---------- */
 let pressTimer = null, longPressed = false;
 document.addEventListener('pointerdown', e => {
-  const c = e.target.closest('.card,.enemy'); longPressed = false; clearTimeout(pressTimer);
+  const c = e.target.closest('.card,.enemy,.relic,.potion'); longPressed = false; clearTimeout(pressTimer);
   if (!c) return;
-  pressTimer = setTimeout(() => { longPressed = true; const id = c.dataset.id || (c.classList.contains('enemy') ? 'E:' + aliveEnemies(GAME.S).find(x => String(x.uid) === c.dataset.v).id : null); if (id) { GAME.ui.zoom = id; render(); } }, 480);
+  pressTimer = setTimeout(() => { longPressed = true; const id = (c.classList.contains('relic') ? 'R:' + c.dataset.id : c.classList.contains('potion') ? 'P:' + c.dataset.id : null) || c.dataset.id || (c.classList.contains('enemy') ? 'E:' + aliveEnemies(GAME.S).find(x => String(x.uid) === c.dataset.v).id : null); if (id) { GAME.ui.zoom = id; render(); } }, 480);
 });
 ['pointerup', 'pointercancel', 'pointermove'].forEach(t => document.addEventListener(t, ev => { if (t !== 'pointermove' || Math.abs(ev.movementX) + Math.abs(ev.movementY) > 6) clearTimeout(pressTimer); }));
 document.addEventListener('contextmenu', e => { if (e.target.closest('.card,.enemy')) e.preventDefault(); });
 document.addEventListener('change', async e => {
+  if (e.target.id === 'ascr') { GAME.dispatch({ t: 'asc', v: +e.target.value }); return; }
   if (e.target.id === 'modfile' && e.target.files[0]) { const buf = await e.target.files[0].arrayBuffer(); doImport(buf); }
 });
 document.addEventListener('click', e => {
@@ -244,10 +288,22 @@ document.addEventListener('click', e => {
     case 'host': { saveName(); const pw = $('#hpw').value.trim(); if (pw.length < 4) return alert('Bitte ein Passwort mit mind. 4 Zeichen wählen.'); startHost(pw); break; }
     case 'join': { saveName(); const c = $('#jc').value.trim(), pw = $('#jpw').value.trim(); if (c.length !== 5) return alert('Code hat 5 Zeichen.'); startGuest(c, pw); break; }
     case 'resume': resume(); break;
-    case 'leave': u.panel = null; leaveGame(); break;
     case 'copy': navigator.clipboard && navigator.clipboard.writeText(v); t.textContent = 'Kopiert ✓'; break;
     case 'start': GAME.dispatch({ t: 'start' }); break;
-    case 'node': GAME.dispatch({ t: 'node', node: v }); break;
+    case 'node': GAME.dispatch({ t: 'node', id: v }); break;
+    case 'opt': GAME.dispatch({ t: 'opt', i: +v }); break;
+    case 'deckpick': GAME.dispatch({ t: 'deck', j: +v }); break;
+    case 'swap': GAME.dispatch({ t: 'swap', i: +v }); break;
+    case 'smith': GAME.dispatch({ t: 'smith' }); break;
+    case 'nothing': GAME.dispatch({ t: 'nothing' }); break;
+    case 'leave': if (S && S.phase === 'tasks') GAME.dispatch({ t: 'leave' }); else { u.panel = null; leaveGame(); } break;
+    case 'buycard': GAME.dispatch({ t: 'buyCard', id: v }); break;
+    case 'buyrelic': GAME.dispatch({ t: 'buyRelic', id: v }); break;
+    case 'buypot': GAME.dispatch({ t: 'buyPotion', id: v }); break;
+    case 'shopremove': GAME.dispatch({ t: 'remove', j: +v }); break;
+    case 'userelic': GAME.dispatch({ t: 'relic', id: v }); break;
+    case 'usepot': GAME.dispatch({ t: 'potion', i: +v }); break;
+    case 'potout': { const id = p.potions[+v]; if (POTIONS[id].outOfCombat) GAME.dispatch({ t: 'potionOut', i: +v }); else { u.zoom = 'P:' + id; render(); } break; }
     case 'card': {
       const uid = +v; const b = p.cb;
       if (b.prompt && b.prompt.kind === 'hand') { if (b.prompt.only.includes(uid)) GAME.dispatch({ t: 'answer', v: uid }); return; }
@@ -269,9 +325,8 @@ document.addEventListener('click', e => {
     case 'unsel': u.sel = null; render(); break;
     case 'end': GAME.dispatch({ t: 'end' }); break;
     case 'take': GAME.dispatch({ t: 'take', id: v }); break;
-    case 'skip': GAME.dispatch({ t: 'skip', what: v }); break;
+    case 'skip': GAME.dispatch({ t: 'skip' }); break;
     case 'heal': GAME.dispatch({ t: 'heal' }); break;
-    case 'upg': GAME.dispatch({ t: 'upgrade', id: v }); break;
     case 'again': GAME.dispatch({ t: 'again' }); break;
     case 'deck': u.deck = true; render(); break;
     case 'powers': u.deck = true; render(); break;

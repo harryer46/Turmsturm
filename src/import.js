@@ -140,6 +140,12 @@ async function runImport(status, fileBuf) {
     const r = await fetch(url); if (!r.ok) { console.warn('Bogen fehlt', url); continue; }
     await cutFaces(await r.blob(), bySheet[url]); done += bySheet[url].length;
   }
+  // Marker (Stärke, Schwäche, Verwundbar, Block, Gold) aus dem Mod
+  const TOKENS = { str: '3b822e', vuln: 'aa75dd', block: 'd73e70', weak: 'cccbf7', gold: '14c55c' };
+  { const byG = {}; (function walk(list) { for (const o of list || []) { if (o.GUID) byG[o.GUID] = o; walk(o.ContainedObjects); } })(mod.ObjectStates);
+    for (const k in TOKENS) { const o = byG[TOKENS[k]]; const u = o && o.CustomImage && o.CustomImage.ImageURL; if (!u) continue;
+      try { const r = await fetch(cdnUrl(u)); if (!r.ok) continue; const img = await loadImage(await r.blob()); const tw = Math.min(160, img.width), th = Math.round(tw * img.height / img.width);
+        const cv = document.createElement('canvas'); cv.width = tw; cv.height = th; cv.getContext('2d').drawImage(img, 0, 0, tw, th); const blob = await new Promise(res => cv.toBlob(res, 'image/png')); if (blob) await idbPut('T_' + k, blob); } catch (e) { } } }
   // Spielbretter der Helden
   const byGuid = {}; (function walk(list) { for (const o of list || []) { if (o.GUID) byGuid[o.GUID] = o; walk(o.ContainedObjects); } })(mod.ObjectStates);
   for (const ch in BOARDS) {
