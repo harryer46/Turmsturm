@@ -174,3 +174,23 @@ button.hres.mir{background:linear-gradient(#f3d27a,#d9a640);color:#2a1d05;border
 .chamber .card.mini{width:64px;min-width:64px;font-size:8px}
 .chamber .card.mini.ok{box-shadow:0 0 0 2px #e3b04b}
 .cslot{width:64px;min-width:64px;height:88px;border-radius:6px;border:1px dashed rgba(255,255,255,.25);display:flex;align-items:center;justify-content:center;font-size:10px;opacity:.5}
+/* ---- Münzen auf dem Tableau ---- */
+.board .coin{position:absolute;width:6%;transform:translate(-50%,-50%);filter:drop-shadow(0 2px 2px rgba(0,0,0,.6));pointer-events:none}
+.board .coinn{position:absolute;transform:translate(-30%,-50%);font-weight:800;font-size:12px;background:rgba(0,0,0,.6);border-radius:8px;padding:0 5px;color:#f3d27a}
+/* ---- Neow-Karte mit Options-Feldern ---- */
+.ncard{position:relative;width:min(78vw,340px);margin:8px auto;border-radius:12px;overflow:hidden;box-shadow:0 6px 18px rgba(0,0,0,.5)}
+.ncard img{display:block;width:100%}
+.ncard.noimg{aspect-ratio:744/1039;background:linear-gradient(#3a2a3a,#1c1420)}
+.ncard .nph{position:absolute;top:10%;left:0;right:0;text-align:center;font-weight:700;font-size:20px;display:flex;flex-direction:column;gap:6px}
+.ncard .nph small{font-weight:400;font-size:13px;opacity:.8}
+.nspot{position:absolute;left:5%;width:90%;background:transparent;border:2px solid transparent;border-radius:8px;color:#fff;font-size:12px;padding:0 6px;transition:background .15s,border-color .15s,box-shadow .15s}
+.ncard.noimg .nspot{background:rgba(64,140,150,.35);border-color:rgba(120,200,210,.4)}
+.nspot.sel{border-color:#f3d27a;box-shadow:0 0 0 2px #f3d27a,0 0 16px #f3d27a;background:rgba(243,210,122,.18)}
+.nsel{text-align:center;font-size:14px;margin:6px 12px}
+/* ---- Karten ziehen ---- */
+.hand .card{touch-action:pan-x}
+.dragghost{position:fixed;z-index:60;pointer-events:none;opacity:.95;box-shadow:0 12px 30px rgba(0,0,0,.6);transition:none}
+.hand .card.dragging{opacity:.25}
+body.drag-enemy .enemy{outline:2px dashed rgba(243,210,122,.6);outline-offset:2px}
+body.drag-board .board{outline:2px dashed rgba(243,210,122,.6);outline-offset:2px}
+.droph{outline:3px solid #f3d27a!important;box-shadow:0 0 18px #f3d27a}

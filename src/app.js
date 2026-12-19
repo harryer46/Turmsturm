@@ -61,14 +61,17 @@ function dieFace(n) {
   const P = { 1: [[50, 50]], 2: [[28, 28], [72, 72]], 3: [[26, 26], [50, 50], [74, 74]], 4: [[28, 28], [72, 28], [28, 72], [72, 72]], 5: [[26, 26], [74, 26], [50, 50], [26, 74], [74, 74]], 6: [[28, 24], [72, 24], [28, 50], [72, 50], [28, 76], [72, 76]] }[n] || [];
   return `<svg class="dieface" data-k="die" viewBox="0 0 100 100" aria-label="Würfel ${n}"><rect x="4" y="4" width="92" height="92" rx="18"/>${P.map(([x, y]) => `<circle cx="${x}" cy="${y}" r="9"/>`).join('')}</svg>`;
 }
+const COIN_POS = { _: [0.18, 0.615, 0.048, 0.05], HE: [0.66, 0.36, 0.034, 0.07] }; // Münzen auf dem Tableau: x0, y, Abstand, 2. Reihe
 function heroUI(p) { const h = HOOKS[p.ch]; return h && h.ui && GAME.S && p.cb ? h.ui(GAME.S, p) || {} : {}; }
 function boardHTML(p) {
   const b = p.cb, bd = BOARDS[p.ch], img = IMG['B_' + p.ch], ui = heroUI(p);
+  const cp = COIN_POS[p.ch] || COIN_POS._, nC = Math.min(p.gold || 0, 16), coinImg = IMG.T_gold;
+  const coins = coinImg && p.gold ? Array.from({ length: nC }, (_, i) => `<img class="coin" src="${coinImg}" style="left:${(cp[0] + (i % 8) * cp[2] + (i >= 8 ? cp[2] / 2 : 0)) * 100}%;top:${(cp[1] + (i >= 8 ? cp[3] : 0)) * 100}%" alt="">`).join('') + (p.gold > 16 ? `<span class="coinn" style="left:${(cp[0] + 8 * cp[2]) * 100}%;top:${cp[1] * 100}%">${p.gold}</span>` : '') : '';
   const marks = (ui.marks || []).map((m, i) => m.cube ? cubeAt(m.cube, m.x, m.y, '9%', 'hm' + i) : `<span class="bmark" data-k="hm${i}" data-flip style="left:${m.x * 100}%;top:${m.y * 100}%">${m.html}</span>`).join('');
   const pos = (t, v) => { const c = Math.max(t.min, Math.min(t.max, v)); return [t.x0 + (c - t.min) * t.dx, t.y]; };
   if (img && bd) {
     const e = pos(bd.energy, b.energy), k = pos(bd.block, b.block), h = pos(bd.hp, p.hp);
-    return `<div class="board" data-k="board" style="aspect-ratio:${bd.ratio}"><img class="bimg" src="${img}" alt="">${cubeAt('energy', e[0], e[1], '9%', 'cE')}${cubeAt('block', k[0], k[1], '9%', 'cB')}${p.hp > 0 ? cubeAt('hp', h[0], h[1], '9%', 'cH') : ''}${marks}<div class="otok">${statusBadges({ str: b.str + b.tmpStr, weak: b.weak, vuln: b.vuln })}</div></div>`;
+    return `<div class="board" data-k="board" style="aspect-ratio:${bd.ratio}"><img class="bimg" src="${img}" alt="">${cubeAt('energy', e[0], e[1], '9%', 'cE')}${cubeAt('block', k[0], k[1], '9%', 'cB')}${p.hp > 0 ? cubeAt('hp', h[0], h[1], '9%', 'cH') : ''}${coins}${marks}<div class="otok">${statusBadges({ str: b.str + b.tmpStr, weak: b.weak, vuln: b.vuln })}</div></div>`;
   }
   const cd = CHARS[p.ch];
   return `<div class="board own" data-k="board">${trackHTML('⚡', 0, 6, b.energy, 'energy', 'cE')}${trackHTML('🛡', 0, hasPw(p, 'barricade') || b.f.cap20 ? 20 : cd.maxBlock, b.block, 'block', 'cB')}${trackHTML('❤', 1, p.maxHp, p.hp, 'hp', 'cH')}</div>`;
@@ -176,7 +179,7 @@ function potionHTML(id, attrs, cls) {
   const img = IMG[id]; return `<span class="potion ${cls || ''}" ${attrs || ''} data-id="${id}">${img ? `<img src="${img}">` : `<b>T</b><small>${esc(potionText(id))}</small>`}</span>`;
 }
 function partyChips(pickable) {
-  return GAME.S.players.map(p => `<span class="chip ${p.id === GAME.me ? 'me' : ''} ${pickable ? 'pick' : ''}" ${pickable ? `data-a="pickp" data-v="${p.id}"` : ''}>${esc(p.name)} ❤${p.hp}/${p.maxHp}${p.cb ? ` ${statusBadges(p.cb)}` : ''} 💰${p.gold}${p.ready ? ' ✓' : ''}${p.online === false ? ' ⚠' : ''}</span>`).join('');
+  return GAME.S.players.map(p => { const lean = p.id === GAME.me && GAME.S.phase === 'combat' && IMG['B_' + p.ch]; return `<span class="chip ${p.id === GAME.me ? 'me' : ''} ${pickable ? 'pick' : ''}" ${pickable ? `data-a="pickp" data-v="${p.id}"` : ''}>${esc(p.name)}${lean ? '' : ` ❤${p.hp}/${p.maxHp}${p.cb ? ` ${statusBadges(p.cb)}` : ''} 💰${p.gold}`}${p.ready ? ' ✓' : ''}${p.online === false ? ' ⚠' : ''}</span>`; }).join('');
 }
 function deckButton() { return `<button class="ghost" data-a="deck">📚 Deck ansehen</button>`; }
 
@@ -236,10 +239,18 @@ function viewCombat() {
 function viewTasks() {
   const S = GAME.S, p = me();
   if (!p || !p.tasks.length) return `${topBar()}<main><div class="party">${partyChips()}</div><h2>Warte auf die anderen …</h2>${S.players.map(x => `<div class="hint">${esc(x.name)}: ${x.tasks.length ? x.tasks.length + ' offen' : 'fertig ✓'}</div>`).join('')}${myItems()}</main>`;
-  const t = p.tasks[0]; let h = '';
+  const t = p.tasks[0], u = GAME.ui; let h = '';
   const deckList = (filter, why) => `<div class="choose">${p.deck.map((id, j) => { const ok = (!filter || CARDS[id].t === filter) && (why !== 'upgrade' || CARDS[id].up) && !CARDS[id].noRemove; return ok ? cardHTML(id, { data: { a: 'deckpick', v: j, id } }) : ''; }).join('')}</div>`;
   switch (t.k) {
     case 'option': {
+      if (t.src && NEOW_Y[t.src]) { // Neow-Karte: Optionen direkt auf der Karte antippen, darunter bestätigen
+        const sel = u.optSel && u.optSel.src === t.src ? u.optSel.i : null, ys = NEOW_Y[t.src];
+        const spots = t.opts.map((o, i) => ys[i] ? `<button class="nspot ${sel === i ? 'sel' : ''}" data-a="optsel" data-v="${i}" style="top:${ys[i][0] * 100}%;height:${(ys[i][1] - ys[i][0]) * 100}%" aria-label="${esc(o.map(oocText).join(' · '))}">${IMG[t.src] ? '' : esc(o.map(oocText).join(' · '))}</button>` : '').join('');
+        h = `<h2>${esc(t.title)}</h2><div class="ncard ${IMG[t.src] ? '' : 'noimg'}">${IMG[t.src] ? `<img src="${IMG[t.src]}" alt="">` : `<div class="nph">Gabe des Herzens<small>${esc(oocText(NEOW_BASE[0]))} · ${esc(oocText(NEOW_BASE[1]))}</small></div>`}${spots}</div>
+          ${sel != null ? `<p class="nsel">${esc(t.opts[sel].map(oocText).join(' · '))}</p>` : '<p class="hint">Option auf der Karte antippen</p>'}
+          <button class="big" data-a="opt" data-v="${sel}" ${sel == null ? 'disabled' : ''}>Bestätigen</button>`;
+        break;
+      }
       const src = t.src && (IMG[t.src] ? `<img class="evimg" src="${IMG[t.src]}">` : '');
       h = `<h2>${esc(t.title)}</h2>${src}<div class="opts">${t.opts.map((o, i) => { const taken = t.diff && S.eventTaken && S.eventTaken[i]; return `<button class="opt" data-a="opt" data-v="${i}" ${taken ? 'disabled' : ''}>${o.length ? esc(o.map(oocText).join(' · ')) : 'Nichts tun'}${taken ? ' (vergeben)' : ''}</button>`; }).join('')}</div>${t.diff ? '<p class="hint">Jeder Spieler wählt eine andere Option.</p>' : ''}`;
       break;
@@ -305,6 +316,47 @@ function viewOverlay() {
 function enemyZoom(id) { return `<div class="ezoom">${IMG[id] ? `<img src="${IMG[id]}">` : ''}<h3>${esc(enemyLabel(id))}</h3><p>${esc(enemyPassives(id).join(' · '))}</p></div>`; }
 
 /* ---------- Eingaben ---------- */
+// Karten ziehen: auf Gegner (Ziel) oder aufs Tableau (ohne Ziel) loslassen
+const DRAG = { el: null, u: null, x0: 0, y0: 0, ghost: null, on: false, justEnded: false };
+document.addEventListener('pointerdown', e => {
+  const c = e.target.closest('.hand .card[data-a="card"]'); if (!c || e.button > 0) return;
+  const S = GAME.S, p = me(); if (!S || S.phase !== 'combat' || !p || !p.cb || p.cb.prompt) return;
+  const u = +c.dataset.v; if (!canPlay(S, p, u)) return;
+  Object.assign(DRAG, { el: c, u, x0: e.clientX, y0: e.clientY, on: false, pid: e.pointerId });
+});
+document.addEventListener('pointermove', e => {
+  if (DRAG.el == null || e.pointerId !== DRAG.pid) return;
+  const dx = e.clientX - DRAG.x0, dy = e.clientY - DRAG.y0;
+  if (!DRAG.on) {
+    if (dy > -12 || Math.abs(dx) > Math.abs(dy)) { if (Math.abs(dx) > 12) DRAG.el = null; return; } // waagerecht = Hand scrollen
+    DRAG.on = true; clearTimeout(pressTimer);
+    const r = DRAG.el.getBoundingClientRect(), g = DRAG.el.cloneNode(true); g.className += ' dragghost';
+    Object.assign(g.style, { width: r.width + 'px', height: r.height + 'px', left: r.left + 'px', top: r.top + 'px' });
+    DRAG.r = r; DRAG.ghost = g; document.body.appendChild(g); DRAG.el.classList.add('dragging');
+    const p = me(), tgt = needsTarget(p.cb.cards[DRAG.u]) && aliveEnemies(GAME.S).length > 1;
+    DRAG.tgt = tgt; document.body.classList.add(tgt ? 'drag-enemy' : 'drag-board');
+  }
+  e.preventDefault();
+  DRAG.ghost.style.transform = `translate(${dx}px,${dy}px) scale(.85) rotate(${Math.max(-12, Math.min(12, dx / 12))}deg)`;
+  const under = document.elementFromPoint(e.clientX, e.clientY);
+  document.querySelectorAll('.droph').forEach(x => x.classList.remove('droph'));
+  const hit = under && (DRAG.tgt ? under.closest('.enemy') : (under.closest('.enemy') || under.closest('.board') || under.closest('.field')));
+  if (hit) hit.classList.add('droph');
+}, { passive: false });
+function endDrag(e) {
+  if (DRAG.el == null) return; const was = DRAG.on, u = DRAG.u;
+  document.body.classList.remove('drag-enemy', 'drag-board'); document.querySelectorAll('.droph').forEach(x => x.classList.remove('droph'));
+  if (DRAG.el) DRAG.el.classList.remove('dragging');
+  const g = DRAG.ghost; DRAG.el = null; DRAG.ghost = null; DRAG.on = false;
+  if (!was) return;
+  DRAG.justEnded = true; setTimeout(() => DRAG.justEnded = false, 50);
+  const under = e && e.type === 'pointerup' ? document.elementFromPoint(e.clientX, e.clientY) : null;
+  const en = under && under.closest('.enemy'), bd = under && (under.closest('.board') || under.closest('.field'));
+  if (en && (DRAG.tgt || true)) { g && g.remove(); GAME.dispatch({ t: 'play', u, target: +en.dataset.v }); return; }
+  if (bd && !DRAG.tgt) { g && g.remove(); GAME.dispatch({ t: 'play', u, target: null }); return; }
+  if (g) { g.style.transition = 'transform .25s ease-out'; g.style.transform = ''; setTimeout(() => g.remove(), 260); } // zurück in die Hand
+}
+document.addEventListener('pointerup', endDrag); document.addEventListener('pointercancel', endDrag);
 let pressTimer = null, longPressed = false;
 document.addEventListener('pointerdown', e => {
   const c = e.target.closest('.card,.enemy,.relic,.potion'); longPressed = false; clearTimeout(pressTimer);
@@ -318,6 +370,7 @@ document.addEventListener('change', async e => {
   if (e.target.id === 'modfile' && e.target.files[0]) { const buf = await e.target.files[0].arrayBuffer(); doImport(buf); }
 });
 document.addEventListener('click', e => {
+  if (DRAG.justEnded) return;
   if (longPressed) { longPressed = false; return; }
   const t = e.target.closest('[data-a]'); if (!t) return;
   const a = t.dataset.a, v = t.dataset.v, S = GAME.S, p = me(), u = GAME.ui;
@@ -330,7 +383,8 @@ document.addEventListener('click', e => {
     case 'copy': navigator.clipboard && navigator.clipboard.writeText(v); t.textContent = 'Kopiert ✓'; break;
     case 'start': GAME.dispatch({ t: 'start' }); break;
     case 'node': GAME.dispatch({ t: 'node', id: v }); break;
-    case 'opt': GAME.dispatch({ t: 'opt', i: +v }); break;
+    case 'opt': u.optSel = null; GAME.dispatch({ t: 'opt', i: +v }); break;
+    case 'optsel': { const tk = me().tasks[0]; u.optSel = { src: tk && tk.src, i: +v }; render(); break; }
     case 'deckpick': GAME.dispatch({ t: 'deck', j: +v }); break;
     case 'swap': GAME.dispatch({ t: 'swap', i: +v }); break;
     case 'smith': GAME.dispatch({ t: 'smith' }); break;
