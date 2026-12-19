@@ -61,12 +61,14 @@ function dieFace(n) {
   const P = { 1: [[50, 50]], 2: [[28, 28], [72, 72]], 3: [[26, 26], [50, 50], [74, 74]], 4: [[28, 28], [72, 28], [28, 72], [72, 72]], 5: [[26, 26], [74, 26], [50, 50], [26, 74], [74, 74]], 6: [[28, 24], [72, 24], [28, 50], [72, 50], [28, 76], [72, 76]] }[n] || [];
   return `<svg class="dieface" data-k="die" viewBox="0 0 100 100" aria-label="Würfel ${n}"><rect x="4" y="4" width="92" height="92" rx="18"/>${P.map(([x, y]) => `<circle cx="${x}" cy="${y}" r="9"/>`).join('')}</svg>`;
 }
+function heroUI(p) { const h = HOOKS[p.ch]; return h && h.ui && GAME.S && p.cb ? h.ui(GAME.S, p) || {} : {}; }
 function boardHTML(p) {
-  const b = p.cb, bd = BOARDS[p.ch], img = IMG['B_' + p.ch];
+  const b = p.cb, bd = BOARDS[p.ch], img = IMG['B_' + p.ch], ui = heroUI(p);
+  const marks = (ui.marks || []).map((m, i) => m.cube ? cubeAt(m.cube, m.x, m.y, '9%', 'hm' + i) : `<span class="bmark" data-k="hm${i}" data-flip style="left:${m.x * 100}%;top:${m.y * 100}%">${m.html}</span>`).join('');
   const pos = (t, v) => { const c = Math.max(t.min, Math.min(t.max, v)); return [t.x0 + (c - t.min) * t.dx, t.y]; };
   if (img && bd) {
     const e = pos(bd.energy, b.energy), k = pos(bd.block, b.block), h = pos(bd.hp, p.hp);
-    return `<div class="board" data-k="board" style="aspect-ratio:${bd.ratio}"><img class="bimg" src="${img}" alt="">${cubeAt('energy', e[0], e[1], '9%', 'cE')}${cubeAt('block', k[0], k[1], '9%', 'cB')}${p.hp > 0 ? cubeAt('hp', h[0], h[1], '9%', 'cH') : ''}<div class="otok">${statusBadges({ str: b.str + b.tmpStr, weak: b.weak, vuln: b.vuln })}</div></div>`;
+    return `<div class="board" data-k="board" style="aspect-ratio:${bd.ratio}"><img class="bimg" src="${img}" alt="">${cubeAt('energy', e[0], e[1], '9%', 'cE')}${cubeAt('block', k[0], k[1], '9%', 'cB')}${p.hp > 0 ? cubeAt('hp', h[0], h[1], '9%', 'cH') : ''}${marks}<div class="otok">${statusBadges({ str: b.str + b.tmpStr, weak: b.weak, vuln: b.vuln })}</div></div>`;
   }
   const cd = CHARS[p.ch];
   return `<div class="board own" data-k="board">${trackHTML('⚡', 0, 6, b.energy, 'energy', 'cE')}${trackHTML('🛡', 0, hasPw(p, 'barricade') || b.f.cap20 ? 20 : cd.maxBlock, b.block, 'block', 'cB')}${trackHTML('❤', 1, p.maxHp, p.hp, 'hp', 'cH')}</div>`;
@@ -212,6 +214,7 @@ function viewCombat() {
     else banner = `<div class="prompt">👉 ${esc(pr.why)}${pr.canStop ? ' <button data-a="stop">Fertig</button>' : ''}</div>`;
   } else if (GAME.ui.sel != null) banner = `<div class="prompt">👉 Ziel antippen <button data-a="unsel">Abbrechen</button></div>`;
   const waiting = p.ready ? `<div class="prompt soft">Warte auf die anderen … (${S.players.filter(x => x.ready).length}/${S.players.length})</div>` : '';
+  const hui = heroUI(p);
   return `${topBar(`${dieFace(cb.die)}<span class="rnd">R${cb.round}</span>`)}<main class="combat">
     <div class="party">${partyChips(pr && pr.kind === 'player')}</div>
     <div class="field">
@@ -222,9 +225,11 @@ function viewCombat() {
     ${banner}${waiting}
     <div class="items">${(p.relics || []).map(r => { const can = relicUsable(S, p, r); return relicHTML(r.id, `data-a="relic" data-v="${r.id}"`, can ? 'pick' : (RELICS[r.id].once && r.used ? 'used' : '')); }).join('')}${(p.potions || []).map((id, i) => potionHTML(id, `data-a="pot" data-v="${i}"`, POTIONS[id].a ? 'pick' : '')).join('')}</div>
     ${boardHTML(p)}
-    <div class="me">${IMG['B_' + p.ch] ? '' : `<span class="hpbig">❤ ${p.hp}/${p.maxHp}</span><span class="en">⚡${b.energy}</span>${statusBadges({ block: b.block, str: b.str + b.tmpStr, weak: b.weak, vuln: b.vuln })}`}
+    <div class="me">${IMG['B_' + p.ch] ? (hui.imgPanel || '') : `<span class="hpbig">❤ ${p.hp}/${p.maxHp}</span><span class="en">⚡${b.energy}</span>${statusBadges({ block: b.block, str: b.str + b.tmpStr, weak: b.weak, vuln: b.vuln })}${hui.panel || ''}`}
       <span class="piles" data-a="deck">📥${b.draw.length} 📤${b.disc.length} ✖${b.exh.length}</span>${b.powers.length ? `<span class="pw" data-a="powers">✦${b.powers.length}</span>` : ''}
       <button class="end" data-a="end" ${p.ready || pr || b.queue.length ? 'disabled' : ''}>Zug beenden</button></div>
+    ${hui.chamber ? `<div class="chamber"><span class="rlab">Kammer</span>${hui.chamber.map(c => { const d = C(c.id); const ok = !pr && !p.ready && !b.queue.length && !d.unplayable && d.t !== 'C' && (d.c === 'X' || cardCost(S, p, c.u) <= b.energy);
+      return cardHTML(c.id, { cls: 'mini ' + (ok ? 'ok' : ''), data: { a: 'heroact', v: 'fire:' + c.u, id: c.id, k: 'k' + c.u } }); }).join('')}${Array(Math.max(0, hui.slots - hui.chamber.length)).fill('<span class="cslot">leer</span>').join('')}</div>` : ''}
     <div class="hand">${hand || '<span class="hint">Keine Karten</span>'}</div>
   </main>`;
 }
@@ -357,6 +362,7 @@ document.addEventListener('click', e => {
     case 'slime': if (p.cb.prompt && p.cb.prompt.kind === 'slime') GAME.dispatch({ t: 'answer', v: +v }); else { u.zoom = p.cb.slimes.find(s => s.uid === +v).id; render(); } break;
     case 'drawpick': GAME.dispatch({ t: 'answer', v: +v }); break;
     case 'ans': GAME.dispatch({ t: 'answer', v: +v }); break;
+    case 'heroact': { const [ha, hv] = String(v).split(':'); GAME.dispatch({ t: 'hero', a: ha, v: hv }); break; }
     case 'hero': GAME.ch = v; LS.set('ts_ch', v); GAME.dispatch({ t: 'char', v }); break;
     case 'pickp': if (p.cb && p.cb.prompt && p.cb.prompt.kind === 'player') GAME.dispatch({ t: 'answer', v }); break;
     case 'stop': GAME.dispatch({ t: 'answer', v: 'stop' }); break;

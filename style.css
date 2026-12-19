@@ -163,3 +163,14 @@ body.hurt::after{content:'';position:fixed;inset:0;pointer-events:none;z-index:4
 .zoomov .pop,.ov .card.zoom{animation:popIn .22s cubic-bezier(.2,1.4,.5,1)}
 @keyframes popIn{from{opacity:0;transform:scale(.7)}}
 @media (prefers-reduced-motion: reduce){*{animation:none!important}}
+/* ---- Helden-Ressourcen ---- */
+.bmark{position:absolute;transform:translate(-50%,-50%);font-size:clamp(14px,4.2vw,26px);filter:drop-shadow(0 0 4px #000) drop-shadow(0 0 2px #fff8);pointer-events:none}
+.hres{display:inline-flex;align-items:center;gap:3px;padding:3px 8px;border-radius:12px;background:rgba(255,255,255,.08);font-size:13px;color:inherit;border:1px solid rgba(255,255,255,.12)}
+.hres small{opacity:.75;font-size:10px}
+button.hres.mir{background:linear-gradient(#f3d27a,#d9a640);color:#2a1d05;border:none;font-weight:700}
+.stance-calm{background:#2b5d8a}.stance-wrath{background:#8a2b2b}.stance-neutral{background:#555}
+.chamber{display:flex;align-items:center;gap:6px;padding:4px 6px;margin:4px 0;border:1px dashed rgba(210,105,30,.6);border-radius:10px;overflow-x:auto}
+.chamber .rlab{font-size:11px;opacity:.7;writing-mode:vertical-rl;transform:rotate(180deg)}
+.chamber .card.mini{width:64px;min-width:64px;font-size:8px}
+.chamber .card.mini.ok{box-shadow:0 0 0 2px #e3b04b}
+.cslot{width:64px;min-width:64px;height:88px;border-radius:6px;border:1px dashed rgba(255,255,255,.25);display:flex;align-items:center;justify-content:center;font-size:10px;opacity:.5}
