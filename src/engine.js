@@ -134,7 +134,7 @@ function drawCards(S, p, n) {
 function queue(S, p, effs, ctx, after) { const c = Object.assign({}, ctx); const items = effs.map(e => ({ e, ctx: c }));
   if (after) { const i = p.cb.queue.indexOf(p.cb.cur); p.cb.queue.splice(i < 0 ? 0 : i + 1, 0, ...items); } else p.cb.queue.push(...items); }
 function pump(S, p) {
-  const b = p.cb; let guard = 0;
+  const b = p.cb; if (!b) return; let guard = 0;
   while (b.queue.length && !b.prompt && guard++ < 200) {
     const it = b.queue[0]; b.cur = it;
     if (it.e.if && !condition(S, p, it.e.if, it.ctx)) { b.queue.splice(b.queue.indexOf(it), 1); continue; }
@@ -666,9 +666,9 @@ function act(S, pid, a) {
       if (ok && it) { it.ans = a.v; b.prompt = null; pump(S, p); }
     }
     else if (a.t === 'end') endTurn(S, p);
-    else if (a.t === 'potion') usePotion(S, p, a.i);
-    else if (a.t === 'hero') { if (!p.cb.prompt) { hook('action', S, p, a.a, a.v); pump(S, p); } }
-    else if (a.t === 'relic') useRelic(S, p, a.id);
+    else if (a.t === 'potion') usePotion(S, p, a.i, a.target);
+    else if (a.t === 'hero') { if (p.cb && !p.cb.prompt) { hook('action', S, p, a.a, a.v); pump(S, p); } }
+    else if (a.t === 'relic') useRelic(S, p, a.id, a.target);
     return;
   }
   if ((S.phase === 'win' || S.phase === 'lose') && a.t === 'again') {
@@ -679,10 +679,10 @@ function act(S, pid, a) {
 if (typeof module !== 'undefined') module.exports = { newGame, act, addPlayer, canPlay, cardCost, currentIntent, aliveEnemies };
 
 /* ---------- Tränke & aktivierbare Relikte ---------- */
-function usePotion(S, p, i) {
+function usePotion(S, p, i, target) {
   const b = p.cb, id = p.potions[i]; if (!id || !b || b.prompt || b.queue.length || p.ready) return;
   const P = POTIONS[id]; if (!P.a) return;
-  p.potions.splice(i, 1); queue(S, p, P.a, {}); pump(S, p);
+  p.potions.splice(i, 1); queue(S, p, P.a, { target: target != null ? +target : null }); pump(S, p);
 }
 function relicUsable(S, p, r) {
   const R = RELICS[r.id], b = p.cb; if (!b) return false;
@@ -700,11 +700,11 @@ function relicUsable(S, p, r) {
   if (w === 'attacks3') return (b.attacksPlayed || 0) >= 3;
   return true;
 }
-function useRelic(S, p, id) {
+function useRelic(S, p, id, target) {
   const r = (p.relics || []).find(x => x.id === id); const b = p.cb;
   if (!r || !b || b.prompt || b.queue.length || p.ready || !relicUsable(S, p, r)) return;
   const R = RELICS[id];
   if (R.room) { r.roomUsed = true; const cb = S.combat; if (R.room === 'reroll') cb.die = 1 + Math.floor(rnd(S) * 6); if (R.room === 'dieUp') cb.die = cb.die % 6 + 1; if (R.room === 'dieDown') cb.die = cb.die === 1 ? 6 : cb.die - 1; log(S, 'Würfel jetzt: ' + cb.die); return; }
   r.used = true; if (R.once.cost) b.energy -= R.once.cost;
-  queue(S, p, R.once.a, {}); pump(S, p);
+  queue(S, p, R.once.a, { target: target != null ? +target : null }); pump(S, p);
 }

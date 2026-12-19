@@ -23,33 +23,21 @@ function backTo(S, key, ids) { S.piles = S.piles || {}; (S.piles[key] = S.piles[
 
 /* ---------- Spielplan (vorerst generiert; Original-Plan folgt) ---------- */
 function makeActMap(S) {
-  const F = 12, COLS = 5, nodes = [];
-  const pickType = f => {
-    if (f === 0) return 'enc';
-    if (f === 5) return 'treasure';
-    if (f === F - 1) return 'rest';
-    const r = rnd(S);
-    if (f < 3) return r < .72 ? 'enc' : r < .94 ? 'event' : 'shop';
-    return r < .42 ? 'enc' : r < .62 ? 'event' : r < .76 ? 'elite' : r < .9 ? 'rest' : 'shop';
-  };
-  // 3–4 Pfade von unten nach oben, Knoten pro Spalte
-  const grid = Array.from({ length: F }, () => Array(COLS).fill(null));
-  const starts = shuffle(S, [0, 1, 2, 3, 4]).slice(0, 3);
-  const edges = new Set();
-  starts.forEach(c0 => {
-    let c = c0;
-    for (let f = 0; f < F; f++) {
-      if (!grid[f][c]) grid[f][c] = { id: f + ':' + c, f, c, type: pickType(f), next: [] };
-      if (f < F - 1) { const nc = Math.max(0, Math.min(COLS - 1, c + Math.floor(rnd(S) * 3) - 1)); edges.add(f + ':' + c + '>' + (f + 1) + ':' + nc); c = nc; }
-    }
-  });
-  edges.forEach(e => { const [a, b] = e.split('>'); const [f, c] = a.split(':').map(Number); if (!grid[f][c].next.includes(b)) grid[f][c].next.push(b); });
-  grid.forEach(row => row.forEach(n => n && nodes.push(n)));
-  // Brennende Elite (Smaragd-Schlüssel, für Akt 4) – Markierung auf einer Elite
+  // Fester Akt-1-Plan wie auf der Brett-Tafel; leere Kreise bekommen Plättchen aus schwarzem/weißem Beutel
+  const B = MAP_BOARD_1, bags = { dark: shuffle(S, B.bags.dark.slice()), light: shuffle(S, B.bags.light.slice()) };
+  const nodes = B.nodes.map(n => ({ id: n.id, x: n.x, y: n.y, slot: n.slot, token: n.slot === 'dark' || n.slot === 'light',
+    type: n.slot === 'dark' || n.slot === 'light' ? bags[n.slot].pop() : n.slot, next: [] }));
+  const byId = Object.fromEntries(nodes.map(n => [n.id, n]));
+  B.edges.forEach(([a, b]) => byId[a].next.push(b));
+  // Stufe = längster Weg vom Start (für Fortschritt/Anzeige)
+  const f = { [B.start]: 0 }; const order = [B.start];
+  for (let k = 0; k < order.length; k++) { const n = byId[order[k]]; n.next.forEach(id => { if (f[id] == null || f[id] < f[n.id] + 1) { f[id] = f[n.id] + 1; order.push(id); } }); }
+  nodes.forEach(n => n.f = f[n.id] || 0);
+  const F = Math.max(...nodes.map(n => n.f)) + 1;
   const elites = nodes.filter(n => n.type === 'elite'); if (elites.length) pick(S, elites).burning = true;
-  nodes.push({ id: 'boss', f: F, c: 2, type: 'boss', next: [] });
-  nodes.filter(n => n.f === F - 1).forEach(n => n.next = ['boss']);
-  return { nodes, pos: null, floors: F };
+  nodes.push({ id: 'boss', f: F, x: B.boss[0], y: B.boss[1], type: 'boss', next: [] });
+  B.top.forEach(id => byId[id].next = ['boss']);
+  return { nodes, pos: null, path: [], floors: F, board: 1 };
 }
 function mapNext(S) { const m = S.mapA; if (!m.pos) return m.nodes.filter(n => n.f === 0).map(n => n.id); const cur = m.nodes.find(n => n.id === m.pos); return cur ? cur.next : []; }
 
@@ -136,7 +124,7 @@ function transformAt(S, p, j, up) {
 
 /* ---------- Räume ---------- */
 function enterRoom(S, node) {
-  const m = S.mapA; m.pos = node.id; S.roomCount = (S.roomCount || 0) + 1;
+  const m = S.mapA; m.pos = node.id; (m.path = m.path || []).push(node.id); S.roomCount = (S.roomCount || 0) + 1;
   S.treasureSkip = 0; S.players.forEach(p => { p.tasks = []; p.ready = false; p.restNothing = false; (p.relics || []).forEach(r => r.roomUsed = false); });
   const t = node.type;
   if (t === 'enc' || t === 'elite' || t === 'boss') { S.burning = !!node.burning; return startCombat(S, t === 'enc' && !S.firstDone ? 'first' : t); }

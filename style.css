@@ -241,3 +241,80 @@ main.start .hint{color:#cdbb98}
 .heroes.tabl .hero.sel{opacity:1;transform:scale(1.01);box-shadow:0 0 0 3px #e8b64c,0 0 22px rgba(232,182,76,.55)}
 .heroes.tabl .hero em{position:absolute;top:6px;right:6px;font-style:normal;font-size:12px;opacity:1;background:rgba(0,0,0,.7);color:#f3d27a;padding:2px 8px;border-radius:10px}
 .heroes.tabl .hero:disabled{opacity:.25}
+
+/* ---------- Kartenübersicht auf der Plan-Tafel ---------- */
+.mapscroll{max-height:calc(100vh - 170px);max-height:calc(100dvh - 170px);overflow-y:auto;border-radius:12px;box-shadow:inset 0 0 0 1px #3a3328;-webkit-overflow-scrolling:touch}
+.mboard{position:relative;width:100%;max-width:520px;margin:0 auto}
+.mboard.drawn{background:radial-gradient(ellipse at 50% 40%,#e9e4d6,#c9c2b0);}
+.mboard .mbg{display:block;width:100%;height:100%;object-fit:fill;user-select:none;-webkit-user-drag:none}
+.mboard svg{position:absolute;inset:0;width:100%;height:100%;pointer-events:none}
+.mboard line{stroke:#5b5446;stroke-width:.45;stroke-dasharray:1.1 1;vector-effect:non-scaling-stroke}
+.mboard.drawn line{stroke-width:2}
+.mboard line.walk{stroke:#e3a83a;stroke-width:3.5;stroke-dasharray:none;filter:drop-shadow(0 0 3px #ffcf6b);opacity:.9}
+.mn{position:absolute;transform:translate(-50%,-50%);width:8.2%;aspect-ratio:1;padding:0;border:0;border-radius:50%;background:transparent;display:grid;place-items:center;z-index:2}
+.mn.tok img{width:100%;height:100%;border-radius:50%;box-shadow:0 2px 4px rgba(0,0,0,.45)}
+.mn .mic{font-size:clamp(13px,4.2vw,20px);line-height:1}
+.mboard.drawn .mn{background:#efe9da;border:2px dashed #6b6352}
+.mn.t-boss{width:30%;border-radius:20px}
+.mn:disabled{opacity:1}
+.mn.done::after{content:'';position:absolute;inset:6%;border-radius:50%;background:rgba(40,30,20,.35)}
+.mn.done.tok img{filter:grayscale(.6) brightness(.8)}
+.mn.can{cursor:pointer;animation:mnPulse 1.3s ease-in-out infinite;box-shadow:0 0 0 3px #f3c75a,0 0 18px 4px rgba(243,199,90,.85)}
+.mn.can:active{transform:translate(-50%,-50%) scale(.92)}
+.mn.burn{box-shadow:0 0 0 3px #ff5a1f,0 0 16px #ff5a1f}
+.mn.burn.can{box-shadow:0 0 0 3px #ff5a1f,0 0 0 6px #f3c75a,0 0 18px #ff8a3a}
+@keyframes mnPulse{50%{box-shadow:0 0 0 5px #f3c75a,0 0 26px 8px rgba(243,199,90,.6)}}
+.pawns{position:absolute;transform:translate(-50%,-115%);display:flex;z-index:4;pointer-events:none;transition:left .6s,top .6s;filter:drop-shadow(0 3px 4px rgba(0,0,0,.6))}
+.pawns .hicon{width:30px;height:30px;margin:0 -5px}
+
+/* ---------- Relikte/Tränke als Mini-Karten in zwei Reihen ---------- */
+.itemrows{display:flex;flex-direction:column;gap:4px}
+.irow{display:flex;gap:5px;overflow-x:auto;min-height:20px;padding:3px 2px;scrollbar-width:none}
+.irow .relic.mini,.irow .potion.mini{flex:0 0 auto;width:38px;height:auto;aspect-ratio:520/744;border-radius:5px;touch-action:none}
+.irow .mini img{object-fit:cover}
+.irow .mini b{font-size:12px}
+.irow .pick{box-shadow:0 0 0 2px #e3b04b,0 0 12px #e3b04b;animation:itemGlow 1.6s ease-in-out infinite}
+.irow .pslot{flex:0 0 auto;width:38px;aspect-ratio:520/744;border-radius:5px;border:1px dashed #555}
+.irow .dragging{opacity:.3}
+.gotit{animation:gotIt .6s ease-out}
+@keyframes gotIt{40%{transform:scale(1.35);filter:brightness(1.6)}}
+
+/* ---------- Stapel ---------- */
+.piles3{display:flex;gap:10px;align-items:flex-end}
+.pile{position:relative;width:34px;height:48px;padding:0;border:0;background:none;color:#fff}
+.pile .lay{position:absolute;left:0;top:0;width:100%;height:100%;border-radius:4px;overflow:hidden;transform:translate(calc(var(--i)*-1.5px),calc(var(--i)*-1.5px));box-shadow:0 1px 2px rgba(0,0,0,.6)}
+.pile .lay img{width:100%;height:100%;object-fit:cover;display:block}
+.pile .pb{display:block;width:100%;height:100%;background:linear-gradient(135deg,#1f6c66,#103d3a);border:2px solid #c9a24a;border-radius:4px}
+.pile .pf{display:flex;width:100%;height:100%;align-items:center;justify-content:center;background:#2b2a33;font-size:7px;line-height:1.1;text-align:center;padding:2px;overflow:hidden}
+.exhp .lay{transform:translate(calc(var(--i)*5px),0) rotate(calc(var(--i)*7deg - 7deg));filter:grayscale(.5) brightness(.75)}
+.pile.empty{border:1px dashed #555;border-radius:4px}
+.pile b{position:absolute;right:-7px;bottom:-6px;min-width:18px;height:18px;border-radius:9px;background:#111;border:1px solid #777;font-size:11px;line-height:16px;text-align:center;z-index:3}
+.xmark{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;font-style:normal;font-weight:900;font-size:34px;color:#e53935;text-shadow:0 0 3px #000,0 0 6px #000;z-index:2;pointer-events:none}
+.pile .xmark{font-size:30px}
+.pcwrap{position:relative;display:inline-block}
+.choose.exhed .pcwrap .card{filter:grayscale(.4) brightness(.8)}
+.choose.exhed .xmark{font-size:70px}
+
+/* ---------- Hinweise & Effekte ---------- */
+.zhint{color:#f3d27a;font-weight:700;margin:6px 0 0}
+.nudge{animation:nudge .45s ease}
+@keyframes nudge{20%{transform:translateY(-14px) rotate(-3deg)}50%{transform:translateY(-6px) rotate(2deg)}}
+.fxnum.gold{color:#ffd54a}
+.fxwin{position:fixed;inset:0;z-index:70;pointer-events:none;display:flex;align-items:center;justify-content:center;animation:winBg 1.8s ease forwards}
+.fxwin.final{animation-duration:2.6s}
+.fxwin .wtxt{position:relative;font:900 clamp(44px,15vw,84px)/1 Georgia,'Times New Roman',serif;font-variant:small-caps;letter-spacing:2px;background:linear-gradient(#fff4c2,#f0b43c 55%,#a8621a);-webkit-background-clip:text;background-clip:text;color:transparent;filter:drop-shadow(0 4px 0 #3a2108) drop-shadow(0 0 18px rgba(255,190,80,.7));animation:winTxt 1.8s cubic-bezier(.2,1.4,.4,1) forwards}
+.fxwin.final .wtxt{font-size:clamp(36px,11vw,64px);animation-duration:2.6s}
+.fxwin .rays{position:absolute;width:160vmax;height:160vmax;background:repeating-conic-gradient(from 0deg,rgba(255,214,120,.22) 0 8deg,transparent 8deg 20deg);-webkit-mask:radial-gradient(circle,#000 0,transparent 45%);mask:radial-gradient(circle,#000 0,transparent 45%);animation:winRays 1.8s ease-out forwards}
+.fxwin i{position:absolute;width:8px;height:8px;border-radius:2px;background:#ffd36b;box-shadow:0 0 6px #ffb02e;transform:rotate(var(--a)) translate(0);animation:winSpark var(--d) ease-out .15s forwards;opacity:0}
+.fxwin i:nth-child(3n){background:#fff3c4}.fxwin i:nth-child(4n){background:#ff8a3a;border-radius:50%}
+@keyframes winBg{0%{background:rgba(0,0,0,0)}20%{background:rgba(20,10,0,.55)}80%{background:rgba(20,10,0,.45)}100%{background:rgba(0,0,0,0)}}
+@keyframes winTxt{0%{transform:scale(.2);opacity:0}25%{transform:scale(1.15);opacity:1}40%{transform:scale(1)}85%{opacity:1;transform:scale(1.03)}100%{opacity:0;transform:scale(1.1) translateY(-20px)}}
+@keyframes winRays{0%{transform:rotate(0) scale(.3);opacity:0}25%{opacity:1}100%{transform:rotate(50deg) scale(1);opacity:0}}
+@keyframes winSpark{0%{opacity:1;transform:rotate(var(--a)) translate(0) scale(1)}100%{opacity:0;transform:rotate(var(--a)) translate(var(--r)) scale(.3)}}
+.fxgain{position:fixed;left:50%;top:45%;z-index:65;pointer-events:none;display:flex;flex-direction:column;align-items:center;gap:6px;filter:drop-shadow(0 0 22px rgba(255,200,90,.75))}
+.fxgain .card{width:46vw;max-width:220px}
+.fxgain .glbl{font:800 18px/1 Georgia,serif;color:#ffe08a;text-shadow:0 2px 4px #000}
+@media (prefers-reduced-motion:reduce){.fxwin,.fxgain{display:none}.mn.can{animation:none}}
+
+#app img{-webkit-user-drag:none;user-select:none}
+.irow .mini img{pointer-events:none}

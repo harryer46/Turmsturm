@@ -118,7 +118,7 @@ function render() {
   const snap = fxSnap();
   el.innerHTML = h + viewOverlay();
   fxPlay(snap);
-  initCarousel();
+  initCarousel(); initMap(); fxPhase();
 }
 function topBar(extra) {
   const net = GAME.mode && GAME.mode !== 'solo' ? `<span class="net ${NET.peers.size ? 'on' : ''}">${GAME.mode === 'host' ? 'Host' : 'Gast'} · ${esc(NET.code)} · ${NET.peers.size + 1} online</span>` : '';
@@ -168,7 +168,38 @@ function heroPicker(S) {
       ${img ? `<img src="${img}" alt="">` : `<span class="hph">${esc(label)}</span>`}${taken[h.ch] ? `<em>${esc(taken[h.ch])}</em>` : ''}</button>`; }).join('')}</div>`;
 }
 const NODE = { enc: ['⚔', 'Kampf'], elite: ['💀', 'Elite'], rest: ['🔥', 'Rast'], boss: ['👑', 'Boss'], event: ['❓', 'Ereignis'], shop: ['💰', 'Händler'], treasure: ['🎁', 'Schatz'] };
+const MAP_ICON = { enc: '👹', elite: '😈', rest: '🔥', boss: '👑', event: '❓', shop: '💰', treasure: '🎁' };
 function viewMap() {
+  const S = GAME.S, m = S.mapA; if (!m.board) return viewMapOld();
+  const nx = mapNext(S), bimg = IMG.MAP1, path = m.path || [];
+  const byId = Object.fromEntries(m.nodes.map(n => [n.id, n]));
+  // ohne Brett-Bild: Wege selbst zeichnen; mit Bild sind sie aufgedruckt – nur der gegangene Weg leuchtet
+  const seg = (a, b, cls) => `<line x1="${a.x * 100}" y1="${a.y * 100}" x2="${b.x * 100}" y2="${b.y * 100}" class="${cls}"/>`;
+  const lines = bimg ? '' : m.nodes.flatMap(n => n.next.map(id => seg(n, byId[id], ''))).join('');
+  const walked = path.slice(1).map((id, k) => seg(byId[path[k]], byId[id], 'walk')).join('');
+  const nodes = m.nodes.map(n => {
+    const can = nx.includes(n.id), cur = n.id === m.pos, done = path.includes(n.id) && !cur;
+    const tok = n.token || !bimg; const ti = IMG['MT_' + n.type];
+    const face = tok ? (ti && n.type !== 'boss' ? `<img src="${ti}" alt="">` : `<span class="mic">${MAP_ICON[n.type]}</span>`) : '';
+    return `<button class="mn ${tok ? 'tok' : 'printed'} ${can ? 'can' : ''} ${cur ? 'cur' : ''} ${done ? 'done' : ''} ${n.burning ? 'burn' : ''} t-${n.type}" style="left:${n.x * 100}%;top:${n.y * 100}%" ${can ? `data-a="node" data-v="${n.id}"` : 'disabled'} aria-label="${NODE[n.type][1]}" data-k="mn${n.id}">${face}</button>`;
+  }).join('');
+  const at = m.pos ? byId[m.pos] : { x: MAP_BOARD_1.nodes.find(n => n.id === MAP_BOARD_1.start).x, y: 0.905 };
+  const pawns = `<div class="pawns" style="left:${at.x * 100}%;top:${at.y * 100}%">${S.players.map(x => heroIcon(x)).join('')}</div>`;
+  const keys = S.keys || {};
+  return `${topBar()}<main class="map"><div class="party">${partyChips()}</div>
+  <div class="mapinfo"><b>Akt ${S.act}</b> · A${S.asc} · ${keys.ruby ? '🔴' : '⚪'}${keys.sapphire ? '🔵' : '⚪'}${keys.emerald ? '🟢' : '⚪'}</div>
+  <div class="mapscroll" id="mapscroll"><div class="mboard ${bimg ? 'img' : 'drawn'}" style="aspect-ratio:${1 / MAP_BOARD_1.ratio}">${bimg ? `<img class="mbg" src="${bimg}" alt="">` : ''}
+    <svg viewBox="0 0 100 100" preserveAspectRatio="none">${lines}${walked}</svg>${nodes}${pawns}</div></div>
+  ${myItems()}${deckButton()}</main>`;
+}
+function initMap() { // aktuelle Position in die Mitte scrollen
+  const sc = document.getElementById('mapscroll'); if (!sc) return;
+  const tgt = sc.querySelector('.mn.can') || sc.querySelector('.pawns'); if (!tgt) return;
+  const key = (GAME.S.mapA.pos || 'start') + ':' + window.innerWidth; if (initMap.k === key) return; initMap.k = key;
+  const r = tgt.getBoundingClientRect(), rs = sc.getBoundingClientRect();
+  sc.scrollTop += r.top - rs.top - rs.height * 0.55;
+}
+function viewMapOld() {
   const S = GAME.S, m = S.mapA, nx = mapNext(S);
   const W = 100, rowsN = m.floors + 1;
   const px = n => n.type === 'boss' ? 50 : 10 + n.c * 20, py = n => 100 - (n.f + 0.5) / rowsN * 100;
@@ -187,9 +218,9 @@ function viewMap() {
 }
 function myItems() {
   const p = me(); if (!p || !p.relics) return '';
-  const rel = p.relics.map(r => relicHTML(r.id, `data-a="relic" data-v="${r.id}"`)).join('');
-  const pot = (p.potions || []).map((id, i) => potionHTML(id, `data-a="pot" data-v="${i}"`)).join('');
-  return `<div class="items">${rel}${pot}</div>`;
+  const rel = p.relics.map(r => relicHTML(r.id, `data-a="relic" data-v="${r.id}"`, 'mini')).join('');
+  const pot = (p.potions || []).map((id, i) => potionHTML(id, `data-a="pot" data-v="${i}"`, 'mini ' + (POTIONS[id].outOfCombat ? 'pick' : ''))).join('');
+  return rel || pot ? `<div class="itemrows">${rel ? `<div class="irow">${rel}</div>` : ''}${pot ? `<div class="irow">${pot}</div>` : ''}</div>` : '';
 }
 function relicHTML(id, attrs, cls) {
   const img = IMG[id]; return `<span class="relic ${cls || ''}" ${attrs || ''} data-id="${id}">${img ? `<img src="${img}">` : `<b>R</b><small>${esc(relicText(id))}</small>`}</span>`;
@@ -202,6 +233,25 @@ function partyChips(pickable) {
 }
 function deckButton() { return `<button class="ghost" data-a="deck">📚 Deck ansehen</button>`; }
 
+function effNeedsTarget(effs) { return (effs || []).some(e => ['dmg', 'hits', 'weak', 'vuln', 'dmgPerSlime', 'poison'].includes(e.k)); }
+function itemTarget(kind, id) { return effNeedsTarget(kind === 'pot' ? POTIONS[id].a : (RELICS[id].once || {}).a); }
+function itemRows(S, p) { // Relikte und Tränke als Mini-Karten in zwei Reihen
+  const free = !p.cb.prompt && !p.ready && !p.cb.queue.length;
+  const rel = (p.relics || []).map(r => { const can = free && relicUsable(S, p, r); return relicHTML(r.id, `data-a="relic" data-v="${r.id}" data-k="ri${r.id}"`, 'mini ' + (can ? 'pick' : (RELICS[r.id].once && r.used ? 'used' : ''))); }).join('');
+  const pot = (p.potions || []).map((id, i) => potionHTML(id, `data-a="pot" data-v="${i}" data-k="pi${i}"`, 'mini ' + (free && POTIONS[id].a ? 'pick' : ''))).join('');
+  const slots = Math.max(0, potionMax(S, p) - (p.potions || []).length);
+  return `<div class="itemrows"><div class="irow">${rel || '<span class="hint">keine Relikte</span>'}</div><div class="irow">${pot}${'<span class="pslot"></span>'.repeat(slots)}</div></div>`;
+}
+function pileFace(id) { return IMG[id] ? `<img src="${IMG[id]}" alt="">` : `<span class="pf">${esc(cardTitle(id))}</span>`; }
+function pilesHTML(b) { // Nachziehstapel verdeckt, Ablage mit oberster Karte offen, Erschöpft offen mit X
+  const back = IMG.CARDBACK ? `<img src="${IMG.CARDBACK}" alt="">` : '<span class="pb"></span>';
+  const nD = b.draw.length, top = b.disc[b.disc.length - 1], ex = b.exh.slice(-3);
+  return `<div class="piles3">
+    <button class="pile drawp ${nD ? '' : 'empty'}" data-a="pile" data-v="draw" data-k="pD" aria-label="Nachziehstapel">${Array.from({ length: Math.min(nD, 4) }, (_, i) => `<span class="lay" style="--i:${i}">${back}</span>`).join('')}<b>${nD}</b></button>
+    <button class="pile discp ${top != null ? '' : 'empty'}" data-a="pile" data-v="disc" data-k="pX" aria-label="Ablagestapel">${b.disc.length > 1 ? `<span class="lay" style="--i:0">${back}</span>` : ''}${top != null ? `<span class="lay face" style="--i:1">${pileFace(b.cards[top])}</span>` : ''}<b>${b.disc.length}</b></button>
+    <button class="pile exhp ${ex.length ? '' : 'empty'}" data-a="pile" data-v="exh" data-k="pE" aria-label="Erschöpft">${ex.map((u, i) => `<span class="lay face" style="--i:${i}">${pileFace(b.cards[u])}</span>`).join('')}${ex.length ? '<i class="xmark">✕</i>' : ''}<b>${b.exh.length}</b></button>
+  </div>`;
+}
 function viewCombat() {
   const S = GAME.S, cb = S.combat, p = me();
   if (!p || !p.cb) return `${topBar()}<main><p>Zuschauer …</p></main>`;
@@ -245,10 +295,10 @@ function viewCombat() {
     </div>
     <div class="slimes">${slimes}</div>
     ${banner}${waiting}
-    <div class="items">${(p.relics || []).map(r => { const can = relicUsable(S, p, r); return relicHTML(r.id, `data-a="relic" data-v="${r.id}"`, can ? 'pick' : (RELICS[r.id].once && r.used ? 'used' : '')); }).join('')}${(p.potions || []).map((id, i) => potionHTML(id, `data-a="pot" data-v="${i}"`, POTIONS[id].a ? 'pick' : '')).join('')}</div>
+    ${itemRows(S, p)}
     ${boardHTML(p)}
     <div class="me">${IMG['B_' + p.ch] ? (hui.imgPanel || '') : `<span class="hpbig">❤ ${p.hp}/${p.maxHp}</span><span class="en">⚡${b.energy}</span>${statusBadges({ block: b.block, str: b.str + b.tmpStr, weak: b.weak, vuln: b.vuln })}${hui.panel || ''}`}
-      <span class="piles" data-a="deck">📥${b.draw.length} 📤${b.disc.length} ✖${b.exh.length}</span>${b.powers.length ? `<span class="pw" data-a="powers">✦${b.powers.length}</span>` : ''}
+      ${pilesHTML(b)}${b.powers.length ? `<span class="pw" data-a="powers">✦${b.powers.length}</span>` : ''}
       <button class="end" data-a="end" ${p.ready || pr || b.queue.length ? 'disabled' : ''}>Zug beenden</button></div>
     ${hui.chamber ? `<div class="chamber"><span class="rlab">Kammer</span>${hui.chamber.map(c => { const d = C(c.id); const ok = !pr && !p.ready && !b.queue.length && !d.unplayable && d.t !== 'C' && (d.c === 'X' || cardCost(S, p, c.u) <= b.energy);
       return cardHTML(c.id, { cls: 'mini ' + (ok ? 'ok' : ''), data: { a: 'heroact', v: 'fire:' + c.u, id: c.id, k: 'k' + c.u } }); }).join('')}${Array(Math.max(0, hui.slots - hui.chamber.length)).fill('<span class="cslot">leer</span>').join('')}</div>` : ''}
@@ -307,13 +357,21 @@ function viewOverlay() {
     const z = u.zoom, k = z.slice(0, 2), id = z.slice(2);
     if (k === 'R:' || k === 'P:') {
       const S = GAME.S, p = me(); let btn = '';
-      if (k === 'R:' && p && S && S.phase === 'combat') { const r = (p.relics || []).find(x => x.id === id); if (r && relicUsable(S, p, r)) btn = `<button class="big" data-a="userelic" data-v="${id}">Benutzen</button>`; }
+      const inC = p && S && S.phase === 'combat';
+      if (k === 'R:' && inC) { const r = (p.relics || []).find(x => x.id === id); if (r && relicUsable(S, p, r)) btn = `<p class="hint">Zum Benutzen ${itemTarget('relic', id) ? 'auf ein Monster' : 'aufs Tableau'} ziehen</p>`; }
       if (k === 'P:' && p && u.zoomPot != null && p.potions[u.zoomPot] === id) {
-        if (S.phase === 'combat' ? POTIONS[id].a : POTIONS[id].outOfCombat) btn = `<button class="big" data-a="${S.phase === 'combat' ? 'usepot' : 'potout'}" data-v="${u.zoomPot}">Trinken</button>`;
+        if (inC && POTIONS[id].a) btn = `<p class="hint">Zum Trinken ${itemTarget('pot', id) ? 'auf ein Monster' : 'aufs Tableau'} ziehen</p>`;
+        else if (!inC && POTIONS[id].outOfCombat) btn = `<button class="big" data-a="potout" data-v="${u.zoomPot}">Trinken</button>`;
       }
       return `<div class="ov zoomov" data-a="close">${IMG[id] ? `<img class="zoomimg pop" src="${IMG[id]}">` : `<p class="ztext">${esc(k === 'R:' ? relicText(id) : potionText(id))}</p>`}${btn}</div>`;
     }
-    return `<div class="ov" data-a="close">${k === 'E:' ? enemyZoom(id) : cardHTML(z, { cls: 'zoom' })}<p class="hint">${k === 'E:' ? '' : esc(cardLines(z).join(' · '))}</p></div>`;
+    return `<div class="ov" data-a="close">${k === 'E:' ? enemyZoom(id) : cardHTML(z, { cls: 'zoom' })}<p class="hint">${k === 'E:' ? '' : esc(cardLines(z).join(' · '))}</p>${u.zoomHint ? `<p class="zhint">👆 ${esc(u.zoomHint)}</p>` : ''}</div>`;
+  }
+  if (u.pile) {
+    const p = me(), b = p && p.cb; if (!b) { u.pile = null; return ''; }
+    const T = { draw: 'Nachziehstapel (ungeordnet)', disc: 'Ablagestapel', exh: 'Erschöpft' };
+    const ids = u.pile === 'draw' ? b.draw.map(x => b.cards[x]).sort() : (u.pile === 'disc' ? b.disc : b.exh).slice().reverse().map(x => b.cards[x]);
+    return `<div class="ov scroll" data-a="close"><h3>${T[u.pile]} (${ids.length})</h3><div class="choose ${u.pile === 'exh' ? 'exhed' : ''}">${ids.map(id => `<div class="pcwrap">${cardHTML(id)}${u.pile === 'exh' ? '<i class="xmark">✕</i>' : ''}</div>`).join('') || '<p class="hint">leer</p>'}</div></div>`;
   }
   if (u.deck) {
     const p = me(); if (!p) return '';
@@ -336,35 +394,43 @@ function viewOverlay() {
 function enemyZoom(id) { return `<div class="ezoom">${IMG[id] ? `<img src="${IMG[id]}">` : ''}<h3>${esc(enemyLabel(id))}</h3><p>${esc(enemyPassives(id).join(' · '))}</p></div>`; }
 
 /* ---------- Eingaben ---------- */
-// Karten ziehen: auf Gegner (Ziel) oder aufs Tableau (ohne Ziel) loslassen
+// Ziehen: Karten, Tränke und Relikte auf Gegner (Ziel) oder aufs Tableau (ohne Ziel) loslassen.
+// Angriffe/Karten mit Ziel gehen nur per Ziehen auf ein Monster.
 const DRAG = { el: null, u: null, x0: 0, y0: 0, ghost: null, on: false, justEnded: false };
 document.addEventListener('pointerdown', e => {
-  const c = e.target.closest('.hand .card[data-a="card"]'); if (!c || e.button > 0) return;
-  const S = GAME.S, p = me(); if (!S || S.phase !== 'combat' || !p || !p.cb || p.cb.prompt) return;
-  const u = +c.dataset.v; if (!canPlay(S, p, u)) return;
-  Object.assign(DRAG, { el: c, u, x0: e.clientX, y0: e.clientY, on: false, pid: e.pointerId });
+  if (e.button > 0) return;
+  const S = GAME.S, p = me(); if (!S || S.phase !== 'combat' || !p || !p.cb || p.cb.prompt || p.ready || p.cb.queue.length) return;
+  const c = e.target.closest('.hand .card[data-a="card"]');
+  if (c) { const u = +c.dataset.v; if (!canPlay(S, p, u)) return; Object.assign(DRAG, { el: c, kind: 'card', u, x0: e.clientX, y0: e.clientY, on: false, pid: e.pointerId }); return; }
+  const it = e.target.closest('.irow .pick[data-a="pot"], .irow .pick[data-a="relic"]');
+  if (it) Object.assign(DRAG, { el: it, kind: it.dataset.a === 'pot' ? 'pot' : 'relic', u: it.dataset.v, x0: e.clientX, y0: e.clientY, on: false, pid: e.pointerId });
 });
+function dragNeedsTarget() {
+  const p = me(); if (DRAG.kind === 'card') return needsTarget(p.cb.cards[DRAG.u]);
+  return DRAG.kind === 'pot' ? itemTarget('pot', p.potions[+DRAG.u]) : itemTarget('relic', DRAG.u);
+}
 document.addEventListener('pointermove', e => {
   if (DRAG.el == null || e.pointerId !== DRAG.pid) return;
   const dx = e.clientX - DRAG.x0, dy = e.clientY - DRAG.y0;
   if (!DRAG.on) {
-    if (dy > -12 || Math.abs(dx) > Math.abs(dy)) { if (Math.abs(dx) > 12) DRAG.el = null; return; } // waagerecht = Hand scrollen
+    if (DRAG.kind === 'card') { if (dy > -12 || Math.abs(dx) > Math.abs(dy)) { if (Math.abs(dx) > 12) DRAG.el = null; return; } } // waagerecht = Hand scrollen
+    else if (Math.abs(dx) + Math.abs(dy) < 10) return;
     DRAG.on = true; clearTimeout(pressTimer);
     const r = DRAG.el.getBoundingClientRect(), g = DRAG.el.cloneNode(true); g.className += ' dragghost';
     Object.assign(g.style, { width: r.width + 'px', height: r.height + 'px', left: r.left + 'px', top: r.top + 'px' });
     DRAG.r = r; DRAG.ghost = g; document.body.appendChild(g); DRAG.el.classList.add('dragging');
-    const p = me(), tgt = needsTarget(p.cb.cards[DRAG.u]) && aliveEnemies(GAME.S).length > 1;
-    DRAG.tgt = tgt; document.body.classList.add(tgt ? 'drag-enemy' : 'drag-board');
+    DRAG.tgt = dragNeedsTarget(); document.body.classList.add(DRAG.tgt ? 'drag-enemy' : 'drag-board');
   }
   e.preventDefault();
-  DRAG.ghost.style.transform = `translate(${dx}px,${dy}px) scale(.85) rotate(${Math.max(-12, Math.min(12, dx / 12))}deg)`;
+  const sc = DRAG.kind === 'card' ? .85 : 1.6;
+  DRAG.ghost.style.transform = `translate(${dx}px,${dy}px) scale(${sc}) rotate(${Math.max(-12, Math.min(12, dx / 12))}deg)`;
   const under = document.elementFromPoint(e.clientX, e.clientY);
   document.querySelectorAll('.droph').forEach(x => x.classList.remove('droph'));
   const hit = under && (DRAG.tgt ? under.closest('.enemy') : (under.closest('.enemy') || under.closest('.board') || under.closest('.field')));
   if (hit) hit.classList.add('droph');
 }, { passive: false });
 function endDrag(e) {
-  if (DRAG.el == null) return; const was = DRAG.on, u = DRAG.u;
+  if (DRAG.el == null) return; const was = DRAG.on, u = DRAG.u, kind = DRAG.kind;
   document.body.classList.remove('drag-enemy', 'drag-board'); document.querySelectorAll('.droph').forEach(x => x.classList.remove('droph'));
   if (DRAG.el) DRAG.el.classList.remove('dragging');
   const g = DRAG.ghost; DRAG.el = null; DRAG.ghost = null; DRAG.on = false;
@@ -372,10 +438,17 @@ function endDrag(e) {
   DRAG.justEnded = true; setTimeout(() => DRAG.justEnded = false, 50);
   const under = e && e.type === 'pointerup' ? document.elementFromPoint(e.clientX, e.clientY) : null;
   const en = under && under.closest('.enemy'), bd = under && (under.closest('.board') || under.closest('.field'));
-  if (en && (DRAG.tgt || true)) { g && g.remove(); GAME.dispatch({ t: 'play', u, target: +en.dataset.v }); return; }
-  if (bd && !DRAG.tgt) { g && g.remove(); GAME.dispatch({ t: 'play', u, target: null }); return; }
-  if (g) { g.style.transition = 'transform .25s ease-out'; g.style.transform = ''; setTimeout(() => g.remove(), 260); } // zurück in die Hand
+  const target = en ? +en.dataset.v : null;
+  if (en || (bd && !DRAG.tgt)) {
+    if (g) { g.style.transition = 'transform .18s ease-in, opacity .18s'; g.style.opacity = '0'; g.style.transform += ' scale(.4)'; setTimeout(() => g.remove(), 200); }
+    if (kind === 'card') GAME.dispatch({ t: 'play', u, target });
+    else if (kind === 'pot') GAME.dispatch({ t: 'potion', i: +u, target });
+    else GAME.dispatch({ t: 'relic', id: u, target });
+    return;
+  }
+  if (g) { g.style.transition = 'transform .25s ease-out'; g.style.transform = ''; setTimeout(() => g.remove(), 260); } // zurück
 }
+document.addEventListener('dragstart', e => { if (e.target.closest && e.target.closest('#app')) e.preventDefault(); });
 document.addEventListener('pointerup', endDrag); document.addEventListener('pointercancel', endDrag);
 let pressTimer = null, longPressed = false;
 document.addEventListener('pointerdown', e => {
@@ -424,7 +497,7 @@ document.addEventListener('click', e => {
       if (b.prompt && b.prompt.kind === 'hand') { if (b.prompt.only.includes(uid)) GAME.dispatch({ t: 'answer', v: uid }); return; }
       if (u.sel === uid) { u.sel = null; render(); return; }
       if (!canPlay(S, p, uid)) { u.zoom = b.cards[uid]; render(); return; }
-      if (needsTarget(b.cards[uid]) && aliveEnemies(S).length > 1) { u.sel = uid; render(); return; }
+      if (needsTarget(b.cards[uid])) { u.zoom = b.cards[uid]; u.zoomHint = 'Zum Ausspielen auf ein Monster ziehen'; render(); fxClass('h' + uid, 'nudge', 500); return; }
       GAME.dispatch({ t: 'play', u: uid, target: null }); break;
     }
     case 'enemy': {
@@ -449,9 +522,10 @@ document.addEventListener('click', e => {
     case 'heal': GAME.dispatch({ t: 'heal' }); break;
     case 'again': GAME.dispatch({ t: 'again' }); break;
     case 'deck': u.deck = true; render(); break;
+    case 'pile': u.pile = v; render(); break;
     case 'powers': u.deck = true; render(); break;
     case 'panel': u.panel = v; render(); break;
-    case 'close': if (e.target.closest('.panel') && e.target !== t) return; u.zoom = null; u.deck = false; u.panel = null; render(); break;
+    case 'close': if (e.target.closest('.panel') && e.target !== t) return; u.zoom = null; u.zoomHint = null; u.deck = false; u.pile = null; u.panel = null; render(); break;
     case 'import': doImport(); break;
     case 'clearimg': clearImages().then(() => { u.importMsg = 'Bilder gelöscht'; render(); }); break;
     case 'savecfg': { const c = importCfg(); c.worker = $('#cfgworker').value.trim(); localStorage.setItem(IMPORT_CFG_KEY, JSON.stringify(c)); const n = LS.get('ts_net', {}); n.api = $('#cfgturn').value.trim(); LS.set('ts_net', n); u.importMsg = 'Gespeichert'; render(); break; }
@@ -550,4 +624,40 @@ function initCarousel() {
   if (CAR.key !== key) { CAR.key = key; CAR.i0 = Math.floor((slides.length - 1) / 2); }
   const s0 = slides[CAR.i0] || slides[0]; if (s0) car.scrollLeft = s0.offsetLeft - (car.clientWidth - s0.offsetWidth) / 2;
   upd();
+}
+
+
+/* ---------- Sieg & Erhalt-Animationen ---------- */
+function fxMine() { const p = me(); if (!p || !p.deck) return null; return { deck: p.deck.slice(), relics: (p.relics || []).map(r => r.id), pots: (p.potions || []).slice(), gold: p.gold, maxHp: p.maxHp }; }
+function fxMinus(a, b) { const c = {}; b.forEach(x => c[x] = (c[x] || 0) + 1); return a.filter(x => c[x] ? (c[x]--, false) : true); }
+function fxPhase() {
+  const S = GAME.S, ph = S ? S.phase : null, mine = fxMine();
+  const prevPh = FX.ph, prev = FX.mine; FX.ph = ph; FX.mine = mine;
+  if (FX.reduce || !S || !prevPh || prevPh === 'lobby') return;
+  if (prevPh === 'combat' && ph !== 'combat' && ph !== 'lose') fxVictory(ph === 'win');
+  if (!prev || !mine) return;
+  const delay = prevPh === 'combat' && ph !== 'combat' ? 1300 : 0;
+  const cards = fxMinus(mine.deck, prev.deck), rels = fxMinus(mine.relics, prev.relics), pots = fxMinus(mine.pots, prev.pots);
+  const items = [...cards.map(id => ['card', id]), ...rels.map(id => ['relic', id]), ...pots.map(id => ['pot', id])];
+  items.forEach(([k, id], i) => setTimeout(() => fxGain(k, id), delay + i * 420));
+  if (mine.gold > prev.gold) setTimeout(() => fxFloat(document.querySelector('#app .chip.me') || document.querySelector('#app header'), '+' + (mine.gold - prev.gold) + ' 💰', 'gold big'), delay);
+  if (mine.maxHp > prev.maxHp) setTimeout(() => fxFloat(document.querySelector('#app .chip.me') || document.querySelector('#app header'), '+' + (mine.maxHp - prev.maxHp) + ' max ❤', 'heal big'), delay);
+}
+function fxVictory(final) {
+  const v = document.createElement('div'); v.className = 'fxwin' + (final ? ' final' : '');
+  v.innerHTML = `<div class="rays"></div><div class="wtxt">${final ? 'Akt geschafft!' : 'Sieg!'}</div>${Array.from({ length: final ? 40 : 24 }, (_, i) => `<i style="--a:${(i * 137.5) % 360}deg;--d:${0.6 + (i % 5) * 0.12}s;--r:${90 + (i * 37) % 120}px"></i>`).join('')}`;
+  fxLayer().appendChild(v); setTimeout(() => v.remove(), final ? 2600 : 1800);
+}
+function fxGain(kind, id) { // Gewinn erscheint groß in der Mitte und fliegt zu seinem Platz
+  const html = kind === 'card' ? cardHTML(id) : kind === 'relic' ? relicHTML(id, '', 'big') : potionHTML(id, '', 'big');
+  const g = document.createElement('div'); g.className = 'fxgain ' + kind; g.innerHTML = `${html}<span class="glbl">${kind === 'card' ? '+ Karte' : kind === 'relic' ? '+ Relikt' : '+ Trank'}</span>`;
+  fxLayer().appendChild(g);
+  const dest = kind === 'card' ? document.querySelector('#app [data-a="deck"]') : document.querySelector(`#app .${kind === 'relic' ? 'relic' : 'potion'}[data-id="${id}"]`) || document.querySelector('#app .itemrows, #app .items, #app .chip.me');
+  const W = window.innerWidth, H = window.innerHeight;
+  g.animate([{ transform: 'translate(-50%,-50%) scale(.2) rotate(-8deg)', opacity: 0 }, { transform: 'translate(-50%,-50%) scale(1.08) rotate(2deg)', opacity: 1, offset: .25 }, { transform: 'translate(-50%,-50%) scale(1)', opacity: 1, offset: .6 }], { duration: 900, easing: 'cubic-bezier(.2,1.3,.4,1)', fill: 'forwards' });
+  setTimeout(() => {
+    let dx = 0, dy = H * 0.45; if (dest) { const r = dest.getBoundingClientRect(); dx = r.left + r.width / 2 - W / 2; dy = r.top + r.height / 2 - H / 2; }
+    g.animate([{ transform: 'translate(-50%,-50%) scale(1)', opacity: 1 }, { transform: `translate(calc(-50% + ${dx}px), calc(-50% + ${dy}px)) scale(.15)`, opacity: .2 }], { duration: 520, easing: 'cubic-bezier(.6,0,.8,.4)', fill: 'forwards' });
+    setTimeout(() => { g.remove(); if (dest) { dest.classList.remove('gotit'); void dest.offsetWidth; dest.classList.add('gotit'); } }, 520);
+  }, 950);
 }

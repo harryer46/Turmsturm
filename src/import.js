@@ -128,6 +128,8 @@ async function cutFaces(sheetBlob, list) {
   }
   if (img.close) img.close();
 }
+const MAP_GUIDS = { 1: '0b5712', 2: '9a9d69', 3: '7ed624' };
+const MAP_TOKEN_GUIDS = { elite: '1a5266', enc: '9e7035', event: 'b258f1', shop: 'd10366', rest: '831842' };
 async function runImport(status, fileBuf) {
   if (navigator.storage && navigator.storage.persist) { try { await navigator.storage.persist(); } catch (e) { } }
   const MODS = [{ key: 'df', id: MOD_ID, fallback: MOD_FILE_FALLBACK, map: IMGMAP }];
@@ -158,6 +160,18 @@ async function importMod(status, mod, M) {
     for (const k in TOKENS) { const o = byG[TOKENS[k]]; const u = o && o.CustomImage && o.CustomImage.ImageURL; if (!u) continue;
       try { const r = await fetch(cdnUrl(u)); if (!r.ok) continue; const img = await loadImage(await r.blob()); const tw = Math.min(160, img.width), th = Math.round(tw * img.height / img.width);
         const cv = document.createElement('canvas'); cv.width = tw; cv.height = th; cv.getContext('2d').drawImage(img, 0, 0, tw, th); const blob = await new Promise(res => cv.toBlob(res, 'image/png')); if (blob) await idbPut('T_' + k, blob); } catch (e) { } } }
+  }
+  // Akt-Plan, Plättchen der Kartenfelder und Kartenrückseite
+  if (M.key === 'df') {
+    const byG = {}, backs = {};
+    (function walk(list) { for (const o of list || []) { if (o.GUID) byG[o.GUID] = o; for (const k in (o.CustomDeck || {})) { const u = o.CustomDeck[k].BackURL; if (u) backs[u] = (backs[u] || 0) + 1; } walk(o.ContainedObjects); } })(mod.ObjectStates);
+    const save = async (url, key, maxW, type) => { try { const r = await fetch(cdnUrl(url)); if (!r.ok) return; const img = await loadImage(await r.blob());
+      const tw = Math.min(maxW, img.width), th = Math.round(tw * img.height / img.width); const cv = document.createElement('canvas'); cv.width = tw; cv.height = th;
+      cv.getContext('2d').drawImage(img, 0, 0, tw, th); const blob = await new Promise(res => cv.toBlob(res, type || 'image/jpeg', 0.86)); if (blob) await idbPut(key, blob); cv.width = cv.height = 0; if (img.close) img.close(); } catch (e) { console.warn('Bild', key, e); } };
+    status('Lade Spielplan …');
+    const plan = byG[MAP_GUIDS[1]]; if (plan && plan.CustomImage) await save(plan.CustomImage.ImageURL, 'MAP1', 1200);
+    for (const t in MAP_TOKEN_GUIDS) { const o = byG[MAP_TOKEN_GUIDS[t]]; if (o && o.CustomImage) await save(o.CustomImage.ImageURL, 'MT_' + t, 128, 'image/png'); }
+    const back = Object.entries(backs).sort((a, b) => b[1] - a[1])[0]; if (back) await save(back[0], 'CARDBACK', 300);
   }
   // Spielbretter der Helden
   const byGuid = {}; (function walk(list) { for (const o of list || []) { if (o.GUID) byGuid[o.GUID] = o; walk(o.ContainedObjects); } })(mod.ObjectStates);
