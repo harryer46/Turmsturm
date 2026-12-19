@@ -27,7 +27,7 @@ function newCode() { const a = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'; let s = ''; f
 function startSolo() { GAME.mode = 'solo'; GAME.S = newGame((Math.random() * 2 ** 31) | 0); act(GAME.S, GAME.me, { t: 'join', name: GAME.name || 'Ich', ch: GAME.ch }); GAME.changed(); }
 function startHost(pw) { GAME.mode = 'host'; GAME.S = newGame((Math.random() * 2 ** 31) | 0); act(GAME.S, GAME.me, { t: 'join', name: GAME.name || 'Host', ch: GAME.ch }); netJoin(newCode(), pw, true); GAME.changed(); }
 function startGuest(code, pw) { GAME.mode = 'guest'; GAME.S = null; netJoin(code.toUpperCase().trim(), pw, false); render(); }
-function resume() { const sv = LS.get('ts_save', null); if (!sv) return; GAME.S = sv.S; GAME.mode = sv.mode; if (sv.mode === 'host') netJoin(sv.code, sv.pw, true); render(); }
+function resume() { const sv = LS.get('ts_save', null); if (!sv) return; GAME.S = sv.S; const m0 = GAME.S.mapA; if (m0 && !m0.board && !m0.pos && sv.mode !== 'guest') GAME.S.mapA = makeActMap(GAME.S); GAME.mode = sv.mode; if (sv.mode === 'host') netJoin(sv.code, sv.pw, true); render(); }
 function leaveGame() { netLeave(); GAME.S = null; GAME.mode = null; NET.code = ''; render(); }
 
 /* ---------- Bausteine ---------- */
@@ -80,8 +80,11 @@ function heroIcon(p, big) {
 function heroUI(p) { const h = HOOKS[p.ch]; return h && h.ui && GAME.S && p.cb ? h.ui(GAME.S, p) || {} : {}; }
 function boardHTML(p) {
   const b = p.cb, bd = BOARDS[p.ch], img = IMG['B_' + p.ch], ui = heroUI(p);
-  const cp = COIN_POS[p.ch] || COIN_POS._, nC = Math.min(p.gold || 0, 16), coinImg = IMG.T_gold;
-  const coins = coinImg && p.gold ? Array.from({ length: nC }, (_, i) => `<img class="coin" src="${coinImg}" style="left:${(cp[0] + (i % 8) * cp[2] + (i >= 8 ? cp[2] / 2 : 0)) * 100}%;top:${(cp[1] + (i >= 8 ? cp[3] : 0)) * 100}%" alt="">`).join('') + (p.gold > 16 ? `<span class="coinn" style="left:${(cp[0] + 8 * cp[2]) * 100}%;top:${cp[1] * 100}%">${p.gold}</span>` : '') : '';
+  // Gold wie am Tisch: 5er-Münzen + Einzelmünzen (Bilder aus dem Import)
+  const cp = COIN_POS[p.ch] || COIN_POS._, g = p.gold || 0, c1 = IMG.T_gold, c5 = IMG.T_gold5;
+  const list = c1 ? [...Array(c5 ? Math.floor(g / 5) : 0).fill(5), ...Array(c5 ? g % 5 : g).fill(1)] : [];
+  const shown = list.slice(0, 16);
+  const coins = shown.map((v, i) => `<img class="coin ${v === 5 ? 'c5' : ''}" src="${v === 5 ? c5 : c1}" style="left:${(cp[0] + (i % 8) * cp[2] + (i >= 8 ? cp[2] / 2 : 0)) * 100}%;top:${(cp[1] + (i >= 8 ? cp[3] : 0)) * 100}%" alt="">`).join('') + (list.length > 16 ? `<span class="coinn" style="left:${(cp[0] + 8 * cp[2]) * 100}%;top:${cp[1] * 100}%">${g}</span>` : '');
   const marks = (ui.marks || []).map((m, i) => m.cube ? cubeAt(m.cube, m.x, m.y, '9%', 'hm' + i) : `<span class="bmark" data-k="hm${i}" data-flip style="left:${m.x * 100}%;top:${m.y * 100}%">${m.html}</span>`).join('');
   const pos = (t, v) => { const c = Math.max(t.min, Math.min(t.max, v)); return [t.x0 + (c - t.min) * t.dx, t.y]; };
   if (img && bd) {
@@ -188,8 +191,9 @@ function viewMap() {
   const keys = S.keys || {};
   return `${topBar()}<main class="map"><div class="party">${partyChips()}</div>
   <div class="mapinfo"><b>Akt ${S.act}</b> · A${S.asc} · ${keys.ruby ? '🔴' : '⚪'}${keys.sapphire ? '🔵' : '⚪'}${keys.emerald ? '🟢' : '⚪'}</div>
-  <div class="mapscroll" id="mapscroll"><div class="mboard ${bimg ? 'img' : 'drawn'}" style="aspect-ratio:${1 / MAP_BOARD_1.ratio}">${bimg ? `<img class="mbg" src="${bimg}" alt="">` : ''}
-    <svg viewBox="0 0 100 100" preserveAspectRatio="none">${lines}${walked}</svg>${nodes}${pawns}</div></div>
+  <div class="mapscroll" id="mapscroll"><div class="mrot"><div class="mboard ${bimg ? 'img' : 'drawn'}" style="aspect-ratio:${1 / MAP_BOARD_1.ratio}">${bimg ? `<img class="mbg" src="${bimg}" alt="">` : ''}
+    <svg viewBox="0 0 100 100" preserveAspectRatio="none">${lines}${walked}</svg>${nodes}${pawns}</div></div></div>
+  ${bimg ? '' : '<p class="hint">Spielplan-Bild fehlt – im Menü ☰ „Bilder importieren“ erneut ausführen.</p>'}
   ${myItems()}${deckButton()}</main>`;
 }
 function initMap() { // aktuelle Position in die Mitte scrollen
@@ -197,9 +201,9 @@ function initMap() { // aktuelle Position in die Mitte scrollen
   const tgt = sc.querySelector('.mn.can') || sc.querySelector('.pawns'); if (!tgt) return;
   const key = (GAME.S.mapA.pos || 'start') + ':' + window.innerWidth; if (initMap.k === key) return; initMap.k = key;
   const r = tgt.getBoundingClientRect(), rs = sc.getBoundingClientRect();
-  sc.scrollTop += r.top - rs.top - rs.height * 0.55;
+  sc.scrollTop += r.top - rs.top - rs.height * 0.55; sc.scrollLeft += r.left - rs.left - rs.width * 0.35;
 }
-function viewMapOld() {
+function viewMapOld() { // alte Zufallskarte aus gespeicherten Spielen
   const S = GAME.S, m = S.mapA, nx = mapNext(S);
   const W = 100, rowsN = m.floors + 1;
   const px = n => n.type === 'boss' ? 50 : 10 + n.c * 20, py = n => 100 - (n.f + 0.5) / rowsN * 100;
@@ -214,6 +218,7 @@ function viewMapOld() {
   <div class="mapinfo"><b>Akt ${S.act}</b> · A${S.asc} · Schlüssel: ${keys.ruby ? '🔴' : '⚪'}${keys.sapphire ? '🔵' : '⚪'}${keys.emerald ? '🟢' : '⚪'}</div>
   <div class="mapwrap"><svg viewBox="0 0 100 100" preserveAspectRatio="none">${lines}</svg>${nodes}</div>
   <p class="hint">Leuchtende Räume sind erreichbar – jeder darf wählen, erster Tipp zählt. 🔥-Rand = brennende Elite (Smaragd-Schlüssel).</p>
+  <p class="hint">Gespeichertes Spiel mit alter Karte – der echte Spielplan erscheint ab dem nächsten neuen Spiel.</p>
   ${myItems()}${deckButton()}</main>`;
 }
 function myItems() {
@@ -233,6 +238,8 @@ function partyChips(pickable) {
 }
 function deckButton() { return `<button class="ghost" data-a="deck">📚 Deck ansehen</button>`; }
 
+function cardNeedsMonster(id) { return needsTarget(id) || CARDS[id].t === 'A'; }
+const OWN_ZONE = '.board, .me, .slimes';
 function effNeedsTarget(effs) { return (effs || []).some(e => ['dmg', 'hits', 'weak', 'vuln', 'dmgPerSlime', 'poison'].includes(e.k)); }
 function itemTarget(kind, id) { return effNeedsTarget(kind === 'pot' ? POTIONS[id].a : (RELICS[id].once || {}).a); }
 function itemRows(S, p) { // Relikte und Tränke als Mini-Karten in zwei Reihen
@@ -243,12 +250,15 @@ function itemRows(S, p) { // Relikte und Tränke als Mini-Karten in zwei Reihen
   return `<div class="itemrows"><div class="irow">${rel || '<span class="hint">keine Relikte</span>'}</div><div class="irow">${pot}${'<span class="pslot"></span>'.repeat(slots)}</div></div>`;
 }
 function pileFace(id) { return IMG[id] ? `<img src="${IMG[id]}" alt="">` : `<span class="pf">${esc(cardTitle(id))}</span>`; }
-function pilesHTML(b) { // Nachziehstapel verdeckt, Ablage mit oberster Karte offen, Erschöpft offen mit X
-  const back = IMG.CARDBACK ? `<img src="${IMG.CARDBACK}" alt="">` : '<span class="pb"></span>';
-  const nD = b.draw.length, top = b.disc[b.disc.length - 1], ex = b.exh.slice(-3);
-  return `<div class="piles3">
-    <button class="pile drawp ${nD ? '' : 'empty'}" data-a="pile" data-v="draw" data-k="pD" aria-label="Nachziehstapel">${Array.from({ length: Math.min(nD, 4) }, (_, i) => `<span class="lay" style="--i:${i}">${back}</span>`).join('')}<b>${nD}</b></button>
-    <button class="pile discp ${top != null ? '' : 'empty'}" data-a="pile" data-v="disc" data-k="pX" aria-label="Ablagestapel">${b.disc.length > 1 ? `<span class="lay" style="--i:0">${back}</span>` : ''}${top != null ? `<span class="lay face" style="--i:1">${pileFace(b.cards[top])}</span>` : ''}<b>${b.disc.length}</b></button>
+function pileBack() { return IMG.CARDBACK ? `<img src="${IMG.CARDBACK}" alt="">` : '<span class="pb"></span>'; }
+function drawPileHTML(b) { // Nachziehstapel verdeckt (links)
+  const nD = b.draw.length;
+  return `<div class="piles3 left"><button class="pile drawp ${nD ? '' : 'empty'}" data-a="pile" data-v="draw" data-k="pD" aria-label="Nachziehstapel">${Array.from({ length: Math.min(nD, 4) }, (_, i) => `<span class="lay" style="--i:${i}">${pileBack()}</span>`).join('')}<b>${nD}</b></button></div>`;
+}
+function discExhHTML(b) { // Ablage: oberste offen · Erschöpft: offen mit X (rechts)
+  const top = b.disc[b.disc.length - 1], ex = b.exh.slice(-3);
+  return `<div class="piles3 right">
+    <button class="pile discp ${top != null ? '' : 'empty'}" data-a="pile" data-v="disc" data-k="pX" aria-label="Ablagestapel">${b.disc.length > 1 ? `<span class="lay" style="--i:0">${pileBack()}</span>` : ''}${top != null ? `<span class="lay face" style="--i:1">${pileFace(b.cards[top])}</span>` : ''}<b>${b.disc.length}</b></button>
     <button class="pile exhp ${ex.length ? '' : 'empty'}" data-a="pile" data-v="exh" data-k="pE" aria-label="Erschöpft">${ex.map((u, i) => `<span class="lay face" style="--i:${i}">${pileFace(b.cards[u])}</span>`).join('')}${ex.length ? '<i class="xmark">✕</i>' : ''}<b>${b.exh.length}</b></button>
   </div>`;
 }
@@ -274,9 +284,11 @@ function viewCombat() {
     const pick = pr && pr.kind === 'slime' && pr.only.includes(s.uid);
     return `<div class="slime ${pick ? 'pick' : ''}" data-a="slime" data-v="${s.uid}">${IMG[s.id] ? `<img src="${IMG[s.id]}">` : `<div class="sph">${esc(cardTitle(s.id))}</div>`}<div class="lv">${'●'.repeat(s.lv)}${'○'.repeat((CARDS[s.id].maxLv || 3) - s.lv)}${s.str + s.tmp ? ` 💪${s.str + s.tmp}` : ''}</div></div>`;
   }).join('');
-  const hand = b.hand.map(u => {
+  const nH = b.hand.length, step = Math.min(7, 34 / Math.max(1, nH - 1)), ov = nH <= 3 ? 0.08 : Math.min(0.62, 0.08 + (nH - 3) * 0.085);
+  const hand = b.hand.map((u, i) => {
     const id = b.cards[u]; const ok = canPlay(S, p, u); const pickH = pr && (pr.kind === 'hand') && pr.only.includes(u);
-    return cardHTML(id, { cls: `${ok ? 'ok' : 'no'} ${GAME.ui.sel === u ? 'sel' : ''} ${pickH ? 'pick' : ''}`, data: { a: 'card', v: u, id, k: 'h' + u }, cost: CARDS[id].unplayable ? null : cardCost(S, p, u) });
+    const o = i - (nH - 1) / 2;
+    return `<div class="fs" style="--r:${(o * step).toFixed(2)};--y:${(o * o * 1.6).toFixed(1)};--z:${i}">${cardHTML(id, { cls: `${ok ? 'ok' : 'no'} ${GAME.ui.sel === u ? 'sel' : ''} ${pickH ? 'pick' : ''}`, data: { a: 'card', v: u, id, k: 'h' + u }, cost: CARDS[id].unplayable ? null : cardCost(S, p, u) })}</div>`;
   }).join('');
   let banner = '';
   if (pr) {
@@ -288,6 +300,7 @@ function viewCombat() {
   const waiting = p.ready ? `<div class="prompt soft">Warte auf die anderen … (${S.players.filter(x => x.ready).length}/${S.players.length})</div>` : '';
   const hui = heroUI(p);
   return `${topBar(`${dieFace(cb.die)}<span class="rnd">R${cb.round}</span>`)}<main class="combat">
+  <section class="cfield">
     <div class="party">${partyChips(pr && pr.kind === 'player')}</div>
     <div class="field">
       ${shared.length ? `<div class="row allrow"><div class="rlab icons">${S.players.map(x => heroIcon(x)).join('')}</div><div class="elist">${shared.map(enemyTile).join('')}</div></div>` : ''}
@@ -295,14 +308,19 @@ function viewCombat() {
     </div>
     <div class="slimes">${slimes}</div>
     ${banner}${waiting}
+  </section>
+  <section class="cside">
     ${itemRows(S, p)}
     ${boardHTML(p)}
-    <div class="me">${IMG['B_' + p.ch] ? (hui.imgPanel || '') : `<span class="hpbig">❤ ${p.hp}/${p.maxHp}</span><span class="en">⚡${b.energy}</span>${statusBadges({ block: b.block, str: b.str + b.tmpStr, weak: b.weak, vuln: b.vuln })}${hui.panel || ''}`}
-      ${pilesHTML(b)}${b.powers.length ? `<span class="pw" data-a="powers">✦${b.powers.length}</span>` : ''}
-      <button class="end" data-a="end" ${p.ready || pr || b.queue.length ? 'disabled' : ''}>Zug beenden</button></div>
+    <div class="me">${IMG['B_' + p.ch] ? (hui.imgPanel || '') : `<span class="hpbig">❤ ${p.hp}/${p.maxHp}</span><span class="en">⚡${b.energy}</span>${statusBadges({ block: b.block, str: b.str + b.tmpStr, weak: b.weak, vuln: b.vuln })}${hui.panel || ''}`}${b.powers.length ? `<span class="pw" data-a="powers">✦${b.powers.length}</span>` : ''}</div>
     ${hui.chamber ? `<div class="chamber"><span class="rlab">Kammer</span>${hui.chamber.map(c => { const d = C(c.id); const ok = !pr && !p.ready && !b.queue.length && !d.unplayable && d.t !== 'C' && (d.c === 'X' || cardCost(S, p, c.u) <= b.energy);
       return cardHTML(c.id, { cls: 'mini ' + (ok ? 'ok' : ''), data: { a: 'heroact', v: 'fire:' + c.u, id: c.id, k: 'k' + c.u } }); }).join('')}${Array(Math.max(0, hui.slots - hui.chamber.length)).fill('<span class="cslot">leer</span>').join('')}</div>` : ''}
-    <div class="hand">${hand || '<span class="hint">Keine Karten</span>'}</div>
+  </section>
+  <section class="dock">
+    ${drawPileHTML(b)}
+    <div class="hand fan" style="--n:${nH}">${hand || '<span class="hint">Keine Karten</span>'}</div>
+    <div class="dright">${discExhHTML(b)}<button class="end" data-a="end" ${p.ready || pr || b.queue.length ? 'disabled' : ''}>Zug beenden</button></div>
+  </section>
   </main>`;
 }
 function viewTasks() {
@@ -406,15 +424,15 @@ document.addEventListener('pointerdown', e => {
   if (it) Object.assign(DRAG, { el: it, kind: it.dataset.a === 'pot' ? 'pot' : 'relic', u: it.dataset.v, x0: e.clientX, y0: e.clientY, on: false, pid: e.pointerId });
 });
 function dragNeedsTarget() {
-  const p = me(); if (DRAG.kind === 'card') return needsTarget(p.cb.cards[DRAG.u]);
+  const p = me(); if (DRAG.kind === 'card') return cardNeedsMonster(p.cb.cards[DRAG.u]);
   return DRAG.kind === 'pot' ? itemTarget('pot', p.potions[+DRAG.u]) : itemTarget('relic', DRAG.u);
 }
 document.addEventListener('pointermove', e => {
   if (DRAG.el == null || e.pointerId !== DRAG.pid) return;
   const dx = e.clientX - DRAG.x0, dy = e.clientY - DRAG.y0;
   if (!DRAG.on) {
-    if (DRAG.kind === 'card') { if (dy > -12 || Math.abs(dx) > Math.abs(dy)) { if (Math.abs(dx) > 12) DRAG.el = null; return; } } // waagerecht = Hand scrollen
-    else if (Math.abs(dx) + Math.abs(dy) < 10) return;
+    if (Math.abs(dx) + Math.abs(dy) < 10) return;
+    if (DRAG.kind === 'card' && dy > Math.abs(dx)) { DRAG.el = null; return; } // nach unten = abbrechen
     DRAG.on = true; clearTimeout(pressTimer);
     const r = DRAG.el.getBoundingClientRect(), g = DRAG.el.cloneNode(true); g.className += ' dragghost';
     Object.assign(g.style, { width: r.width + 'px', height: r.height + 'px', left: r.left + 'px', top: r.top + 'px' });
@@ -426,7 +444,7 @@ document.addEventListener('pointermove', e => {
   DRAG.ghost.style.transform = `translate(${dx}px,${dy}px) scale(${sc}) rotate(${Math.max(-12, Math.min(12, dx / 12))}deg)`;
   const under = document.elementFromPoint(e.clientX, e.clientY);
   document.querySelectorAll('.droph').forEach(x => x.classList.remove('droph'));
-  const hit = under && (DRAG.tgt ? under.closest('.enemy') : (under.closest('.enemy') || under.closest('.board') || under.closest('.field')));
+  const hit = under && (DRAG.tgt ? under.closest('.enemy') : under.closest(OWN_ZONE));
   if (hit) hit.classList.add('droph');
 }, { passive: false });
 function endDrag(e) {
@@ -437,9 +455,9 @@ function endDrag(e) {
   if (!was) return;
   DRAG.justEnded = true; setTimeout(() => DRAG.justEnded = false, 50);
   const under = e && e.type === 'pointerup' ? document.elementFromPoint(e.clientX, e.clientY) : null;
-  const en = under && under.closest('.enemy'), bd = under && (under.closest('.board') || under.closest('.field'));
+  const en = DRAG.tgt && under && under.closest('.enemy'), bd = !DRAG.tgt && under && under.closest(OWN_ZONE);
   const target = en ? +en.dataset.v : null;
-  if (en || (bd && !DRAG.tgt)) {
+  if (en || bd) {
     if (g) { g.style.transition = 'transform .18s ease-in, opacity .18s'; g.style.opacity = '0'; g.style.transform += ' scale(.4)'; setTimeout(() => g.remove(), 200); }
     if (kind === 'card') GAME.dispatch({ t: 'play', u, target });
     else if (kind === 'pot') GAME.dispatch({ t: 'potion', i: +u, target });
@@ -497,8 +515,7 @@ document.addEventListener('click', e => {
       if (b.prompt && b.prompt.kind === 'hand') { if (b.prompt.only.includes(uid)) GAME.dispatch({ t: 'answer', v: uid }); return; }
       if (u.sel === uid) { u.sel = null; render(); return; }
       if (!canPlay(S, p, uid)) { u.zoom = b.cards[uid]; render(); return; }
-      if (needsTarget(b.cards[uid])) { u.zoom = b.cards[uid]; u.zoomHint = 'Zum Ausspielen auf ein Monster ziehen'; render(); fxClass('h' + uid, 'nudge', 500); return; }
-      GAME.dispatch({ t: 'play', u: uid, target: null }); break;
+      u.zoom = b.cards[uid]; u.zoomHint = cardNeedsMonster(b.cards[uid]) ? 'Zum Ausspielen auf ein Monster ziehen' : 'Zum Ausspielen aufs Tableau ziehen'; render(); break;
     }
     case 'enemy': {
       const uid = +v; const b = p && p.cb; if (!b) return;

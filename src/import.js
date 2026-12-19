@@ -155,7 +155,7 @@ async function importMod(status, mod, M) {
     await cutFaces(await r.blob(), bySheet[url]); done += bySheet[url].length;
   }
   // Marker (Stärke, Schwäche, Verwundbar, Block, Gold) aus dem Mod
-  if (M.key === 'df') { const TOKENS = { str: '3b822e', vuln: 'aa75dd', block: 'd73e70', weak: 'cccbf7', gold: '14c55c' };
+  if (M.key === 'df') { const TOKENS = { str: '3b822e', vuln: 'aa75dd', block: 'd73e70', weak: 'cccbf7', gold: '14c55c', gold5: '43a753' };
   { const byG = {}; (function walk(list) { for (const o of list || []) { if (o.GUID) byG[o.GUID] = o; walk(o.ContainedObjects); } })(mod.ObjectStates);
     for (const k in TOKENS) { const o = byG[TOKENS[k]]; const u = o && o.CustomImage && o.CustomImage.ImageURL; if (!u) continue;
       try { const r = await fetch(cdnUrl(u)); if (!r.ok) continue; const img = await loadImage(await r.blob()); const tw = Math.min(160, img.width), th = Math.round(tw * img.height / img.width);
