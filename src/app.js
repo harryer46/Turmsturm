@@ -22,6 +22,7 @@ NET.onChange = () => render();
 
 /* ---------- Start ---------- */
 const FX = { prev: null, reduce: window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches };
+const CAR = { i: null, i0: 0, key: null };
 function newCode() { const a = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'; let s = ''; for (let i = 0; i < 5; i++) s += a[Math.floor(Math.random() * a.length)]; return s; }
 function startSolo() { GAME.mode = 'solo'; GAME.S = newGame((Math.random() * 2 ** 31) | 0); act(GAME.S, GAME.me, { t: 'join', name: GAME.name || 'Ich', ch: GAME.ch }); GAME.changed(); }
 function startHost(pw) { GAME.mode = 'host'; GAME.S = newGame((Math.random() * 2 ** 31) | 0); act(GAME.S, GAME.me, { t: 'join', name: GAME.name || 'Host', ch: GAME.ch }); netJoin(newCode(), pw, true); GAME.changed(); }
@@ -62,6 +63,20 @@ function dieFace(n) {
   return `<svg class="dieface" data-k="die" viewBox="0 0 100 100" aria-label="Würfel ${n}"><rect x="4" y="4" width="92" height="92" rx="18"/>${P.map(([x, y]) => `<circle cx="${x}" cy="${y}" r="9"/>`).join('')}</svg>`;
 }
 const COIN_POS = { _: [0.18, 0.615, 0.048, 0.05], HE: [0.66, 0.36, 0.034, 0.07] }; // Münzen auf dem Tableau: x0, y, Abstand, 2. Reihe
+// Helden-Icon: runder Ausschnitt aus dem Tableau-Bild (Gesicht/Figur), sonst Farbkreis mit Initiale
+const SPIRE_SVG = `<svg class="spire" viewBox="0 0 400 700" preserveAspectRatio="xMidYMax slice"><defs><linearGradient id="sk" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#0d0b16"/><stop offset=".6" stop-color="#2a1626"/><stop offset="1" stop-color="#4a2018"/></linearGradient>
+  <radialGradient id="gl" cx=".5" cy=".95" r=".6"><stop offset="0" stop-color="#ff8a3d" stop-opacity=".45"/><stop offset="1" stop-color="#ff8a3d" stop-opacity="0"/></radialGradient></defs>
+  <rect width="400" height="700" fill="url(#sk)"/><rect width="400" height="700" fill="url(#gl)"/>
+  <g fill="#c9b8ff" opacity=".55">${Array.from({ length: 40 }, (_, i) => `<circle cx="${(i * 97) % 400}" cy="${(i * 61) % 380}" r="${i % 4 ? 0.8 : 1.4}"/>`).join('')}</g>
+  <path d="M0 700 L0 560 L40 540 L70 570 L110 520 L150 560 L170 470 L185 470 L188 250 L180 250 L200 120 L220 250 L212 250 L215 470 L230 470 L250 560 L290 520 L330 570 L360 540 L400 560 L400 700Z" fill="#07060b"/>
+  <path d="M196 300h8v14h-8zM196 360h8v14h-8zM196 420h8v14h-8z" fill="#ffb35c" opacity=".85"/></svg>`;
+const HERO_FACE = { SB: [0.80, 0.38], IC: [0.80, 0.26], SI: [0.88, 0.32], DE: [0.90, 0.30], WA: [0.83, 0.22], HG: [0.80, 0.38], GU: [0.78, 0.26], HE: [0.84, 0.34] };
+function heroIcon(p, big) {
+  const cd = CHARS[p.ch], img = IMG['B_' + p.ch], f = HERO_FACE[p.ch] || [0.8, 0.35], bd = BOARDS[p.ch] || { ratio: 2 };
+  const w = 0.2, h = w * bd.ratio, px = Math.max(0, Math.min(100, (f[0] - w / 2) / (1 - w) * 100)), py = Math.max(0, Math.min(100, (f[1] - h / 2) / (1 - h) * 100));
+  const st = img ? `background-image:url(${img});background-size:${100 / w}% auto;background-position:${px.toFixed(1)}% ${py.toFixed(1)}%` : `background:${cd.color}`;
+  return `<span class="hicon ${big ? 'big' : ''}" style="--hc:${cd.color};${st}" title="${esc(p.name)} · ${esc(cd.label)}">${img ? '' : esc(cd.label[0])}</span>`;
+}
 function heroUI(p) { const h = HOOKS[p.ch]; return h && h.ui && GAME.S && p.cb ? h.ui(GAME.S, p) || {} : {}; }
 function boardHTML(p) {
   const b = p.cb, bd = BOARDS[p.ch], img = IMG['B_' + p.ch], ui = heroUI(p);
@@ -103,6 +118,7 @@ function render() {
   const snap = fxSnap();
   el.innerHTML = h + viewOverlay();
   fxPlay(snap);
+  initCarousel();
 }
 function topBar(extra) {
   const net = GAME.mode && GAME.mode !== 'solo' ? `<span class="net ${NET.peers.size ? 'on' : ''}">${GAME.mode === 'host' ? 'Host' : 'Gast'} · ${esc(NET.code)} · ${NET.peers.size + 1} online</span>` : '';
@@ -111,8 +127,12 @@ function topBar(extra) {
 function viewStart() {
   const sv = LS.get('ts_save', null); const nImg = Object.keys(IMG).length;
   const q = new URLSearchParams(location.search); const room = q.get('room') || '';
-  return `${topBar()}<main class="start">
-  <h1>Turmsturm</h1><p class="sub">Koop-Deckbuilder · Prototyp (Akt 1)</p>
+  return `${topBar()}<div class="spire-bg" aria-hidden="true">${SPIRE_SVG}<div class="embers">${Array.from({ length: 18 }, (_, i) => `<i style="left:${(i * 53) % 100}%;animation-delay:${(i * 0.7) % 6}s;animation-duration:${6 + (i % 5)}s"></i>`).join('')}</div></div>
+  <main class="start">
+  <div class="crest"><svg viewBox="0 0 120 120" aria-hidden="true"><defs><linearGradient id="cg" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#ffe9a8"/><stop offset=".55" stop-color="#e0a73e"/><stop offset="1" stop-color="#8a5a18"/></linearGradient></defs>
+    <path d="M60 6 L74 40 L70 40 L70 96 L80 104 L40 104 L50 96 L50 40 L46 40 Z" fill="url(#cg)" stroke="#3a2608" stroke-width="2.5"/><path d="M56 52h8v10h-8zM56 72h8v10h-8z" fill="#3a2608"/>
+    <path d="M18 92 Q60 70 102 92" fill="none" stroke="url(#cg)" stroke-width="5" stroke-linecap="round"/><circle cx="60" cy="30" r="5" fill="#fff3c4"/></svg></div>
+  <h1 class="title">Turmsturm</h1><div class="orn"><span></span>◆<span></span></div><p class="sub">Gemeinsam den Turm erklimmen</p>
   <label>Dein Name<input id="nm" maxlength="16" value="${esc(GAME.name)}" placeholder="Name"></label>
   <button class="big" data-a="solo">Allein spielen</button>
   ${IN_ARTIFACT ? '<p class="hint">Testversion in Claude: nur Allein-Modus mit Platzhaltern. Multiplayer und Bild-Import funktionieren erst in der veröffentlichten Version (GitHub Pages).</p>' : `<div class="box"><b>Gruppe hosten</b><label>Gruppen-Passwort<input id="hpw" type="password" placeholder="für deine Freunde"></label><button data-a="host">Raum erstellen</button></div>
@@ -221,8 +241,8 @@ function viewCombat() {
   return `${topBar(`${dieFace(cb.die)}<span class="rnd">R${cb.round}</span>`)}<main class="combat">
     <div class="party">${partyChips(pr && pr.kind === 'player')}</div>
     <div class="field">
-      ${shared.length ? `<div class="row allrow"><div class="rlab">Alle Reihen</div><div class="elist">${shared.map(enemyTile).join('')}</div></div>` : ''}
-      ${rows.map(r => r.list.length || r.i === myRow ? `<div class="row ${r.i === myRow ? 'mine' : 'other'}"><div class="rlab">${r.i === myRow ? 'Deine Reihe' : 'Reihe ' + esc(r.pl.name)}</div><div class="elist">${r.list.map(enemyTile).join('') || '<span class="hint">frei</span>'}</div></div>` : '').join('')}
+      ${shared.length ? `<div class="row allrow"><div class="rlab icons">${S.players.map(x => heroIcon(x)).join('')}</div><div class="elist">${shared.map(enemyTile).join('')}</div></div>` : ''}
+      ${rows.map(r => r.list.length || r.i === myRow ? `<div class="row ${r.i === myRow ? 'mine' : 'other'}"><div class="rlab icons">${heroIcon(r.pl, true)}${r.i === myRow ? '' : `<small>${esc(r.pl.name)}</small>`}</div><div class="elist">${r.list.map(enemyTile).join('') || '<span class="hint">frei</span>'}</div></div>` : '').join('')}
     </div>
     <div class="slimes">${slimes}</div>
     ${banner}${waiting}
@@ -255,7 +275,8 @@ function viewTasks() {
       h = `<h2>${esc(t.title)}</h2>${src}<div class="opts">${t.opts.map((o, i) => { const taken = t.diff && S.eventTaken && S.eventTaken[i]; return `<button class="opt" data-a="opt" data-v="${i}" ${taken ? 'disabled' : ''}>${o.length ? esc(o.map(oocText).join(' · ')) : 'Nichts tun'}${taken ? ' (vergeben)' : ''}</button>`; }).join('')}</div>${t.diff ? '<p class="hint">Jeder Spieler wählt eine andere Option.</p>' : ''}`;
       break;
     }
-    case 'pickCard': h = `<h2>${esc(t.title || 'Karte wählen')}</h2><div class="choose">${t.opts.map(id => cardHTML(id, { data: { a: 'take', v: id } })).join('')}</div><button data-a="skip">Überspringen</button>`; break;
+    case 'pickCard': h = `<h2>${esc(t.title || 'Karte wählen')}</h2>${t.opts.length ? `<div class="carousel" id="car">${t.opts.map((id, i) => `<div class="cslide" data-i="${i}">${cardHTML(id, { data: { a: 'carfocus', v: i, id } })}</div>`).join('')}</div>
+      <div class="cardots">${t.opts.map((_, i) => `<i data-i="${i}"></i>`).join('')}</div><button class="big" data-a="cartake">Diese Karte nehmen</button>` : ''}<button data-a="skip">Überspringen</button>`; break;
     case 'pickRelic': h = `<h2>${t.treasure ? '🎁 Schatz' : 'Relikt'}</h2><div class="choose">${t.opts.map(id => relicHTML(id, `data-a="take" data-v="${id}"`, 'big')).join('')}</div><button data-a="skip">Nicht nehmen${t.treasure ? ' (Saphir-Schlüssel, wenn alle verzichten)' : ''}</button>`; break;
     case 'pickPotion': h = `<h2>Trank</h2><div class="choose">${t.opts.map(id => potionHTML(id, '', 'big')).join('')}</div><button class="big" data-a="take">Nehmen</button> <button data-a="skip">Überspringen</button>`; break;
     case 'potionFull': h = `<h2>Kein Platz für den Trank</h2><div class="choose">${potionHTML(t.id, '', 'big')}</div><p>Gegen welchen tauschen?</p><div class="choose">${p.potions.map((id, i) => potionHTML(id, `data-a="swap" data-v="${i}"`, 'big')).join('')}</div><button data-a="skip">Verwerfen</button>`; break;
@@ -423,6 +444,8 @@ document.addEventListener('click', e => {
     case 'unsel': u.sel = null; render(); break;
     case 'end': GAME.dispatch({ t: 'end' }); break;
     case 'take': GAME.dispatch({ t: 'take', id: v }); break;
+    case 'carfocus': { const car = document.getElementById('car'); const sl = car && car.children[+v]; if (sl && +v !== CAR.i) sl.scrollIntoView({ behavior: 'smooth', inline: 'center', block: 'nearest' }); break; }
+    case 'cartake': { const t = me().tasks[0]; if (t && t.opts[CAR.i] != null) { CAR.i = null; GAME.dispatch({ t: 'take', id: t.opts[CAR.i0] }); } break; }
     case 'skip': GAME.dispatch({ t: 'skip' }); break;
     case 'heal': GAME.dispatch({ t: 'heal' }); break;
     case 'again': GAME.dispatch({ t: 'again' }); break;
@@ -510,4 +533,22 @@ function fxPlay(snap) {
     if (mine.energy > pm.energy) fxClass('cE', 'pulse', 500);
   }
   if (now.round !== prev.round) { fxBanner('Runde ' + now.round); fxClass('die', 'roll', 700); }
+}
+
+
+/* ---------- Belohnungs-Karussell: eine Karte groß, Nachbarn halb verdeckt, seitlich wischen ---------- */
+function initCarousel() {
+  const car = document.getElementById('car'); if (!car) { CAR.key = null; return; }
+  const t = me() && me().tasks[0]; const key = t ? JSON.stringify(t.opts) : '';
+  const slides = [...car.children];
+  const upd = () => { const r = car.getBoundingClientRect(), cx = r.left + r.width / 2; let best = 0, bd = 1e9;
+    slides.forEach((s, i) => { const b = s.getBoundingClientRect(), d = (b.left + b.width / 2 - cx) / b.width;
+      const a = Math.min(1, Math.abs(d)); s.style.transform = `scale(${1 - a * 0.22}) translateX(${-d * 12}%)`; s.style.zIndex = 10 - Math.round(a * 5); s.style.opacity = 1 - a * 0.35; s.style.filter = `brightness(${1 - a * 0.35})`;
+      if (Math.abs(d) < bd) { bd = Math.abs(d); best = i; } });
+    CAR.i = CAR.i0 = best; slides.forEach((s, i) => s.classList.toggle('focus', i === best));
+    document.querySelectorAll('.cardots i').forEach((d, i) => d.classList.toggle('on', i === best)); };
+  car.addEventListener('scroll', () => requestAnimationFrame(upd), { passive: true });
+  if (CAR.key !== key) { CAR.key = key; CAR.i0 = Math.floor((slides.length - 1) / 2); }
+  const s0 = slides[CAR.i0] || slides[0]; if (s0) car.scrollLeft = s0.offsetLeft - (car.clientWidth - s0.offsetWidth) / 2;
+  upd();
 }
