@@ -161,12 +161,11 @@ const HERO_LIST = [
 function heroPicker(S) {
   const me = S.players.find(p => p.id === GAME.me); if (!me) return '';
   const taken = {}; S.players.forEach(p => { if (p.id !== GAME.me) taken[p.ch] = p.name; });
-  return `<div class="box"><b>Held wählen</b><div class="heroes">${HERO_LIST.map(h => {
+  return `<div class="heroes tabl">${HERO_LIST.map(h => {
     const cd = CHARS[h.ch], ok = !!cd, sel = me.ch === h.ch, img = IMG['B_' + h.ch];
-    const label = cd ? cd.label : h.label, blurb = cd ? (cd.blurb || `${cd.hp} LP`) : h.blurb;
-    return `<button class="hero ${sel ? 'sel' : ''}" ${ok ? `data-a="hero" data-v="${h.ch}"` : 'disabled'} style="--hc:${cd ? cd.color : '#666'}">
-      ${img ? `<img src="${img}" alt="">` : `<span class="hph">${esc(label[0])}</span>`}
-      <b>${esc(label)}</b><small>${esc(blurb)}</small>${ok ? '' : '<em>in Arbeit</em>'}${taken[h.ch] ? `<em>auch: ${esc(taken[h.ch])}</em>` : ''}</button>`; }).join('')}</div></div>`;
+    const label = cd ? cd.label : h.label;
+    return `<button class="hero ${sel ? 'sel' : ''} ${img ? 'img' : ''}" ${ok ? `data-a="hero" data-v="${h.ch}"` : 'disabled'} style="--hc:${cd ? cd.color : '#666'}" aria-label="${esc(label)}">
+      ${img ? `<img src="${img}" alt="">` : `<span class="hph">${esc(label)}</span>`}${taken[h.ch] ? `<em>${esc(taken[h.ch])}</em>` : ''}</button>`; }).join('')}</div>`;
 }
 const NODE = { enc: ['⚔', 'Kampf'], elite: ['💀', 'Elite'], rest: ['🔥', 'Rast'], boss: ['👑', 'Boss'], event: ['❓', 'Ereignis'], shop: ['💰', 'Händler'], treasure: ['🎁', 'Schatz'] };
 function viewMap() {
