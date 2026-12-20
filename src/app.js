@@ -136,21 +136,49 @@ function topBar(extra) {
   const net = GAME.mode && GAME.mode !== 'solo' ? `<span class="net ${NET.peers.size ? 'on' : ''}">${GAME.mode === 'host' ? 'Host' : 'Gast'} · ${esc(NET.code)} · ${NET.peers.size + 1} online</span>` : '';
   return `<header><span class="logo">Turmsturm</span>${net}${extra || ''}<span class="grow"></span><button data-a="panel" data-v="menu" class="ic">☰</button></header>`;
 }
+// Tinten-Symbole im Stil der Plan-Tafel (selbst gezeichnet)
+const INK = {
+  enc: '<path d="M-7 -2a7 7 0 0 1 14 0v4a7 7 0 0 1-14 0z" /><path d="M-7-3-10-9M7-3l3-6" stroke-width="2.4" fill="none"/><circle cx="-3" cy="0" r="1.8" fill="#e9e3d3"/><circle cx="3" cy="0" r="1.8" fill="#e9e3d3"/><path d="M-3 4h6" stroke="#e9e3d3" stroke-width="1.6"/>',
+  q: '<path d="M-4-5a4.5 4.5 0 1 1 6 4.2c-1.6.8-2 1.6-2 3.3" fill="none" stroke-width="3" stroke-linecap="round"/><circle cx="0" cy="8" r="2"/>',
+  fire: '<path d="M0-9c3 4 6 6 6 10a6 6 0 0 1-12 0c0-3 2-4 3-7 1 2 1 3 3 4 0-3-1-5 0-7z"/><path d="M-8 9h16" stroke-width="2.6" stroke-linecap="round"/>',
+  chest: '<rect x="-8" y="-5" width="16" height="12" rx="2"/><path d="M-8 0h16" stroke="#e9e3d3" stroke-width="1.6"/><rect x="-2" y="-2" width="4" height="5" fill="#e9e3d3"/>',
+  elite: '<path d="M-7-2a7 7 0 0 1 14 0v4a7 7 0 0 1-14 0z"/><path d="M-6-4c-5-1-6-6-4-9M6-4c5-1 6-6 4-9" fill="none" stroke-width="2.6"/><path d="M-4 0l2 1M4 0l-2 1" stroke="#e9e3d3" stroke-width="1.8"/><path d="M-3 5h6" stroke="#e9e3d3" stroke-width="1.6"/>',
+};
+function inkPath() { // gestrichelter Weg mit Feldern wie auf der Tafel
+  const N = [[24, 48, 'enc'], [78, 26, 'q'], [132, 52, 'dark'], [186, 30, 'chest'], [240, 54, 'light'], [294, 28, 'elite'], [348, 50, 'fire']];
+  const d = N.map(([x, y], i) => (i ? 'L' : 'M') + x + ' ' + y).join(' ');
+  return `<svg class="inkpath" viewBox="0 0 372 76" aria-hidden="true"><path d="${d}" fill="none" stroke="#4a4a44" stroke-width="2.2" stroke-dasharray="6 5"/>
+    ${N.map(([x, y, t]) => t === 'dark' || t === 'light' ? `<circle cx="${x}" cy="${y}" r="13" fill="${t === 'dark' ? '#a9a69c' : '#e6e1d4'}" stroke="#55534c" stroke-width="1.6" stroke-dasharray="4 3"/>` : `<g transform="translate(${x} ${y})" fill="#1c3448" stroke="#1c3448">${INK[t]}</g>`).join('')}</svg>`;
+}
+function inkCrest() { // Turm mit gekreuzten Schwertern in Tinte
+  return `<svg class="inkcrest" viewBox="0 0 160 120" aria-hidden="true"><g fill="none" stroke="#1c3448" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M22 108 128 14M30 98l-10-10M118 22l12-10 6 6-10 12" /><path d="M138 108 32 14M130 98l10-10M42 22 30 12l-6 6 10 12"/></g>
+    <path d="M80 8 92 28H88V96l8 8H64l8-8V28h-4z" fill="#1c3448"/><path d="M76 40h8v10h-8zM76 64h8v10h-8z" fill="#e9e3d3"/><path d="M66 28h28" stroke="#1c3448" stroke-width="3"/>
+    <path d="M72 18h16M80 2v6" stroke="#1c3448" stroke-width="2.4" stroke-linecap="round"/></svg>`;
+}
 function viewStart() {
   const sv = LS.get('ts_save', null); const nImg = Object.keys(IMG).length;
   const q = new URLSearchParams(location.search); const room = q.get('room') || '';
-  return `${topBar()}<div class="spire-bg" aria-hidden="true">${SPIRE_SVG}<div class="embers">${Array.from({ length: 18 }, (_, i) => `<i style="left:${(i * 53) % 100}%;animation-delay:${(i * 0.7) % 6}s;animation-duration:${6 + (i % 5)}s"></i>`).join('')}</div></div>
-  <main class="start">
-  <div class="crest"><svg viewBox="0 0 120 120" aria-hidden="true"><defs><linearGradient id="cg" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#ffe9a8"/><stop offset=".55" stop-color="#e0a73e"/><stop offset="1" stop-color="#8a5a18"/></linearGradient></defs>
-    <path d="M60 6 L74 40 L70 40 L70 96 L80 104 L40 104 L50 96 L50 40 L46 40 Z" fill="url(#cg)" stroke="#3a2608" stroke-width="2.5"/><path d="M56 52h8v10h-8zM56 72h8v10h-8z" fill="#3a2608"/>
-    <path d="M18 92 Q60 70 102 92" fill="none" stroke="url(#cg)" stroke-width="5" stroke-linecap="round"/><circle cx="60" cy="30" r="5" fill="#fff3c4"/></svg></div>
-  <h1 class="title">Turmsturm</h1><div class="orn"><span></span>◆<span></span></div><p class="sub">Gemeinsam den Turm erklimmen</p>
-  <label>Dein Name<input id="nm" maxlength="16" value="${esc(GAME.name)}" placeholder="Name"></label>
-  <button class="big" data-a="solo">Allein spielen</button>
-  ${IN_ARTIFACT ? '<p class="hint">Testversion in Claude: nur Allein-Modus mit Platzhaltern. Multiplayer und Bild-Import funktionieren erst in der veröffentlichten Version (GitHub Pages).</p>' : `<div class="box"><b>Gruppe hosten</b><label>Gruppen-Passwort<input id="hpw" type="password" placeholder="für deine Freunde"></label><button data-a="host">Raum erstellen</button></div>
-  <div class="box"><b>Beitreten</b><label>Raum-Code<input id="jc" maxlength="5" value="${esc(room)}" placeholder="z. B. K7Q2M" style="text-transform:uppercase"></label><label>Passwort<input id="jpw" type="password"></label><button data-a="join">Beitreten</button></div>`}
-  ${sv && sv.S && sv.mode !== 'guest' && sv.S.phase !== 'lobby' ? `<button data-a="resume">Letztes Spiel fortsetzen</button>` : ''}
-  <p class="hint">Bilder: ${nImg ? `${nImg} importiert ✓` : 'Platzhalter – im Menü ☰ „Bilder importieren“'}</p></main>`;
+  const resume = sv && sv.S && sv.mode !== 'guest' && sv.S.phase !== 'lobby';
+  return `${topBar()}<div class="table-bg" aria-hidden="true"></div>
+  <main class="start sheetwrap"><div class="sheet">
+    <i class="corner tl"></i><i class="corner tr"></i><i class="corner bl"></i><i class="corner br"></i>
+    <section class="sleft">
+      <div class="ribbon"><span>Turmsturm</span></div>
+      ${inkCrest()}
+      <p class="sub">Gemeinsam den Turm erklimmen</p>
+      ${inkPath()}
+      <label class="ink">Dein Name<input id="nm" maxlength="16" value="${esc(GAME.name)}" placeholder="Name"></label>
+      <button class="cardbtn" data-a="solo">Allein spielen</button>
+      ${resume ? `<button class="inkbtn" data-a="resume">Letztes Spiel fortsetzen</button>` : ''}
+    </section>
+    <section class="sright">
+    ${IN_ARTIFACT ? '<p class="hint">Testversion in Claude: nur Allein-Modus mit Platzhaltern. Multiplayer und Bild-Import funktionieren erst in der veröffentlichten Version (GitHub Pages).</p>' : `
+      <div class="inkbox"><h3>Gruppe hosten</h3><label class="ink">Gruppen-Passwort<input id="hpw" type="password" placeholder="für deine Freunde"></label><button class="cardbtn small" data-a="host">Raum erstellen</button></div>
+      <div class="inkbox"><h3>Beitreten</h3><div class="join2"><label class="ink">Raum-Code<input id="jc" maxlength="5" value="${esc(room)}" placeholder="K7Q2M" style="text-transform:uppercase"></label><label class="ink">Passwort<input id="jpw" type="password"></label></div><button class="cardbtn small" data-a="join">Beitreten</button></div>`}
+      <p class="imgstate">${nImg ? `Bilder bereit ✓` : 'Noch keine Bilder – Menü ☰ „Bilder importieren“'}</p>
+    </section>
+  </div></main>`;
 }
 function viewWaiting() { return `${topBar()}<main class="start"><h2>Verbinde mit Raum ${esc(NET.code)} …</h2><p>${esc(NET.status)}</p><p class="hint">Falsches Passwort = keine Verbindung.</p><button data-a="leave">Abbrechen</button></main>`; }
 function viewLobby() {
