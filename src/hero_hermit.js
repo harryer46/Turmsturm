@@ -80,7 +80,7 @@
   rr(14, { t: 'P', c: 1, pw: { smokingBarrel: 3 } }, { pw: { smokingBarrel: 4 } });
   rr(15, { t: 'P', c: 2, pw: { combo: 2 } }, { pw: { combo: 3 } });
 
-  CHARS.HE = { label: 'Revolverheld', hp: 9, energy: 3, maxBlock: 10, color: '#d2691e', blurb: '9 LP · Kammer laden · Volltreffer & Schnellfeuer',
+  CHARS.HE = { label: 'Revolverheld', hp: 9, energy: 3, maxBlock: 20, color: '#d2691e', blurb: '9 LP · Kammer laden · Volltreffer & Schnellfeuer',
     start: [E('draw', 1), load(1)], starter: idRange('37', 11), reward: idRange('47', 62), rare: idRange('86', 16) };
   BOARDS.HE = { mod: 'df', guid: '63f2c4', ratio: 2398 / 1205, energy: { x0: 0.0629, dx: 0.0513, y: 0.295, min: 0, max: 6 },
     block: { x0: 0.0629, dx: 0.0513, y: 0.58, min: 0, max: 10 }, hp: { x0: 0.0635, dx: 0.0641, y: 0.863, min: 1, max: 9 }, chamber: [[0.176, 0.03], [0.498, 0.03]] };

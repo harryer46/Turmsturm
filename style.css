@@ -610,3 +610,4 @@ label.ink input:focus{outline:none;background:rgba(255,252,240,.85);box-shadow:0
 .enemy .otok{gap:2px 4px;left:6%;right:6%;top:8%}
 .nspot.taken{background:rgba(0,0,0,.55);cursor:not-allowed}
 .nspot.taken::after{content:'✕';position:absolute;right:6%;top:50%;transform:translateY(-50%);color:#e74c3c;font-weight:900;font-size:20px}
+body.drag-aoe .row.mine,body.drag-aoe .row.allrow{outline:2px dashed rgba(231,76,60,.7);outline-offset:3px;border-radius:12px}

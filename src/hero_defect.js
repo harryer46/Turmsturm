@@ -77,7 +77,7 @@
     { e: [E('cardToHandFrom', 0, { pile: 'draw', why: 'Karte aus dem Nachziehstapel suchen' }), E('cardToHandFrom', 0, { pile: 'draw', why: 'Zweite Karte suchen' }), E('shuffleDraw', 0)] });
   rr(14, { t: 'P', c: 1, pw: { darkPlus: 3 } }, { pw: { darkPlus: 5 } });
 
-  CHARS.DE = { label: 'Automat', hp: 9, energy: 3, maxBlock: 10, color: '#2f7fd1', blurb: '9 LP · Kampfstart: Blitzkugel · Kugeln',
+  CHARS.DE = { label: 'Automat', hp: 9, energy: 3, maxBlock: 20, color: '#2f7fd1', blurb: '9 LP · Kampfstart: Blitzkugel · Kugeln',
     start: [ch('L')], starter: idRange('2256', 10), reward: idRange('3046', 66), rare: idRange('3070', 15) };
   BOARDS.DE = { mod: 'base', guid: 'b293d2', ratio: 2398 / 1205, energy: { x0: 0.0619, dx: 0.0512, y: 0.194, min: 0, max: 6 },
     block: { x0: 0.0619, dx: 0.0512, y: 0.495, min: 0, max: 10 }, hp: { x0: 0.0636, dx: 0.0641, y: 0.80, min: 1, max: 9 },

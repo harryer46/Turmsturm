@@ -89,7 +89,7 @@
     .forEach(([i, e]) => { g2(i, e); g2(i + 1, e); });
   g2(16, [vig(), E('noMorePlays', 0)]); g2(17, [E('blockPerGemInHand', 1)]); g2(20, [E('exhaustHandOpt', 3)]); g2(21, [E('cleanseAny', 0)]); g2(22, [E('freePowerNext', 1)]); g2(23, [E('dmgIfGem', 2)]);
 
-  CHARS.GU = { label: 'Wächter-Golem', hp: 9, energy: 3, maxBlock: 10, color: '#c98a2b', blurb: '9 LP · Angriffs-/Verteidigungsmodus · Edelsteine',
+  CHARS.GU = { label: 'Wächter-Golem', hp: 9, energy: 3, maxBlock: 20, color: '#c98a2b', blurb: '9 LP · Angriffs-/Verteidigungsmodus · Edelsteine',
     starter: idRange('19', 10), reward: idRange('02', 62), rare: idRange('17', 16) };
   BOARDS.GU = { mod: 'df', guid: '9ee996', ratio: 2398 / 1205, energy: { x0: 0.0619, dx: 0.0512, y: 0.194, min: 0, max: 6 },
     block: { x0: 0.0619, dx: 0.0512, y: 0.495, min: 0, max: 10 }, hp: { x0: 0.0636, dx: 0.0641, y: 0.80, min: 1, max: 9 },

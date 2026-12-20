@@ -87,6 +87,11 @@ function heroIcon(p, big) {
   return `<span class="hicon ${big ? 'big' : ''}" style="--hc:${cd.color};${st}" title="${esc(p.name)} · ${esc(cd.label)}">${img ? '' : esc(cd.label[0])}</span>`;
 }
 function heroUI(p) { const h = HOOKS[p.ch]; try { return h && h.ui && GAME.S && p.cb ? h.ui(GAME.S, p) || {} : {}; } catch (e) { return {}; } }
+function blockCubes(bd, v) { // Block bis 20: über dem Leisten-Ende liegt ein Würfel auf dem Höchstwert, der zweite zeigt den Rest
+  const t = bd.block, at = x => { const c = Math.max(t.min, Math.min(t.max, x)); return [t.x0 + (c - t.min) * t.dx, t.y]; };
+  if (v <= t.max) { const k = at(v); return cubeAt('block', k[0], k[1], '9%', 'cB'); }
+  const a = at(t.max), r = at(v - t.max); return cubeAt('block', a[0], a[1], '9%', 'cB2') + cubeAt('block', r[0], r[1], '9%', 'cB');
+}
 function boardHTML(p, outside) {
   const b = p.cb, bd = BOARDS[p.ch], img = IMG['B_' + p.ch], ui = heroUI(p);
   // Gold wie am Tisch: 5er-Münzen + Einzelmünzen (Bilder aus dem Import)
@@ -98,7 +103,7 @@ function boardHTML(p, outside) {
   const pos = (t, v) => { const c = Math.max(t.min, Math.min(t.max, v)); return [t.x0 + (c - t.min) * t.dx, t.y]; };
   if (img && bd) {
     const e = pos(bd.energy, b.energy), k = pos(bd.block, b.block), h = pos(bd.hp, p.hp);
-    return `<div class="board" ${outside ? '' : 'data-k="board"'} style="aspect-ratio:${bd.ratio}"><img class="bimg" src="${img}" alt="">${outside ? '' : cubeAt('energy', e[0], e[1], '9%', 'cE') + cubeAt('block', k[0], k[1], '9%', 'cB')}${p.hp > 0 ? cubeAt('hp', h[0], h[1], '9%', 'cH') : ''}${coins}${marks}<div class="otok">${statusBadges({ str: b.str + b.tmpStr, weak: b.weak, vuln: b.vuln })}</div></div>`;
+    return `<div class="board" ${outside ? '' : 'data-k="board"'} style="aspect-ratio:${bd.ratio}"><img class="bimg" src="${img}" alt="">${outside ? '' : cubeAt('energy', e[0], e[1], '9%', 'cE') + blockCubes(bd, b.block)}${p.hp > 0 ? cubeAt('hp', h[0], h[1], '9%', 'cH') : ''}${coins}${marks}<div class="otok">${statusBadges({ str: b.str + b.tmpStr, weak: b.weak, vuln: b.vuln })}</div></div>`;
   }
   const cd = CHARS[p.ch];
   return `<div class="board own" data-k="board">${trackHTML('⚡', 0, 6, b.energy, 'energy', 'cE')}${trackHTML('🛡', 0, hasPw(p, 'barricade') || b.f.cap20 ? 20 : cd.maxBlock, b.block, 'block', 'cB')}${trackHTML('❤', 1, p.maxHp, p.hp, 'hp', 'cH')}</div>`;
@@ -286,6 +291,7 @@ function partyChips(pickable) {
 function deckButton() { return deckStack(me()); }
 
 function cardNeedsMonster(id) { return needsTarget(id) || CARDS[id].t === 'A'; }
+function cardIsAoe(id) { const d = CARDS[id]; return d.t === 'A' && !needsTarget(id); } // Flächenangriff: trifft die ganze eigene Reihe
 const OWN_ZONE = '.board, .me, .slimes';
 function effNeedsTarget(effs) { return (effs || []).some(e => ['dmg', 'hits', 'weak', 'vuln', 'dmgPerSlime', 'poison'].includes(e.k)); }
 function itemTarget(kind, id) { return effNeedsTarget(kind === 'pot' ? POTIONS[id].a : (RELICS[id].once || {}).a); }
@@ -500,26 +506,28 @@ document.addEventListener('pointermove', e => {
     const r = DRAG.el.getBoundingClientRect(), g = DRAG.el.cloneNode(true); g.className += ' dragghost';
     Object.assign(g.style, { width: r.width + 'px', height: r.height + 'px', left: r.left + 'px', top: r.top + 'px' });
     DRAG.r = r; DRAG.ghost = g; document.body.appendChild(g); DRAG.el.classList.add('dragging');
-    DRAG.tgt = dragNeedsTarget(); document.body.classList.add(DRAG.tgt ? 'drag-enemy' : 'drag-board');
+    DRAG.tgt = dragNeedsTarget(); DRAG.aoe = DRAG.kind === 'card' && cardIsAoe(me().cb.cards[DRAG.u]); document.body.classList.add(DRAG.tgt ? 'drag-enemy' : 'drag-board'); if (DRAG.aoe) document.body.classList.add('drag-aoe');
   }
   e.preventDefault();
   const sc = DRAG.kind === 'card' ? .85 : 1.6;
   DRAG.ghost.style.transform = `translate(${dx}px,${dy}px) scale(${sc}) rotate(${Math.max(-12, Math.min(12, dx / 12))}deg)`;
   const under = document.elementFromPoint(e.clientX, e.clientY);
   document.querySelectorAll('.droph').forEach(x => x.classList.remove('droph'));
-  const hit = under && (DRAG.tgt ? under.closest('.enemy') : under.closest(OWN_ZONE));
-  if (hit) hit.classList.add('droph');
-  const hk = hit && DRAG.tgt ? hit.dataset.k : null; if (hk !== DRAG.pvk) { DRAG.pvk = hk; dragPreview(hk ? hit : null); }
+  const hit = under && (DRAG.tgt ? (under.closest('.enemy') || (DRAG.aoe && (under.closest('.row.mine') || under.closest('.row.allrow') || under.closest('.field')))) : under.closest(OWN_ZONE));
+  if (hit && DRAG.aoe) document.querySelectorAll('#app .row.mine .enemy, #app .row.allrow .enemy').forEach(x => x.classList.add('droph')); // ganze Reihe leuchtet
+  else if (hit) hit.classList.add('droph');
+  const hk = hit && DRAG.tgt ? (hit.dataset.k || 'row') : null; if (hk !== DRAG.pvk) { DRAG.pvk = hk; dragPreview(hk ? (hit.classList.contains('enemy') ? hit : document.querySelector('#app .row.mine .enemy, #app .row.allrow .enemy')) : null); }
 }, { passive: false });
 function endDrag(e) {
   if (DRAG.el == null) return; const was = DRAG.on, u = DRAG.u, kind = DRAG.kind;
-  document.body.classList.remove('drag-enemy', 'drag-board'); document.querySelectorAll('.droph').forEach(x => x.classList.remove('droph'));
+  document.body.classList.remove('drag-enemy', 'drag-board', 'drag-aoe'); document.querySelectorAll('.droph').forEach(x => x.classList.remove('droph'));
   if (DRAG.el) DRAG.el.classList.remove('dragging'); DRAG.pvk = null; dragPreview(null);
   const g = DRAG.ghost; DRAG.el = null; DRAG.ghost = null; DRAG.on = false;
   if (!was) return;
   DRAG.justEnded = true; setTimeout(() => DRAG.justEnded = false, 50);
   const under = e && e.type === 'pointerup' ? document.elementFromPoint(e.clientX, e.clientY) : null;
-  const en = DRAG.tgt && under && under.closest('.enemy'), bd = !DRAG.tgt && under && under.closest(OWN_ZONE);
+  let en = DRAG.tgt && under && under.closest('.enemy'), bd = !DRAG.tgt && under && under.closest(OWN_ZONE);
+  if (!en && DRAG.aoe && under && (under.closest('.row.mine') || under.closest('.row.allrow') || under.closest('.field'))) en = document.querySelector('#app .row.mine .enemy, #app .row.allrow .enemy'); // Flächenangriff auf die Reihe
   const target = en ? +en.dataset.v : null;
   if (en || bd) {
     if (g) { g.style.transition = 'transform .18s ease-in, opacity .18s'; g.style.opacity = '0'; g.style.transform += ' scale(.4)'; setTimeout(() => g.remove(), 200); }
@@ -588,7 +596,7 @@ document.addEventListener('click', e => {
       if (b.prompt && b.prompt.kind === 'hand') { if (b.prompt.only.includes(uid)) GAME.dispatch({ t: 'answer', v: uid }); return; }
       if (u.sel === uid) { u.sel = null; render(); return; }
       if (!canPlay(S, p, uid)) { u.zoom = b.cards[uid]; render(); return; }
-      u.zoom = b.cards[uid]; u.zoomHint = cardNeedsMonster(b.cards[uid]) ? 'Zum Ausspielen auf ein Monster ziehen' : 'Zum Ausspielen aufs Tableau ziehen'; render(); break;
+      u.zoom = b.cards[uid]; u.zoomHint = cardIsAoe(b.cards[uid]) ? 'Zum Ausspielen auf deine Monsterreihe ziehen – trifft alle' : cardNeedsMonster(b.cards[uid]) ? 'Zum Ausspielen auf ein Monster ziehen' : 'Zum Ausspielen aufs Tableau ziehen'; render(); break;
     }
     case 'enemy': {
       const uid = +v; const b = p && p.cb; if (!b) return;

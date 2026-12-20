@@ -79,7 +79,7 @@
   rr(13, { t: 'S', c: 3, exhaust: 1, e: [E('omni', 0)] }, { c: 2 });
   rr(14, { t: 'P', c: 'X', pw: {}, e: [E('blade', 1)] }, { e: [E('blade', 2)] });
 
-  CHARS.WA = { label: 'Seherin', hp: 9, energy: 3, maxBlock: 10, color: '#7d4bc4', blurb: '9 LP · Kampfstart: 1 Wunder · Ruhe & Zorn',
+  CHARS.WA = { label: 'Seherin', hp: 9, energy: 3, maxBlock: 20, color: '#7d4bc4', blurb: '9 LP · Kampfstart: 1 Wunder · Ruhe & Zorn',
     start: [mir(1)], starter: idRange('2192', 10), reward: idRange('3160', 60), rare: idRange('3161', 15) };
   BOARDS.WA = { mod: 'base', guid: '60b3de', ratio: 2398 / 1205, energy: { x0: 0.0619, dx: 0.0512, y: 0.194, min: 0, max: 6 },
     block: { x0: 0.0619, dx: 0.0512, y: 0.495, min: 0, max: 10 }, hp: { x0: 0.0636, dx: 0.0641, y: 0.80, min: 1, max: 9 },
@@ -93,8 +93,8 @@
   const miracles = p => p.cb.miracles || 0;
   Object.assign(EXT, {
     stance(S, p, it, e) { enter(S, p, e.s); return true; },
-    miracle(S, p, it, e, b) { b.miracles = miracles(p) + e.n; return true; },
-    miracleX(S, p, it, e, b, ctx) { b.miracles = miracles(p) + (ctx.x || 0) + e.n; return true; },
+    miracle(S, p, it, e, b) { b.miracles = Math.min(5, miracles(p) + e.n); return true; }, // Regel: höchstens 5 Wunder
+    miracleX(S, p, it, e, b, ctx) { b.miracles = Math.min(5, miracles(p) + (ctx.x || 0) + e.n); return true; },
     ifStance(S, p, it, e, b, ctx) { const l = (b.stance || 'neutral') === e.s ? e.then : e.else; if (l) queue2front(p, l, ctx); return true; },
     dmgPerMiracle(S, p, it, e) { it.e = { k: 'dmg', n: e.n + e.per * miracles(p) }; return doEffect(S, p, it); },
     blockPerMiracle(S, p, it, e) { blockFromCard(S, p, e.n * miracles(p)); return true; },

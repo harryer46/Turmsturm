@@ -77,13 +77,13 @@
   rr(13, { t: 'P', c: 1, pw: { discardBlock: 1 } }, { c: 0 });
   rr(14, { t: 'S', c: 'X', exhaust: 1, e: [E('doppel', 0)] }, { exhaust: 0 });
 
-  CHARS.SI = { label: 'Giftklinge', hp: 9, energy: 3, maxBlock: 10, color: '#2e8b57', blurb: '9 LP · Kampfstart: 2 ziehen · Messer & Gift',
+  CHARS.SI = { label: 'Giftklinge', hp: 9, energy: 3, maxBlock: 20, color: '#2e8b57', blurb: '9 LP · Kampfstart: 2 ziehen · Messer & Gift',
     start: [E('draw', 2)], starter: idRange('2195', 12), reward: idRange('3067', 60), rare: idRange('3069', 15) };
   BOARDS.SI = { mod: 'base', guid: '9ee996', ratio: 2398 / 1205, energy: { x0: 0.0619, dx: 0.0512, y: 0.194, min: 0, max: 6 },
     block: { x0: 0.0619, dx: 0.0512, y: 0.495, min: 0, max: 10 }, hp: { x0: 0.0636, dx: 0.0641, y: 0.80, min: 1, max: 9 } };
 
   Object.assign(EXT, {
-    shiv(S, p, it, e, b) { for (let i = 0; i < e.n; i++) { const u = S.uid++; b.cards[u] = 'X_SHIV'; b.hand.push(u); } return true; },
+    shiv(S, p, it, e, b) { const have = [...b.hand, ...b.draw, ...b.disc].filter(u => b.cards[u] === 'X_SHIV').length; for (let i = 0; i < Math.min(e.n, 5 - have); i++) { const u = S.uid++; b.cards[u] = 'X_SHIV'; b.hand.push(u); } return true; }, // Regel: höchstens 5 Wurfmesser
     gamble(S, p, it, e, b, ctx) { const h = b.hand.filter(u => u !== ctx.src); b.hand = b.hand.filter(u => u === ctx.src); h.forEach(u => { b.disc.push(u); discarded(S, p, u); }); drawCards(S, p, h.length); return true; },
     poisonMult(S, p, it, e, b, ctx) { const t = pickTarget(S, p, it, ctx, 'Gift vervielfachen bei …'); if (!t) return false; if (!t.none) t.poison = Math.min(30, (t.poison || 0) * e.n); return true; },
     escapePlan(S, p, it, e, b) { const before = b.hand.length; drawCards(S, p, 1); const u = b.hand[b.hand.length - 1]; if (b.hand.length > before && C(b.cards[u]).t === 'S') blockFromCard(S, p, e.n); return true; },

@@ -79,7 +79,7 @@
   rr(14, { t: 'A', c: 3, e: [E('hits', [4, 4]), E('exhaustHandAll', 0)] }, { e: [E('hits', [6, 6]), E('exhaustHandAll', 0)] });
   rr(15, { t: 'S', c: 1, exhaust: 1, e: [E('exhToTop', 2)] }, { e: [E('exhToTop', 3)] });
 
-  CHARS.HG = { label: 'Geisterflamme', hp: 9, energy: 3, maxBlock: 10, color: '#3bbf6a', blurb: '9 LP · Hitzerad 1–6 · Geisterflammen',
+  CHARS.HG = { label: 'Geisterflamme', hp: 9, energy: 3, maxBlock: 20, color: '#3bbf6a', blurb: '9 LP · Hitzerad 1–6 · Geisterflammen',
     start: [fl()], starter: idRange('30', 10), reward: idRange('21', 61), rare: idRange('16', 16) };
   BOARDS.HG = { mod: 'df', guid: 'b293d2', ratio: 2398 / 1205, energy: { x0: 0.0619, dx: 0.0512, y: 0.194, min: 0, max: 6 },
     block: { x0: 0.0619, dx: 0.0512, y: 0.495, min: 0, max: 10 }, hp: { x0: 0.0636, dx: 0.0641, y: 0.80, min: 1, max: 9 },

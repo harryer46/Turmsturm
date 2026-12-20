@@ -421,8 +421,10 @@ function attack(S, p, t, hits, ctx, aoe) {
   if (!s) bonus += hook('attackBonus', S, p, ctx, t) || 0;
   for (const h of hits) {
     if (t.hp <= 0 || t.gone) break;
-    let d = Math.max(0, h + bonus - (!s && b.weak ? 1 : 0));
-    if (t.vuln) d *= 2;
+    // Regel: Schwäche −1 je Treffer, Verwundbar verdoppelt (Stärke zuerst). Schwach gegen Verwundbar: beides entfällt.
+    const w = !s && b.weak > 0, v = t.vuln > 0; let d = h + bonus;
+    if (w && !v) d -= 1; else if (v && !w) d *= 2;
+    d = Math.max(0, d);
     damageEnemy(S, p, t, d, true);
   }
   if (!s) hook('afterAttack', S, p, t, ctx);
@@ -431,8 +433,8 @@ function attack(S, p, t, hits, ctx, aoe) {
   if (ctx.onKill && (t.hp <= 0 || t.gone)) queue2front(p, ctx.onKill, ctx);
 }
 function consumeAttackTokens(p, ctx) { if (ctx.slime == null && p.cb.weak && !ctx.weakUsed) { p.cb.weak--; ctx.weakUsed = 1; } }
-function damageEnemy(S, p, t, d, isAttack) {
-  const blk = Math.min(t.block, d); t.block -= blk; d -= blk;
+function damageEnemy(S, p, t, d, isAttack, ignoreBlock) {
+  if (!ignoreBlock) { const blk = Math.min(t.block, d); t.block -= blk; d -= blk; }
   t.hp = Math.max(0, t.hp - d);
   const pas = EN[t.id].pas || {};
   if (d > 0 && pas.curl && !t.curl && t.hp > 0) { t.curl = true; t.block += pas.curl; }
@@ -557,6 +559,9 @@ function finishTurn(S, p) {
 /* ---------- Gegnerzug ---------- */
 function enemyTurn(S) {
   const cb = S.combat; if (!cb || cb.over) return;
+  // Ende des Spielerzugs: Gift wirkt (ignoriert Block, Marker bleiben liegen)
+  aliveEnemies(S).forEach(e => { if (e.poison) damageEnemy(S, null, e, e.poison, false, true); });
+  if (checkEnd(S)) return;
   aliveEnemies(S).forEach(e => e.block = 0);
   const order = aliveEnemies(S).slice().sort((a, b) => (a.all - b.all) || ((EN[a.id].pas || {}).last ? 1 : 0) - ((EN[b.id].pas || {}).last ? 1 : 0) || a.row - b.row);
   for (const e of order) {
@@ -565,12 +570,9 @@ function enemyTurn(S) {
     e.lastDrain = 0;
     evPush(S, { t: 'eact', uid: e.uid, atk: acts.some(ef => /dmg|aoe|hits/i.test(ef.k)) });
     acts.forEach(ef => enemyEffect(S, e, ef));
-    if (e.weak) e.weak--;
     advanceCube(e);
     if (checkLose(S) || checkEnd(S)) return;
   }
-  aliveEnemies(S).forEach(e => { if (e.poison) { damageEnemy(S, null, e, e.poison, false); e.poison--; } });
-  if (checkEnd(S)) return;
   S.players.forEach(p => { if (p.cb) { p.cb.capLoss = false; p.cb.lostRound = 0; } });
   S.combat.freeAttack = false;
   startRound(S);
@@ -591,8 +593,8 @@ function advanceCube(e) {
 function targetsOf(S, e) { const al = S.players.filter(p => p.hp > 0); if (e.all) return al; const p = S.players[e.row]; return p && p.hp > 0 ? [p] : al.slice(0, 1); }
 function enemyEffect(S, e, ef) {
   const all = S.players.filter(p => p.hp > 0 && p.cb);
-  const hit = (p, n) => { let d = Math.max(0, n + e.str - (e.weak ? 1 : 0)); if (p.cb.vuln) d *= 2; const real = hurtPlayer(S, p, d); e.lastDrain += real; };
-  const after = ps => ps.forEach(p => { if (p.cb.vuln) p.cb.vuln--; });
+  const hit = (p, n) => { const w = e.weak > 0, v = p.cb.vuln > 0; let d = n + e.str; if (w && !v) d -= 1; else if (v && !w) d *= 2; d = Math.max(0, d); const real = hurtPlayer(S, p, d); e.lastDrain += real; };
+  const after = ps => { ps.forEach(p => { if (p.cb.vuln) p.cb.vuln--; }); if (e.weak) e.weak--; }; // je Angriff: ein Verwundbar je Ziel, ein Schwäche-Marker
   switch (ef.k) {
     case 'dmg': { const ps = targetsOf(S, e); ps.forEach(p => hit(p, ef.n)); after(ps); break; }
     case 'aoe': all.forEach(p => hit(p, ef.n)); after(all); break;

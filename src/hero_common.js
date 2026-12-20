@@ -22,7 +22,7 @@ function pickPlayer(S, p, it, why) {
   if (it.ans != null) return S.players.find(x => x.id === it.ans) || p;
   ask(p, it, { kind: 'player', why }); return null;
 }
-function addPoison(S, p, t, n) { t.poison = Math.min(30, (t.poison || 0) + n); onDebuff(S, p); }
+function addPoison(S, p, t, n) { const tot = aliveEnemies(S).reduce((a, e) => a + (e.poison || 0), 0); t.poison = (t.poison || 0) + Math.max(0, Math.min(n, 30 - tot)); onDebuff(S, p); } // Regel: höchstens 30 Gift über alle Gegner
 function onDebuff(S, p) { const n = pwSum(p, 'debuffBlock'); if (n && !p.cb.f.distracted) { p.cb.f.distracted = 1; addBlock(S, p, n); } }
 function blockFromCard(S, p, n) { addBlock(S, p, n + pwSum(p, 'blockBonus') + (hook('blockBonus', S, p, {}) || 0)); }
 // Allgemeine Zusatz-Effekte
