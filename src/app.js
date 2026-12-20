@@ -142,7 +142,8 @@ function render() {
   const snap = fxSnap();
   el.innerHTML = h + viewOverlay();
   fxPlay(snap);
-  fxReveal(); fxEvents(); initCarousel(); initMap(); fxPhase();
+  fxReveal(); fxEvents(); initCarousel(); initMap(); fxPhase(); fitField(); requestAnimationFrame(fitField); setTimeout(fitField, 120);
+  document.querySelectorAll('#app .cfield img').forEach(im => { if (!im.complete) im.addEventListener('load', () => requestAnimationFrame(fitField), { once: true }); });
 }
 function topBar(extra) {
   const net = GAME.mode && GAME.mode !== 'solo' ? `<span class="net ${NET.peers.size ? 'on' : ''}">${GAME.mode === 'host' ? 'Host' : 'Gast'} · ${esc(NET.code)} · ${NET.peers.size + 1} online</span>` : '';
@@ -200,7 +201,12 @@ function viewLobby() {
   ${GAME.mode !== 'solo' ? `<div class="box">Raum-Code: <b class="code">${esc(NET.code)}</b><br><small>Link (ohne Passwort): <a href="${link}">${esc(link)}</a></small><br><button data-a="copy" data-v="${esc(link)}">Link kopieren</button></div>` : ''}
   <ul class="plist">${S.players.map(p => `<li><span class="hdot" style="background:${CHARS[p.ch].color}"></span>${esc(p.name)} <small>· ${CHARS[p.ch].label}</small>${p.id === GAME.me ? ' (du)' : ''}${p.online === false ? ' ⚠ offline' : ''}</li>`).join('')}</ul>
   ${heroPicker(S)}
-  <div class="box"><b>Ascension ${S.asc}</b><small>${esc(ASC_TEXT[S.asc])}${S.asc > 1 ? ' (+ alle darunter)' : ''}</small>${host ? `<input type="range" min="0" max="13" value="${S.asc}" data-a="asc" id="ascr">` : ''}</div>
+  <div class="box ascpick">
+    ${host ? `<button class="ascarr" data-a="ascstep" data-v="-1" ${S.asc <= 0 ? 'disabled' : ''} aria-label="Leichter">◀</button>` : ''}
+    <div class="ascmid"><b>Ascension ${S.asc}</b><span class="asct">${esc(ASC_TEXT[S.asc])}</span><small>${esc(ASC_DESC[S.asc])}</small>${S.asc > 1 ? `<small class="ascall">Dazu gelten alle Stufen darunter.</small>` : ''}
+      <div class="ascdots">${Array.from({ length: 14 }, (_, i) => `<i class="${i < S.asc ? 'on' : i === S.asc ? 'cur' : ''}"></i>`).join('')}</div></div>
+    ${host ? `<button class="ascarr" data-a="ascstep" data-v="1" ${S.asc >= 13 ? 'disabled' : ''} aria-label="Schwerer">▶</button>` : ''}
+  </div>
   ${host ? `<button class="big" data-a="start">Aufstieg starten</button>` : '<p>Warte auf den Host …</p>'}
   <button data-a="leave">Verlassen</button></main>`;
 }
@@ -299,7 +305,7 @@ function deckButton() { return deckStack(me()); }
 
 const COACH = [
   ['Leg den Finger auf die Hand und gleite darüber: Die Karte unter dem Finger wird groß.', 'hand'],
-  ['Zum Ausspielen nach oben ziehen. Bei Angriffen erscheint ein Pfeil – richte ihn auf ein Monster. Oder: Karte antippen und dann das Monster antippen (ohne Ziel: Karte nochmal antippen).', 'hand'],
+  ['Ausspielen: Angriffe auf ein Monster ziehen, alle anderen Karten auf dein Tableau.', 'hand'],
   ['Tränke und Relikte ziehst du genauso auf ihr Ziel. Antippen zeigt, was sie tun.', 'items'],
   ['Die leuchtende Zeile auf der Gegnerkarte zeigt, was das Monster diesen Zug tut. Bist du fertig: Zug beenden.', 'field'],
 ];
@@ -356,7 +362,7 @@ function viewCombat() {
   const hand = b.hand.map((u, i) => {
     const id = b.cards[u]; const ok = canPlay(S, p, u); const pickH = pr && (pr.kind === 'hand') && pr.only.includes(u);
     const o = i - (nH - 1) / 2;
-    return `<div class="fs ${GAME.ui.sel === u ? 'sel' : ''}" style="--r:${(o * step).toFixed(2)};--y:${(o * o * 1.6).toFixed(1)};--z:${i}">${cardHTML(id, { cls: `${ok ? 'ok' : 'no'} ${GAME.ui.sel === u ? 'sel' : ''} ${pickH ? 'pick' : ''}`, data: { a: 'card', v: u, id, k: 'h' + u }, cost: CARDS[id].unplayable ? null : cardCost(S, p, u) })}</div>`;
+    return `<div class="fs" style="--r:${(o * step).toFixed(2)};--y:${(o * o * 1.6 * Math.min(1, 14 / Math.max(1, ((nH - 1) / 2) ** 2 * 1.6))).toFixed(1)};--z:${i}">${cardHTML(id, { cls: `${ok ? 'ok' : 'no'} ${GAME.ui.sel === u ? 'sel' : ''} ${pickH ? 'pick' : ''}`, data: { a: 'card', v: u, id, k: 'h' + u }, cost: CARDS[id].unplayable ? null : cardCost(S, p, u) })}</div>`;
   }).join('');
   let banner = '';
   if (pr) {
@@ -364,8 +370,7 @@ function viewCombat() {
     else if (pr.kind === 'die') banner = `<div class="prompt">👉 ${esc(pr.why)}<div class="choices">${[1, 2, 3, 4, 5, 6].map(i => `<button data-a="ans" data-v="${i}">🎲${i}</button>`).join('')}</div></div>`;
     else if (pr.kind === 'draw') banner = `<div class="prompt">${esc(pr.why)}<div class="choose">${pr.only.map(u => cardHTML(b.cards[u], { data: { a: 'drawpick', v: u } })).join('')}</div></div>`;
     else banner = `<div class="prompt">👉 ${esc(pr.why)}${pr.canStop ? ' <button data-a="stop">Fertig</button>' : ''}</div>`;
-  } else if (GAME.ui.sel != null && b.hand.includes(GAME.ui.sel)) { const sid = b.cards[GAME.ui.sel], can = canPlay(S, p, GAME.ui.sel);
-    banner = `<div class="prompt">👉 ${!can ? 'Zu teuer – Karte kann gerade nicht gespielt werden' : cardNeedsMonster(sid) ? (cardIsAoe(sid) ? 'Monster-Reihe antippen' : 'Monster antippen') : 'Karte nochmal antippen zum Ausspielen'} <button data-a="unsel">Abbrechen</button></div>`; }
+  }
   const notReady = S.players.filter(x => !x.ready && x.hp > 0 && x.id !== p.id);
   const waiting = p.ready && notReady.length ? `<div class="waitbar"><span>Warte auf</span>${notReady.map(x => `<span class="wp">${heroIcon(x)}<small>${esc(x.name)}</small></span>`).join('')}<i class="dots"><b></b><b></b><b></b></i></div>`
     : (!p.ready && S.players.length > 1 && S.players.filter(x => x.ready).length ? `<div class="waitbar mine"><span>${S.players.filter(x => x.ready).map(x => heroIcon(x)).join('')}</span><span>sind fertig – du bist dran</span></div>` : '');
@@ -424,8 +429,13 @@ function viewTasks() {
       h = `<h2>${esc(t.title)}</h2>${src}<div class="opts">${t.opts.map((o, i) => { const taken = t.diff && S.eventTaken && S.eventTaken[i]; return `<button class="opt" data-a="opt" data-v="${i}" ${taken ? 'disabled' : ''}>${o.length ? esc(o.map(oocText).join(' · ')) : 'Nichts tun'}${taken ? ' (vergeben)' : ''}</button>`; }).join('')}</div>${t.diff ? '<p class="hint">Jeder Spieler wählt eine andere Option.</p>' : ''}`;
       break;
     }
-    case 'pickCard': h = `<h2>${esc(t.title || 'Karte wählen')}</h2>${t.opts.length ? `<div class="carousel" id="car">${t.opts.map((id, i) => `<div class="cslide" data-i="${i}">${cardHTML(id, { data: { a: 'carfocus', v: i, id } })}</div>`).join('')}</div>
-      <div class="cardots">${t.opts.map((_, i) => `<i data-i="${i}"></i>`).join('')}</div><button class="big" data-a="cartake">Diese Karte nehmen</button>` : ''}<button data-a="skip">Überspringen</button>`; break;
+    case 'pickCard': { // alle Karten vollständig nebeneinander, die gewählte zusätzlich groß darunter
+      const key = JSON.stringify(t.opts); if (CAR.key !== key) { CAR.key = key; CAR.i0 = Math.floor((t.opts.length - 1) / 2); }
+      const si = Math.min(CAR.i0, t.opts.length - 1); CAR.i = si;
+      h = `<h2>${esc(t.title || 'Karte wählen')}</h2>${t.opts.length ? `<div class="pickgrid n${t.opts.length}">${t.opts.map((id, i) => cardHTML(id, { cls: i === si ? 'psel' : '', data: { a: 'carfocus', v: i, id } })).join('')}</div>
+      <div class="pickbig">${cardHTML(t.opts[si], { data: { a: 'cartake', id: t.opts[si] } })}${glossFor(cardLines(t.opts[si]).join(' ')) ? `<div class="pickgl">${glossFor(cardLines(t.opts[si]).join(' '))}</div>` : ''}</div>
+      <button class="big" data-a="cartake">Diese Karte nehmen</button>` : ''}<button data-a="skip">Überspringen</button>`; break;
+    }
     case 'pickRelic': h = `<h2>${t.treasure ? 'Schatz' : 'Relikt'}</h2><div class="choose">${t.opts.map(id => relicHTML(id, `data-a="take" data-v="${id}"`, 'big')).join('')}</div><button data-a="skip">Nicht nehmen${t.treasure ? ' (Saphir-Schlüssel, wenn alle verzichten)' : ''}</button>`; break;
     case 'pickPotion': h = `<h2>Trank</h2><div class="choose">${t.opts.map(id => potionHTML(id, '', 'big')).join('')}</div><button class="big" data-a="take">Nehmen</button> <button data-a="skip">Überspringen</button>`; break;
     case 'potionFull': h = `<h2>Kein Platz für den Trank</h2><div class="choose">${potionHTML(t.id, '', 'big')}</div><p>Gegen welchen tauschen?</p><div class="choose">${p.potions.map((id, i) => potionHTML(id, `data-a="swap" data-v="${i}"`, 'big')).join('')}</div><button data-a="skip">Verwerfen</button>`; break;
@@ -573,7 +583,9 @@ function handTip(fs) { // Stichwort-Erklärungen neben der angehobenen Karte
   t.innerHTML = g; const r = fs.querySelector('.card').getBoundingClientRect(), W = window.innerWidth, left = r.left + r.width / 2 < W / 2;
   t.style.top = Math.max(50, r.top) + 'px'; t.style.left = left ? Math.min(W - 170, r.right + 6) + 'px' : ''; t.style.right = left ? '' : Math.min(W - 170, W - r.left + 6) + 'px';
 }
-function setPeek(fs) { if (HAND.peekFs === fs) return; HAND.peekFs = fs; handSlots().forEach(x => x.classList.toggle('peek', x === fs)); HAND.focus = fsUid(fs); if (fs) sfx('draw'); requestAnimationFrame(() => handTip(fs)); }
+function setPeek(fs) { if (HAND.peekFs === fs) return; HAND.peekFs = fs; handSlots().forEach(x => { x.classList.toggle('peek', x === fs); if (x !== fs) x.style.removeProperty('--px'); });
+  if (fs) { const hr = handEl().getBoundingClientRect(), cx = hr.left + fs.offsetLeft + fs.offsetWidth / 2, hw = fs.offsetWidth * 1.95 / 2, W = window.innerWidth; // nie über den Rand
+    const dx = cx - hw < 4 ? 4 - (cx - hw) : cx + hw > W - 4 ? W - 4 - (cx + hw) : 0; fs.style.setProperty('--px', '0px'); if (dx) fs.style.setProperty('--px', (dx / 1.95).toFixed(1) + 'px'); } HAND.focus = fsUid(fs); if (fs) sfx('draw'); requestAnimationFrame(() => handTip(fs)); }
 function aimArrow(x0, y0, x1, y1) {
   let a = document.getElementById('aimarrow');
   if (x0 == null) { if (a) a.remove(); return; }
@@ -599,11 +611,12 @@ function handStartDrag(e) {
   const id = p.cb.cards[uid];
   Object.assign(HAND, { mode: 'drag', uid, ghost: g, gw: r.width, gh: r.height, tgt: cardNeedsMonster(id), aoe: cardIsAoe(id) });
   Object.assign(DRAG, { on: true, kind: 'card', u: uid, tgt: HAND.tgt, aoe: HAND.aoe }); // für Vorschau/Leuchten
-  if (HAND.aoe) document.body.classList.add('drag-aoe'); document.body.classList.add(HAND.tgt ? 'drag-enemy' : 'drag-board');
+  if (HAND.aoe) document.body.classList.add('drag-aoe'); document.body.classList.add(HAND.tgt ? 'drag-enemy' : 'drag-board'); if (navigator.vibrate) vib(6);
   return true;
 }
-function handTarget(x, y) { // Monster (oder bei Flächenangriff die Reihe) unter dem Finger
+function handTarget(x, y) { // Monster (bzw. bei Flächenangriff die Reihe) oder für andere Karten der eigene Bereich
   const under = document.elementFromPoint(x, y); if (!under) return null;
+  if (!HAND.tgt) return under.closest('#app .cside') ? (document.querySelector('#app .cside .board') || under.closest('#app .cside')) : null;
   const en = under.closest('#app .enemy'); if (en) return en;
   if (HAND.aoe && (under.closest('#app .row.mine') || under.closest('#app .row.allrow') || under.closest('#app .field'))) return document.querySelector('#app .row.mine .enemy, #app .row.allrow .enemy');
   return null;
@@ -611,22 +624,14 @@ function handTarget(x, y) { // Monster (oder bei Flächenangriff die Reihe) unte
 document.addEventListener('pointermove', e => {
   if (!HAND.on || e.pointerId !== HAND.pid) return; e.preventDefault();
   const h = handEl(); const top = h ? h.getBoundingClientRect().top : window.innerHeight * .75;
-  if (HAND.mode === 'peek') { if (HAND.y0 - e.clientY > 34 && handStartDrag(e)) { } else { setPeek(slotAt(e.clientX)); return; } }
+  if (HAND.mode === 'peek') { if (HAND.y0 - e.clientY > 18 && handStartDrag(e)) { } else { setPeek(slotAt(e.clientX)); return; } }
   const g = HAND.ghost; if (!g) return;
-  if (HAND.tgt && e.clientY < top - 10) { // zielen: Karte bleibt stehen, Pfeil folgt dem Finger
-    HAND.mode = 'aim'; const ax = window.innerWidth / 2 - HAND.gw / 2, ay = top - HAND.gh * 0.95;
-    g.style.transform = `translate(${ax - parseFloat(g.style.left)}px, ${ay - parseFloat(g.style.top)}px) scale(1.15)`; g.classList.add('aiming');
-    aimArrow(window.innerWidth / 2, ay + 6, e.clientX, e.clientY);
-    document.querySelectorAll('.droph').forEach(x => x.classList.remove('droph'));
-    const en = handTarget(e.clientX, e.clientY);
-    if (en && HAND.aoe) document.querySelectorAll('#app .row.mine .enemy, #app .row.allrow .enemy').forEach(x => x.classList.add('droph')); else if (en) en.classList.add('droph');
-    const k = en ? en.dataset.k : null; if (k !== HAND.pvk) { HAND.pvk = k; dragPreview(en); }
-    return;
-  }
-  HAND.mode = 'drag'; aimArrow(); g.classList.remove('aiming');
-  if (HAND.pvk) { HAND.pvk = null; dragPreview(null); document.querySelectorAll('.droph').forEach(x => x.classList.remove('droph')); }
-  g.style.transform = `translate(${e.clientX - HAND.x0}px, ${e.clientY - HAND.y0}px) scale(1.15)`;
-  g.classList.toggle('ready', !HAND.tgt && e.clientY < top - 30);
+  g.style.transform = `translate(${e.clientX - HAND.x0}px, ${e.clientY - HAND.y0}px) scale(${e.clientY < top - 40 ? 0.85 : 1.1})`;
+  const hit = handTarget(e.clientX, e.clientY);
+  document.querySelectorAll('.droph').forEach(x => x.classList.remove('droph'));
+  if (hit && HAND.aoe) document.querySelectorAll('#app .row.mine .enemy, #app .row.allrow .enemy').forEach(x => x.classList.add('droph')); else if (hit) hit.classList.add('droph');
+  g.classList.toggle('ready', !!hit);
+  const k = hit && HAND.tgt ? hit.dataset.k : null; if (k !== HAND.pvk) { HAND.pvk = k; dragPreview(k ? hit : null); }
 }, { passive: false });
 function handEnd(e) {
   if (!HAND.on || (e && e.pointerId !== HAND.pid)) return;
@@ -636,18 +641,9 @@ function handEnd(e) {
   document.querySelectorAll('.droph').forEach(x => x.classList.remove('droph')); document.body.classList.remove('drag-enemy', 'drag-board', 'drag-aoe');
   const top = handEl() ? handEl().getBoundingClientRect().top : window.innerHeight * .75;
   const x = e && e.clientX, y = e && e.clientY;
-  if (mode === 'peek') { // antippen: auswählen bzw. gewählte Karte ohne Ziel ausspielen
-    setPeek(null);
-    if (focus == null || !e || e.type !== 'pointerup') return;
-    const id = p.cb.cards[focus];
-    if (u.sel === focus && !cardNeedsMonster(id) && canPlay(GAME.S, p, focus)) { u.sel = null; sfx('card'); vib(12); GAME.dispatch({ t: 'play', u: focus, target: null }); return; }
-    u.sel = u.sel === focus ? null : focus; render(); return;
-  }
+  if (mode === 'peek') { setPeek(null); return; } // nur angesehen
   let play = false, target = null;
-  if (e && e.type === 'pointerup') {
-    if (mode === 'aim') { const en = handTarget(x, y); if (en) { play = true; target = +en.dataset.v; } }
-    else if (mode === 'drag' && !HAND.tgt && y < top - 30) play = true;
-  }
+  if (e && e.type === 'pointerup' && mode === 'drag') { const hit = handTarget(x, y); if (hit) { play = true; target = HAND.tgt ? +hit.dataset.v : null; } }
   if (play) { if (g) { g.style.transition = 'transform .16s ease-in, opacity .16s'; g.style.opacity = '0'; setTimeout(() => g.remove(), 170); } u.sel = null; sfx('card'); vib(12); GAME.dispatch({ t: 'play', u: uid, target }); return; }
   if (g) { g.style.transition = 'transform .22s ease-out'; g.style.transform = ''; setTimeout(() => { g.remove(); handSlots().forEach(x => x.classList.remove('lifted')); }, 230); sfx('deny'); }
 }
@@ -722,6 +718,7 @@ document.addEventListener('click', e => {
     case 'hero': GAME.ch = v; LS.set('ts_ch', v); GAME.dispatch({ t: 'char', v }); break;
     case 'pickp': if (p.cb && p.cb.prompt && p.cb.prompt.kind === 'player') GAME.dispatch({ t: 'answer', v }); break;
     case 'stop': GAME.dispatch({ t: 'answer', v: 'stop' }); break;
+    case 'ascstep': { const n = Math.max(0, Math.min(13, GAME.S.asc + +v)); if (n !== GAME.S.asc) { sfx('clack'); vib(8); GAME.dispatch({ t: 'asc', v: n }); } break; }
     case 'unsel': u.sel = null; render(); break;
     case 'end': { const p = me(), b = p && p.cb; const left = b && b.energy > 0 && b.hand.some(x => canPlay(GAME.S, p, x));
       if (left && !(u.endArm && Date.now() - u.endArm < 3000)) { u.endArm = Date.now(); vib(15); render(); setTimeout(() => { if (u.endArm && Date.now() - u.endArm >= 3000) { u.endArm = null; render(); } }, 3100); break; }
@@ -733,7 +730,8 @@ document.addEventListener('click', e => {
     case 'pview': u.pview = v; render(); break;
     case 'set': setSet(v, !SET[v]); if (v === 'full' && SET.full) goFull(); if (v === 'sound' && SET.sound) sfx('coin'); render(); break;
     case 'take': GAME.dispatch({ t: 'take', id: v }); break;
-    case 'carfocus': { const car = document.getElementById('car'); const sl = car && car.children[+v]; if (sl && +v !== CAR.i) sl.scrollIntoView({ behavior: 'smooth', inline: 'center', block: 'nearest' }); break; }
+    case 'carfocus': { CAR.i0 = +v; sfx('flip'); render(); break; }
+    case 'carfocusOLD': { const car = document.getElementById('car'); const sl = car && car.children[+v]; if (sl && +v !== CAR.i) sl.scrollIntoView({ behavior: 'smooth', inline: 'center', block: 'nearest' }); break; }
     case 'cartake': { const t = me().tasks[0]; if (t && t.opts[CAR.i] != null) { CAR.i = null; GAME.dispatch({ t: 'take', id: t.opts[CAR.i0] }); } break; }
     case 'skip': GAME.dispatch({ t: 'skip' }); break;
     case 'heal': GAME.dispatch({ t: 'heal' }); break;
@@ -833,22 +831,24 @@ function fxPlay(snap) {
 
 
 /* ---------- Belohnungs-Karussell: eine Karte groß, Nachbarn halb verdeckt, seitlich wischen ---------- */
-function initCarousel() {
-  const car = document.getElementById('car'); if (!car) { CAR.key = null; return; }
-  const t = me() && me().tasks[0]; const key = t ? JSON.stringify(t.opts) : '';
-  const slides = [...car.children];
-  const upd = () => { const r = car.getBoundingClientRect(), cx = r.left + r.width / 2; let best = 0, bd = 1e9;
-    slides.forEach((s, i) => { const b = s.getBoundingClientRect(), d = (b.left + b.width / 2 - cx) / b.width;
-      const a = Math.min(1, Math.abs(d)); s.style.transform = `scale(${1 - a * 0.22}) translateX(${-d * 12}%)`; s.style.zIndex = 10 - Math.round(a * 5); s.style.opacity = 1 - a * 0.35; s.style.filter = `brightness(${1 - a * 0.35})`;
-      if (Math.abs(d) < bd) { bd = Math.abs(d); best = i; } });
-    CAR.i = CAR.i0 = best; slides.forEach((s, i) => s.classList.toggle('focus', i === best));
-    document.querySelectorAll('.cardots i').forEach((d, i) => d.classList.toggle('on', i === best)); };
-  car.addEventListener('scroll', () => requestAnimationFrame(upd), { passive: true });
-  if (CAR.key !== key) { CAR.key = key; CAR.i0 = Math.floor((slides.length - 1) / 2); }
-  const s0 = slides[CAR.i0] || slides[0]; if (s0) car.scrollLeft = s0.offsetLeft - (car.clientWidth - s0.offsetWidth) / 2;
-  upd();
-}
+function initCarousel() { if (!document.querySelector('.pickgrid')) CAR.key = null; }
 
+
+/* ---------- Monster immer ganz zeigen: Karten verkleinern statt abschneiden ---------- */
+function fitField() {
+  const cf = document.querySelector('#app .cfield'); if (!cf) return;
+  const ens = [...cf.querySelectorAll('.enemy')]; ens.forEach(e => e.style.width = '');
+  if (!ens.length) return;
+  for (let k = 0; k < 3; k++) {
+    let f = 1;
+    const over = cf.scrollHeight - cf.clientHeight; // zu hoch?
+    if (over > 1) { const fld = cf.querySelector('.field'); const h = fld ? fld.offsetHeight : cf.scrollHeight; f = Math.min(f, Math.max(0.3, (h - over - 4) / h)); }
+    cf.querySelectorAll('.elist').forEach(l => { if (l.scrollWidth > l.clientWidth + 1) f = Math.min(f, (l.clientWidth - 2) / l.scrollWidth); }); // zu breit?
+    if (f >= 0.995) break;
+    ens.forEach(e => e.style.width = (e.getBoundingClientRect().width * f).toFixed(1) + 'px');
+  }
+}
+window.addEventListener('resize', () => requestAnimationFrame(fitField));
 
 /* ---------- Sieg & Erhalt-Animationen ---------- */
 function fxMine() { const p = me(); if (!p || !p.deck) return null; return { deck: p.deck.slice(), relics: (p.relics || []).map(r => r.id), pots: (p.potions || []).slice(), gold: p.gold, maxHp: p.maxHp }; }

@@ -8,6 +8,21 @@
 const SHOP_CARD_PRICE = 3, SHOP_RARE_PRICE = 6, SHOP_COLORLESS_PRICE = 4; // Annahme (nicht im Regelheft)
 const REMOVE_PRICE = 3, REMOVE_PRICE_A8 = 4;                            // Annahme Basis; A8 laut Regelheft 4
 const ASC_TEXT = ['Normal', 'Stärkere Elites', '−1 max. LP', 'Härtere Ereignisse', 'Nur 2 Tränke', 'Start mit Fluch', 'Nach Boss nur +4 LP', 'Härtere Begegnungen', 'Entfernen kostet 4', 'Start mit −1 LP', 'Härtere Bosse', 'Härterer Akt 4', 'Noch stärkere Elites', 'Doppelter Akt-3-Boss'];
+const ASC_DESC = [
+  'Das Grundspiel ohne Zusatzregeln – ideal zum Lernen.',
+  'Elite-Kämpfe ziehen aus einem stärkeren Elite-Stapel.',
+  'Jeder Held startet mit 1 maximalem Lebenspunkt weniger.',
+  'Zusätzliche, gemeinere Ereigniskarten kommen in den Ereignisstapel.',
+  'Jeder Held kann nur 2 statt 3 Tränke tragen.',
+  'Jeder Held beginnt mit einer Fluchkarte im Deck.',
+  'Nach einem Boss heilt man nur 4 LP. (Greift erst ab Akt 2 – Turmsturm hat bisher nur Akt 1.)',
+  'Normale Kämpfe ziehen aus einem härteren Begegnungsstapel.',
+  'Karte entfernen im Laden kostet 4 statt 3 Gold.',
+  'Jeder Held startet mit 1 LP unter seinem Maximum.',
+  'Am Ende des Akts wartet eine stärkere Boss-Variante.',
+  'Der vierte Akt wird schwerer. (Noch nicht im Spiel.)',
+  'Elite-Kämpfe ziehen aus dem härtesten Elite-Stapel.',
+  'Am Ende von Akt 3 kommen zwei Bosse. (Noch nicht im Spiel.)'];
 
 function relicIds(p) { return (p.relics || []).map(r => r.id); }
 function hasRelic(p, id) { return (p.relics || []).some(r => r.id === id); }

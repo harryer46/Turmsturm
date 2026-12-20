@@ -647,7 +647,7 @@ body.drag-aoe .row.mine,body.drag-aoe .row.allrow{outline:2px dashed rgba(231,76
 /* ---------- Hand wie in der Handy-Version ---------- */
 .hand.fan{touch-action:none}
 .hand.fan .fs{transition:transform .14s ease-out}
-.hand.fan .fs.peek{transform:translateY(-62%) scale(1.95) rotate(0deg)!important;z-index:80!important;transition:transform .09s ease-out}
+.hand.fan .fs.peek{transform:translateY(-62%) scale(1.95) translateX(var(--px,0px)) rotate(0deg)!important;z-index:80!important;transition:transform .09s ease-out}
 .hand.fan .fs.sel{transform:translateY(-42%) scale(1.5) rotate(0deg)!important;z-index:70!important}
 .hand.fan .fs.sel .card{box-shadow:0 0 0 2px #ffd35a,0 0 22px 4px rgba(255,200,70,.75)!important}
 .hand.fan .fs.peek .card{box-shadow:0 10px 28px rgba(0,0,0,.7)}
@@ -665,3 +665,31 @@ body.drag-aoe .row.mine,body.drag-aoe .row.allrow{outline:2px dashed rgba(231,76
 .cside .slimes{flex:0 0 auto;overflow-x:auto;overflow-y:visible;padding:2px 0;scrollbar-width:none}
 .cside .slime{width:60px;box-shadow:0 2px 6px rgba(0,0,0,.5)}
 .cside .slime.pick{box-shadow:0 0 0 2px #ffd35a,0 0 14px 3px rgba(255,200,70,.7)}
+/* Ascension mit Pfeilen */
+.ascpick{display:flex;align-items:center;gap:8px}
+.ascpick .ascmid{flex:1;display:flex;flex-direction:column;align-items:center;text-align:center;gap:3px;min-height:112px;justify-content:center}
+.ascpick .ascmid b{font-size:18px}
+.ascpick .asct{font-weight:700;color:#e9b949}
+.ascpick .ascmid small{opacity:.85;line-height:1.3}
+.ascpick .ascall{opacity:.6!important;font-style:italic}
+.ascarr{flex:0 0 46px;height:46px;border-radius:50%;font-size:20px;padding:0;display:grid;place-items:center}
+.ascarr:disabled{opacity:.25}
+.ascdots{display:flex;gap:3px;margin-top:4px}
+.ascdots i{width:9px;height:9px;border-radius:50%;background:rgba(255,255,255,.15)}
+.ascdots i.on{background:#b5462f}.ascdots i.cur{background:#e9b949;box-shadow:0 0 6px #e9b949}
+/* ---- Kartenwahl: alle Karten ganz sichtbar ---- */
+.pickgrid{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin:8px 0 4px}
+.pickgrid.n1{grid-template-columns:minmax(0,1fr);max-width:33%;margin-inline:auto}
+.pickgrid.n2{grid-template-columns:repeat(2,minmax(0,1fr));max-width:66%;margin-inline:auto}
+.pickgrid.n4{grid-template-columns:repeat(4,1fr)}
+.pickgrid .card{width:100%;max-width:none;opacity:.72;transition:opacity .15s,transform .15s,box-shadow .15s}
+.pickgrid .card.psel{opacity:1;transform:translateY(-3px);box-shadow:0 0 0 2px #f3d27a,0 0 18px rgba(243,210,122,.55)}
+.pickbig{display:flex;gap:8px;align-items:flex-start;justify-content:center;margin:6px 0 10px}
+.pickbig>.card{width:min(56vw,240px);max-width:none;flex:0 0 auto;box-shadow:0 10px 30px rgba(0,0,0,.6)}
+.pickgl{flex:1;min-width:0;font-size:12px;line-height:1.35;max-width:150px}
+/* Nichts abschneiden: Item-Reihen umbrechen statt seitlich scrollen */
+.irow{flex-wrap:wrap;overflow:visible}
+.cfield .elist{overflow:visible;flex-wrap:nowrap}
+.box.ascpick{display:flex!important;flex-direction:row!important;align-items:center}
+.box.ascpick .ascarr{width:46px!important;min-width:46px;margin:0!important}
+.pickbig>.card{width:min(48vw,210px)}
