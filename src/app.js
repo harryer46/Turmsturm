@@ -233,12 +233,16 @@ function viewMap() {
   ${bimg ? '' : '<p class="hint">Spielplan-Bild fehlt – im Menü ☰ „Bilder importieren“ erneut ausführen.</p>'}
   ${myItems()}${deckButton()}</aside></main>`;
 }
-function initMap() { // aktuelle Position in die Mitte scrollen
+function initMap(again) { // aktuelle Position in die Mitte scrollen (nach dem Layout, Bilder evtl. noch ladend)
+  if (!again) { requestAnimationFrame(() => initMap(true)); setTimeout(() => initMap(true), 350); return; }
   const sc = document.getElementById('mapscroll'); if (!sc) return;
   const tgt = sc.querySelector('.mn.can') || sc.querySelector('.pawns'); if (!tgt) return;
-  const key = (GAME.S.mapA.pos || 'start') + ':' + window.innerWidth; if (initMap.k === key) return; initMap.k = key;
+  const key = (GAME.S.mapA.pos || 'start') + ':' + window.innerWidth + ':' + sc.scrollHeight;
+  if (!sc.dataset.hooked) { sc.dataset.hooked = 1; sc.addEventListener('scroll', () => { initMap.top = sc.scrollTop; initMap.left = sc.scrollLeft; }, { passive: true }); }
+  if (initMap.k === key) { if (initMap.top != null) { sc.scrollTop = initMap.top; sc.scrollLeft = initMap.left || 0; } return; } // gleicher Stand: eigene Scroll-Position behalten
+  initMap.k = key;
   const r = tgt.getBoundingClientRect(), rs = sc.getBoundingClientRect();
-  sc.scrollTop += r.top - rs.top - rs.height * 0.55; sc.scrollLeft += r.left - rs.left - rs.width * 0.35;
+  sc.scrollTop += r.top - rs.top - rs.height * 0.55; sc.scrollLeft += r.left - rs.left - rs.width * 0.35; initMap.top = sc.scrollTop; initMap.left = sc.scrollLeft;
 }
 function viewMapOld() { // alte Zufallskarte aus gespeicherten Spielen
   const S = GAME.S, m = S.mapA, nx = mapNext(S);
@@ -446,7 +450,7 @@ function viewOverlay() {
     <p class="status">${esc(u.importMsg || (Object.keys(IMG).length ? Object.keys(IMG).length + ' Bilder gespeichert' : 'Keine Bilder – Platzhalter aktiv'))}</p>
     <h4>Erweitert</h4><label>Steam-Worker-URL (optional)<input id="cfgworker" value="${esc(cfg.worker || '')}" placeholder="https://…workers.dev"></label>
     <label>TURN-API-URL (optional)<input id="cfgturn" value="${esc(net.api || '')}" placeholder="https://…/turn"></label><button data-a="savecfg">Speichern</button>
-    <h4>Einstellungen</h4><div class="toggles">${[['sound', 'Sound'], ['vib', 'Vibration'], ['full', 'Vollbild & Querformat'], ['mapUp', 'Spielplan im Querformat aufrecht']].map(([k, l]) => `<button class="tog ${SET[k] ? 'on' : ''}" data-a="set" data-v="${k}"><i></i>${l}</button>`).join('')}</div>
+    <h4>Einstellungen</h4><div class="toggles">${[['sound', 'Sound'], ['vib', 'Vibration'], ['full', 'Vollbild']].map(([k, l]) => `<button class="tog ${SET[k] ? 'on' : ''}" data-a="set" data-v="${k}"><i></i>${l}</button>`).join('')}</div>
     ${GAME.S ? '<h4>Spiel</h4><button data-a="leave">Spiel verlassen</button>' : ''}
     <p><button data-a="close">Schließen</button></p></div></div>`;
   }

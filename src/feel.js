@@ -8,11 +8,11 @@ function setSet(k, v) { SET[k] = v; try { localStorage.setItem('ts_set', JSON.st
 /* ---------- Vibration ---------- */
 function vib(p) { if (SET.vib && navigator.vibrate) try { navigator.vibrate(p); } catch (e) { } }
 
-/* ---------- Vollbild + Querformat (nur nach Nutzer-Geste möglich) ---------- */
+/* ---------- Vollbild + Hochformat (nur nach Nutzer-Geste möglich) ---------- */
 function goFull() {
   if (!SET.full || document.fullscreenElement || !document.documentElement.requestFullscreen) return;
   if (!matchMedia('(pointer:coarse)').matches) return; // nur Touch-Geräte
-  document.documentElement.requestFullscreen({ navigationUI: 'hide' }).then(() => { if (screen.orientation && screen.orientation.lock) screen.orientation.lock('landscape').catch(() => { }); }).catch(() => { });
+  document.documentElement.requestFullscreen({ navigationUI: 'hide' }).then(() => { if (screen.orientation && screen.orientation.lock) screen.orientation.lock('portrait').catch(() => { }); }).catch(() => { });
 }
 
 /* ---------- Sound: alles synthetisch erzeugt (keine Fremd-Dateien) ---------- */
@@ -152,7 +152,7 @@ function dragPreview(enEl) {
   });
 }
 
-// Erste Berührung: Vollbild + Querformat (Browser erlauben das nur nach einer Geste)
+// Erste Berührung: Vollbild + Hochformat (Browser erlauben das nur nach einer Geste)
 if (typeof document !== 'undefined') document.addEventListener('pointerup', () => goFull(), { once: true });
 
 /* ---------- Würfelwurf: 3D-Würfel rollt über den Tisch, bleibt auf der Zahl liegen, wandert in die Kopfzeile ---------- */

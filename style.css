@@ -339,12 +339,28 @@ main.combat{gap:6px}
 body.drag-board .me{outline:2px dashed rgba(243,210,122,.6);outline-offset:2px}
 .dock .pile{width:40px;height:56px}
 
-/* Hochformat: alles auf einem Bildschirm – oben Monster, Mitte Tableau (scrollt), unten Fächer */
+/* Hochformat: alles auf einem Bildschirm – oben Monster (nehmen den Rest), Mitte Items + Tableau, unten Fächer */
 @media not ((orientation:landscape) and (min-width:560px)){
-  main.combat{height:calc(100vh - 46px);height:calc(100dvh - 46px);overflow:hidden;padding:6px 8px calc(4px + var(--safe-b))}
-  .cfield{flex:0 1 auto;max-height:46%;overflow-y:auto;scrollbar-width:none}
-  .cside{flex:1 1 0;min-height:60px;overflow-y:auto;scrollbar-width:none}
-  .dock{flex:0 0 auto}
+  main.combat{height:calc(100vh - 46px);height:calc(100dvh - 46px);overflow:hidden;padding:6px 8px 0}
+  .cfield{flex:1 1 0;min-height:120px;overflow-y:auto;scrollbar-width:none}
+  .cside{flex:0 1 auto;min-height:0;overflow-y:auto;scrollbar-width:none;gap:4px}
+  .dock{flex:0 0 auto;padding-bottom:calc(26px + var(--safe-b))}
+  .cfield .enemy{width:clamp(100px,31vw,170px)} .cfield .enemy.boss{width:clamp(160px,52vw,260px)} .cfield .other .enemy{width:clamp(70px,21vw,120px)}
+  .cfield .field{margin-block:auto}
+  .cfield .party{flex:0 0 auto}
+  .hand.fan{--cw:min(25vw,118px);padding-top:16px}
+  .irow{padding:1px 2px}
+  /* Karte: Tafel füllt den Bildschirm, darunter eine kompakte Leiste */
+  main.map{display:flex;flex-direction:column;height:calc(100vh - 46px);height:calc(100dvh - 46px);overflow:hidden;padding:6px 8px calc(6px + var(--safe-b));gap:6px}
+  main.map .mapscroll{flex:1 1 0;min-height:0;max-height:none}
+  main.map .mside{flex:0 0 auto;display:grid;grid-template-columns:minmax(0,46%) 1fr auto;grid-template-rows:auto auto;gap:4px 8px;align-items:center}
+  main.map .mside .tabw.mini{grid-row:1 / 3;grid-column:1;margin:0;max-width:none}
+  main.map .mside .party{grid-column:2;grid-row:1;margin:0}
+  main.map .mside .mapinfo{grid-column:2;grid-row:2;margin:0}
+  main.map .mside .itemrows{grid-column:2;grid-row:2;justify-self:end}
+  main.map .mside .deckstack{grid-column:3;grid-row:1 / 3;margin:0}
+  main.map .mside .hint{grid-column:1 / 4}
+  main.map .mside .irow .mini{width:26px}
 }
 /* Querformat: Spieltisch – links Items & Tableau, rechts Monster, unten Fächer */
 @media (orientation:landscape) and (min-width:560px){
