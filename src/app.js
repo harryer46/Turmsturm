@@ -903,21 +903,25 @@ function fxVictoryNow(final) {
   v.innerHTML = `<div class="rays"></div><div class="wtxt">${final ? 'Akt geschafft!' : 'Sieg!'}</div>${Array.from({ length: final ? 40 : 24 }, (_, i) => `<i style="--a:${(i * 137.5) % 360}deg;--d:${0.6 + (i % 5) * 0.12}s;--r:${90 + (i * 37) % 120}px"></i>`).join('')}`;
   fxLayer().appendChild(v); setTimeout(() => v.remove(), final ? 2600 : 1800); sfx('win'); vib([30, 40, 30, 40, 80]);
 }
-function fxGain(kind, id) { // Gewinn erscheint groß in der Mitte und fliegt zu seinem Platz
-  const html = kind === 'card' || kind === 'up' ? cardHTML(id) : kind === 'relic' ? relicHTML(id, '', 'big') : potionHTML(id, '', 'big');
-  const g = document.createElement('div'); g.className = 'fxgain ' + kind; g.innerHTML = `${html}<span class="glbl">${kind === 'up' ? '⬆ Verbessert' : kind === 'card' ? '+ Karte' : kind === 'relic' ? '+ Relikt' : '+ Trank'}</span>`;
+function fxGain(kind, id) { // Gewinn erscheint groß in der Mitte und wandert verkleinert an seinen Platz
+  const isCard = kind === 'card' || kind === 'up';
+  const html = isCard ? cardHTML(id) : kind === 'relic' ? relicHTML(id, '', 'big') : potionHTML(id, '', 'big');
+  const g = document.createElement('div'); g.className = 'fxgain k-' + kind; g.innerHTML = `${html}<span class="glbl">${kind === 'up' ? '⬆ Verbessert' : kind === 'card' ? '+ Karte' : kind === 'relic' ? '+ Relikt' : '+ Trank'}</span>`;
   fxLayer().appendChild(g); sfx('gain');
-  const dest = kind === 'card' || kind === 'up' ? document.querySelector('#app [data-a="deck"]') : document.querySelector(`#app .${kind === 'relic' ? 'relic' : 'potion'}[data-id="${id}"]`) || document.querySelector('#app .itemrows, #app .items, #app .chip.me');
-  const W = window.innerWidth, H = window.innerHeight;
-  g.animate([{ transform: 'translate(-50%,-50%) scale(.2) rotate(-8deg)', opacity: 0 }, { transform: 'translate(-50%,-50%) scale(1.08) rotate(2deg)', opacity: 1, offset: .25 }, { transform: 'translate(-50%,-50%) scale(1)', opacity: 1, offset: .6 }], { duration: 900, easing: 'cubic-bezier(.2,1.3,.4,1)', fill: 'forwards' });
+  const dest = isCard ? document.querySelector('#app [data-a="deck"]') : document.querySelector(`#app .${kind === 'relic' ? 'relic' : 'potion'}[data-id="${id}"]`) || document.querySelector('#app .itemrows, #app .items, #app .chip.me');
+  const W = window.innerWidth, H = window.innerHeight, gr = g.getBoundingClientRect(), cx = W / 2, cy = H * 0.45;
+  const item = g.firstElementChild, ir = item.getBoundingClientRect(); // Karte selbst (ohne Beschriftung)
+  let tx = 0, ty = H * 0.45, ts = 0.25;
+  if (dest) { const r = dest.getBoundingClientRect(); tx = r.left + r.width / 2 - cx; ty = r.top + r.height / 2 - cy; ts = Math.max(0.08, Math.min(1, Math.min(r.width / ir.width, r.height / ir.height))); }
+  const lbl = g.querySelector('.glbl');
+  g.animate([{ transform: 'translate(-50%,-50%) scale(.3)', opacity: 0 }, { transform: 'translate(-50%,-50%) scale(1.06)', opacity: 1, offset: .55 }, { transform: 'translate(-50%,-50%) scale(1)', opacity: 1 }], { duration: 420, easing: 'cubic-bezier(.2,1.2,.4,1)', fill: 'forwards' });
   setTimeout(() => {
-    let dx = 0, dy = H * 0.45; if (dest) { const r = dest.getBoundingClientRect(); dx = r.left + r.width / 2 - W / 2; dy = r.top + r.height / 2 - H / 2; }
-    g.animate([{ transform: 'translate(-50%,-50%) scale(1)', opacity: 1 }, { transform: `translate(calc(-50% + ${dx}px), calc(-50% + ${dy}px)) scale(.15)`, opacity: .2 }], { duration: 520, easing: 'cubic-bezier(.6,0,.8,.4)', fill: 'forwards' });
-    setTimeout(() => { g.remove(); if (dest) { dest.classList.remove('gotit'); void dest.offsetWidth; dest.classList.add('gotit'); } }, 520);
+    if (lbl) lbl.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 150, fill: 'forwards' });
+    g.animate([{ transform: 'translate(-50%,-50%) scale(1)' }, { transform: `translate(calc(-50% + ${tx}px), calc(-50% + ${ty}px)) scale(${ts})` }], { duration: 560, easing: 'cubic-bezier(.45,0,.25,1)', fill: 'forwards' });
+    setTimeout(() => { g.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 90, fill: 'forwards' }); setTimeout(() => g.remove(), 95);
+      if (dest) { dest.classList.remove('gotit'); void dest.offsetWidth; dest.classList.add('gotit'); } }, 560);
   }, 950);
 }
-
-
 function fxRemove(id) { // Karte kommt aus dem Deck hervor, wird kurz gezeigt und verbrennt
   const g = document.createElement('div'); g.className = 'fxgain fxrem'; g.innerHTML = `${cardHTML(id)}<span class="glbl">✕ Entfernt</span>`;
   fxLayer().appendChild(g); sfx('flip'); vib(15);
