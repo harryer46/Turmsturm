@@ -130,6 +130,11 @@ async function cutFaces(sheetBlob, list) {
 }
 const MAP_GUIDS = { 1: '0b5712', 2: '9a9d69', 3: '7ed624' };
 const MAP_TOKEN_GUIDS = { elite: '1a5266', enc: '9e7035', event: 'b258f1', shop: 'd10366', rest: '831842' };
+function roundCut(g, w, h) { // Kreis ab erster Abweichung von der Eckfarbe auf der Mittelzeile
+  const d = g.getImageData(0, 0, w, h).data, y = h >> 1, px = x => { const i = (y * w + x) * 4; return [d[i], d[i + 1], d[i + 2]]; };
+  const c0 = px(1); let x = 1; while (x < w / 2) { const c = px(x); if (Math.abs(c[0] - c0[0]) + Math.abs(c[1] - c0[1]) + Math.abs(c[2] - c0[2]) > 40) break; x++; }
+  const r = w / 2 - x + 1; g.globalCompositeOperation = 'destination-in'; g.beginPath(); g.arc(w / 2, h / 2, Math.max(4, r), 0, Math.PI * 2); g.fill(); g.globalCompositeOperation = 'source-over';
+}
 async function runImport(status, fileBuf) {
   if (navigator.storage && navigator.storage.persist) { try { await navigator.storage.persist(); } catch (e) { } }
   const MODS = [{ key: 'df', id: MOD_ID, fallback: MOD_FILE_FALLBACK, map: IMGMAP }];
@@ -155,11 +160,14 @@ async function importMod(status, mod, M) {
     await cutFaces(await r.blob(), bySheet[url]); done += bySheet[url].length;
   }
   // Marker (Stärke, Schwäche, Verwundbar, Block, Gold) aus dem Mod
-  if (M.key === 'df') { const TOKENS = { str: '3b822e', vuln: 'aa75dd', block: 'd73e70', weak: 'cccbf7', gold: '14c55c', gold5: '43a753' };
+  { const TOKENS = M.key === 'df' ? { str: '3b822e', vuln: 'aa75dd', block: 'd73e70', block5: 'e196f4', weak: 'cccbf7', gold: '14c55c', gold5: '43a753' }
+      : { poison: '57febf', poison5: '554af4', poison10: 'b1b715', shiv: 'b761a9' };
   { const byG = {}; (function walk(list) { for (const o of list || []) { if (o.GUID) byG[o.GUID] = o; walk(o.ContainedObjects); } })(mod.ObjectStates);
     for (const k in TOKENS) { const o = byG[TOKENS[k]]; const u = o && o.CustomImage && o.CustomImage.ImageURL; if (!u) continue;
       try { const r = await fetch(cdnUrl(u)); if (!r.ok) continue; const img = await loadImage(await r.blob()); const tw = Math.min(160, img.width), th = Math.round(tw * img.height / img.width);
-        const cv = document.createElement('canvas'); cv.width = tw; cv.height = th; cv.getContext('2d').drawImage(img, 0, 0, tw, th); const blob = await new Promise(res => cv.toBlob(res, 'image/png')); if (blob) await idbPut('T_' + k, blob); } catch (e) { } } }
+        const cv = document.createElement('canvas'); cv.width = tw; cv.height = th; const g = cv.getContext('2d'); g.drawImage(img, 0, 0, tw, th);
+        if (/^poison/.test(k)) roundCut(g, tw, th); // Gift-Marker haben einen grauen Bildhintergrund → rund ausschneiden
+        const blob = await new Promise(res => cv.toBlob(res, 'image/png')); if (blob) await idbPut('T_' + k, blob); } catch (e) { } } }
   }
   // Akt-Plan, Plättchen der Kartenfelder und Kartenrückseite
   if (M.key === 'df') {

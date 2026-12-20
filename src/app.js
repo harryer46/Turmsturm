@@ -43,7 +43,16 @@ function cardHTML(id, opts) {
 }
 function me() { return GAME.S && GAME.S.players.find(p => p.id === GAME.me); }
 function tok(key, fallback, n) { const im = IMG['T_' + key]; return `<b class="bd tk">${im ? `<img src="${im}">` : fallback}${n}</b>`; }
-function statusBadges(o) { return `${o.block ? tok('block', '🛡', o.block) : ''}${o.str ? tok('str', '💪', o.str) : ''}${o.weak ? tok('weak', '⤵', o.weak) : ''}${o.vuln ? tok('vuln', '💔', o.vuln) : ''}${o.poison ? tok('poison', '☠', o.poison) : ''}`; }
+// Marker als echte Plättchen-Stapel (Block 5er+1er, Gift 10er+5er+1er), sonst Zahl
+const TOK_DENOM = { block: [[5, 'block5'], [1, 'block']], poison: [[10, 'poison10'], [5, 'poison5'], [1, 'poison']], str: [[1, 'str']], weak: [[1, 'weak']], vuln: [[1, 'vuln']] };
+function tokStack(key, fallback, n) {
+  const den = TOK_DENOM[key]; if (!den || !IMG['T_' + den[den.length - 1][1]]) return tok(key, fallback, n);
+  const list = []; let r = n; for (const [v, k] of den) { const im = IMG['T_' + k]; if (!im && v > 1) continue; while (r >= v && list.length < 12) { list.push(im); r -= v; } }
+  if (!list.length) return tok(key, fallback, n);
+  return `<b class="tks k-${key}" title="${n}">${list.map((im, i) => `<img src="${im}" style="z-index:${20 - i}" alt="">`).join('')}${r > 0 || list.length >= 12 ? `<i>${n}</i>` : ''}</b>`;
+}
+function statusBadges(o) { return `${o.block ? tokStack('block', '🛡', o.block) : ''}${o.str > 0 ? tokStack('str', '💪', o.str) : o.str ? tok('str', '💪', o.str) : ''}${o.weak ? tokStack('weak', '⤵', o.weak) : ''}${o.vuln ? tokStack('vuln', '💔', o.vuln) : ''}${o.poison ? tokStack('poison', '☠', o.poison) : ''}`; }
+function statusBadgesOld(o) { return `${o.block ? tok('block', '🛡', o.block) : ''}${o.str ? tok('str', '💪', o.str) : ''}${o.weak ? tok('weak', '⤵', o.weak) : ''}${o.vuln ? tok('vuln', '💔', o.vuln) : ''}${o.poison ? tok('poison', '☠', o.poison) : ''}`; }
 function needsTarget(id) {
   const d = CARDS[id]; const effs = d.t === 'L' ? d.onPlay || [] : d.e || [];
   return effs.some(e => ['dmg', 'hits', 'weak', 'vuln', 'dmgPerSlime'].includes(e.k));
@@ -121,7 +130,7 @@ function render() {
   const snap = fxSnap();
   el.innerHTML = h + viewOverlay();
   fxPlay(snap);
-  initCarousel(); initMap(); fxPhase();
+  fxReveal(); initCarousel(); initMap(); fxPhase();
 }
 function topBar(extra) {
   const net = GAME.mode && GAME.mode !== 'solo' ? `<span class="net ${NET.peers.size ? 'on' : ''}">${GAME.mode === 'host' ? 'Host' : 'Gast'} · ${esc(NET.code)} · ${NET.peers.size + 1} online</span>` : '';
@@ -602,7 +611,7 @@ function fxPlay(snap) {
   });
   // 2) Handkarten: neu gezogene fächern ein, ausgespielte fliegen weg
   const handNow = [...document.querySelectorAll('#app .hand [data-k^="h"]')];
-  let k = 0; handNow.forEach(el => { if (!old[el.dataset.k]) { el.style.animationDelay = (k++ * 60) + 'ms'; el.classList.add('drawn'); } });
+  let k = 0; handNow.forEach(el => { if (!old[el.dataset.k]) { el.style.animationDelay = (k++ * 90) + 'ms'; el.classList.add('drawn'); el.addEventListener('animationend', () => el.classList.remove('drawn'), { once: true }); } });
   const gone = Object.keys(old).filter(key => /^h\d+$/.test(key) && !document.querySelector(`#app [data-k="${key}"]`));
   gone.forEach((key, i) => fxGhost(old[key], gone.length <= 2 ? 'played' : 'discarded', 650));
   if (!prev) return;
@@ -677,4 +686,16 @@ function fxGain(kind, id) { // Gewinn erscheint groß in der Mitte und fliegt zu
     g.animate([{ transform: 'translate(-50%,-50%) scale(1)', opacity: 1 }, { transform: `translate(calc(-50% + ${dx}px), calc(-50% + ${dy}px)) scale(.15)`, opacity: .2 }], { duration: 520, easing: 'cubic-bezier(.6,0,.8,.4)', fill: 'forwards' });
     setTimeout(() => { g.remove(); if (dest) { dest.classList.remove('gotit'); void dest.offsetWidth; dest.classList.add('gotit'); } }, 520);
   }, 950);
+}
+
+
+/* ---------- Aufdecken: Karten drehen sich von der Rückseite auf ---------- */
+function fxReveal() {
+  if (IMG.CARDBACK && FX.back !== IMG.CARDBACK) { FX.back = IMG.CARDBACK; document.documentElement.style.setProperty('--cardback', `url("${IMG.CARDBACK}")`); }
+  if (FX.reduce) return; FX.rv = FX.rv || new Set();
+  const t = me() && me().tasks && me().tasks[0], tk = t ? (t.k || '') + JSON.stringify(t.opts || t.src || '') : GAME.S && GAME.S.phase;
+  const els = document.querySelectorAll('#app .cslide .card, #app .ncard, #app .evimg, #app .prompt .choose .card, #app .buy .card, #app .buy .relic, #app .buy .potion');
+  let k = 0; els.forEach((el, i) => { const key = tk + '|' + i + '|' + (el.dataset.id || ''); if (FX.rv.has(key)) return; FX.rv.add(key);
+    el.style.animationDelay = (k++ * 140) + 'ms'; const c = el.tagName === 'IMG' ? 'reveal-img' : 'reveal'; el.classList.add(c); el.addEventListener('animationend', () => el.classList.remove(c), { once: true }); });
+  if (FX.rv.size > 400) FX.rv = new Set([...FX.rv].slice(-200));
 }
