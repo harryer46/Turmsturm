@@ -5,6 +5,14 @@
 const SET = Object.assign({ sound: true, vib: true, full: true, mapUp: false }, (() => { try { return JSON.parse(localStorage.getItem('ts_set') || '{}'); } catch (e) { return {}; } })());
 function setSet(k, v) { SET[k] = v; try { localStorage.setItem('ts_set', JSON.stringify(SET)); } catch (e) { } }
 
+/* ---------- Effekt-Warteschlange: Animationen laufen nacheinander, nicht gleichzeitig ---------- */
+const FXQ = { t: 0 };
+function fxq(fn, dur) { dur = +dur || 0; // fn starten, sobald die vorige Animation fertig ist; dur = wie lange sie die Bühne braucht
+  const now = Date.now(); if (FXQ.t < now) FXQ.t = now; if (FXQ.t - now > 8000) FXQ.t = now + 8000; // nie endlos stauen
+  const wait = FXQ.t - now; FXQ.t += dur; setTimeout(() => { try { fn(); } catch (e) { console.warn(e); } }, wait); return wait;
+}
+function fxqLater(fn, dur) { setTimeout(() => fxq(fn, dur), 0); } // nach allem einreihen, was in diesem Durchgang noch kommt
+
 /* ---------- Vibration ---------- */
 function vib(p) { if (SET.vib && navigator.vibrate) try { navigator.vibrate(p); } catch (e) { } }
 
@@ -51,6 +59,7 @@ function sfx(kind) {
     case 'undo': sfxNoise(c, t, 0.14, 900, 2600, 1, 0.14); break;
     case 'die': for (let i = 0; i < 5; i++) sfxNoise(c, t + i * 0.05 + Math.random() * 0.02, 0.04, 2200, 1100, 2.5, 0.16); break;
     case 'clack': sfxNoise(c, t, 0.06, 1400, 700, 3, 0.3); sfxTone(c, t, 0.05, 420, 300, 0.08, 'triangle'); break;
+    case 'step': sfxNoise(c, t, 0.09, 380, 140, 1.2, 0.35, 'lowpass'); sfxNoise(c, t + 0.03, 0.05, 1800, 900, 2, 0.06); break;
     case 'deny': sfxTone(c, t, 0.12, 200, 150, 0.12, 'square'); break;
   }
 }
@@ -118,19 +127,23 @@ function logHTML(S) {
 
 /* ---------- Ereignisse vom Spielzustand animieren (Gegner greift an, Treffer) ---------- */
 function fxEvents() {
-  const S = GAME.S; if (!S || !S.ev) return;
-  const last = FX.evSeen == null ? (FX.evSeen = S.evSeq || 0) : FX.evSeen;
+  const S = GAME.S; if (!S) return;
+  if (FX.evSeen == null || (S.evSeq || 0) < FX.evSeen) FX.evSeen = 0; // neues Spiel / erster Aufruf: alles ab Zähler 0 ist neu
+  if (!S.ev) { FX.evSeen = S.evSeq || 0; return; }
+  const last = FX.evSeen;
   const fresh = S.ev.filter(e => e.n > last); FX.evSeen = S.evSeq || 0; if (!fresh.length) return;
-  let t = 0;
   fresh.forEach(e => {
-    if (e.t === 'eact') { const at = t; setTimeout(() => {
+    if (e.t === 'eact') fxq(() => {
       const el = document.querySelector(`#app [data-k="e${e.uid}"]`); if (!el) return;
       el.classList.remove('lunge', 'act'); void el.offsetWidth; el.classList.add(e.atk ? 'lunge' : 'act'); setTimeout(() => el.classList.remove('lunge', 'act'), 600);
-    }, at); t += e.atk ? 380 : 220; }
-    if (e.t === 'hurt' && e.pid === GAME.me) { const at = Math.max(0, t - 200); setTimeout(() => { vib([40, 30, 60]); sfx('hurt'); const m = document.querySelector('#app main'); if (m) { m.classList.remove('shake'); void m.offsetWidth; m.classList.add('shake'); } }, at); }
+    }, e.atk ? 330 : 380);
+    if (e.t === 'hurt' && e.pid === GAME.me) fxq(() => {
+      if (e.blk) fxFloat('board', '−' + e.blk, 'blk');
+      if (e.n > 0) { fxFloat('board', '−' + e.n, 'dmg big'); vib([40, 30, 60]); sfx('hurt'); const m = document.querySelector('#app main'); if (m) { m.classList.remove('shake'); void m.offsetWidth; m.classList.add('shake'); }
+        document.body.classList.remove('hurt'); void document.body.offsetWidth; document.body.classList.add('hurt'); } else sfx('block');
+    }, 520);
     if (e.t === 'undo') sfx('undo');
   });
-  FX.evBusyUntil = Date.now() + t;
 }
 
 /* ---------- Vorschau beim Ziehen: Wirkung simulieren ---------- */
@@ -164,8 +177,7 @@ function dieSvg(n) {
 }
 function fxDieRoll(n, banner) {
   if (FX.reduce || !n) return;
-  const wait = Math.max(0, (FX.evBusyUntil || 0) - Date.now());
-  setTimeout(() => {
+  fxq(() => {
     if (banner) fxBanner(banner);
     const hdr = document.querySelector('#app [data-k="die"]'); if (hdr) hdr.style.visibility = 'hidden';
     const W = window.innerWidth, H = window.innerHeight, S = Math.min(96, Math.max(60, Math.min(W, H) * 0.2));
@@ -197,5 +209,5 @@ function fxDieRoll(n, banner) {
       wrap.animate([{ transform: 'translate(-50%,-50%) scale(1)' }, { transform: `translate(calc(-50% + ${dx}px), calc(-50% + ${dy}px)) scale(${sc})`, opacity: .9 }], { duration: 480, easing: 'cubic-bezier(.6,0,.4,1)', fill: 'forwards' });
       setTimeout(() => { wrap.remove(); const t2 = document.querySelector('#app [data-k="die"]'); if (t2) { t2.style.visibility = ''; t2.classList.remove('roll'); void t2.getBoundingClientRect(); t2.classList.add('got'); setTimeout(() => t2.classList.remove('got'), 500); } }, 480);
     }, 1750);
-  }, wait);
+  }, 2300);
 }

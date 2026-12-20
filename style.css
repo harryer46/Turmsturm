@@ -329,7 +329,7 @@ main.combat{gap:6px}
 .dright{flex:0 0 auto;display:flex;flex-direction:column;align-items:flex-end;gap:8px;padding-bottom:4px}
 .dright .end{margin:0;padding:8px 10px;font-size:13px;white-space:nowrap}
 .hand.fan{--cw:min(23vw,108px);flex:1;min-width:0;display:flex;justify-content:center;align-items:flex-end;overflow:visible;padding:14px 0 2px;gap:0;scroll-snap-type:none}
-.hand.fan .fs{flex:0 0 auto;width:var(--cw);margin-left:min(-6px, calc((100% - var(--n) * var(--cw) - 8px) / max(1, var(--n) - 1)));transform-origin:50% 140%;transform:translateY(calc(var(--y) * 1px)) rotate(calc(var(--r) * 1deg));z-index:var(--z);transition:transform .2s}
+.hand.fan .fs{flex:0 0 auto;width:var(--cw);margin-left:min(-6px, calc((100% - var(--n) * var(--cw) - 8px) / max(1, var(--n) - 1)));transform-origin:50% 115%;transform:translateY(calc(var(--y) * 1px)) rotate(calc(var(--r) * 1deg));z-index:var(--z);transition:transform .2s}
 .hand.fan .fs:first-child{margin-left:0}
 .hand.fan .card{width:100%;max-width:none;touch-action:none}
 .hand.fan .fs:has(.card.ok:active){z-index:40}
@@ -593,3 +593,20 @@ label.ink input:focus{outline:none;background:rgba(255,252,240,.85);box-shadow:0
   .inkbox h3{font-size:15px}
   .imgstate{margin-top:4px;font-size:12px}
 }
+.pre{visibility:hidden}
+/* Stiefel-Marker auf der Karte */
+.pawns.boot{width:9%;aspect-ratio:1;transform:translate(-50%,-90%);filter:drop-shadow(0 4px 3px rgba(0,0,0,.55));z-index:5}
+.pawns.boot svg{width:100%;height:100%;display:block}
+.pawns.boot::after{content:'';position:absolute;left:10%;right:10%;bottom:-8%;height:14%;border-radius:50%;background:radial-gradient(rgba(0,0,0,.45),transparent 70%);z-index:-1}
+.mn.arrive{animation:none;box-shadow:0 0 0 4px #f3c75a,0 0 30px 10px rgba(243,199,90,.9)}
+.mrot .pawns.boot{transform:translate(-50%,-90%)}
+
+/* Marker auf Monstern genauso groß wie die Münzen auf dem Tableau (6 % bzw. 7,4 % der Tableau-Breite) */
+:root{--coin:calc((min(100vw,640px) - 16px) * .06)}
+@media (orientation:landscape) and (min-width:560px){:root{--coin:calc(min(36vw,500px) * .06)}}
+.enemy .otok .tks img,.enemy.boss .otok .tks img{width:var(--coin);height:var(--coin);margin-left:calc(var(--coin) * -.45)}
+.enemy .otok .tks img.big,.enemy.boss .otok .tks img.big{width:calc(var(--coin) * 1.23);height:calc(var(--coin) * 1.23)}
+.enemy .otok .tks img:first-child{margin-left:0}
+.enemy .otok{gap:2px 4px;left:6%;right:6%;top:8%}
+.nspot.taken{background:rgba(0,0,0,.55);cursor:not-allowed}
+.nspot.taken::after{content:'✕';position:absolute;right:6%;top:50%;transform:translateY(-50%);color:#e74c3c;font-weight:900;font-size:20px}

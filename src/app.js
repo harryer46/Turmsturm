@@ -47,9 +47,9 @@ function tok(key, fallback, n) { const im = IMG['T_' + key]; return `<b class="b
 const TOK_DENOM = { block: [[5, 'block5'], [1, 'block']], poison: [[10, 'poison10'], [5, 'poison5'], [1, 'poison']], str: [[1, 'str']], weak: [[1, 'weak']], vuln: [[1, 'vuln']] };
 function tokStack(key, fallback, n) {
   const den = TOK_DENOM[key]; if (!den || !IMG['T_' + den[den.length - 1][1]]) return tok(key, fallback, n);
-  const list = []; let r = n; for (const [v, k] of den) { const im = IMG['T_' + k]; if (!im && v > 1) continue; while (r >= v && list.length < 12) { list.push(im); r -= v; } }
+  const list = []; let r = n; for (const [v, k] of den) { const im = IMG['T_' + k]; if (!im && v > 1) continue; while (r >= v && list.length < 12) { list.push([im, v]); r -= v; } }
   if (!list.length) return tok(key, fallback, n);
-  return `<b class="tks k-${key}" title="${n}">${list.map((im, i) => `<img src="${im}" style="z-index:${20 - i}" alt="">`).join('')}${r > 0 || list.length >= 12 ? `<i>${n}</i>` : ''}</b>`;
+  return `<b class="tks k-${key}" title="${n}">${list.map(([im, v], i) => `<img class="${v > 1 ? 'big' : ''}" src="${im}" style="z-index:${20 - i}" alt="">`).join('')}${r > 0 || list.length >= 12 ? `<i>${n}</i>` : ''}</b>`;
 }
 function statusBadges(o) { return `${o.block ? tokStack('block', '🛡', o.block) : ''}${o.str > 0 ? tokStack('str', '💪', o.str) : o.str ? tok('str', '💪', o.str) : ''}${o.weak ? tokStack('weak', '⤵', o.weak) : ''}${o.vuln ? tokStack('vuln', '💔', o.vuln) : ''}${o.poison ? tokStack('poison', '☠', o.poison) : ''}`; }
 function statusBadgesOld(o) { return `${o.block ? tok('block', '🛡', o.block) : ''}${o.str ? tok('str', '💪', o.str) : ''}${o.weak ? tok('weak', '⤵', o.weak) : ''}${o.vuln ? tok('vuln', '💔', o.vuln) : ''}${o.poison ? tok('poison', '☠', o.poison) : ''}`; }
@@ -208,6 +208,12 @@ function heroPicker(S) {
       ${img ? `<img src="${img}" alt="">` : `<span class="hph">${esc(label)}</span>`}${taken[h.ch] ? `<em>${esc(taken[h.ch])}</em>` : ''}</button>`; }).join('')}</div>`;
 }
 const NODE = { enc: ['⚔', 'Kampf'], elite: ['💀', 'Elite'], rest: ['🔥', 'Rast'], boss: ['👑', 'Boss'], event: ['❓', 'Ereignis'], shop: ['💰', 'Händler'], treasure: ['🎁', 'Schatz'] };
+// Stiefel-Marker für den Standort der Gruppe (selbst gezeichnet)
+const BOOT_SVG = `<svg viewBox="0 0 64 64" aria-label="Standort"><defs><linearGradient id="bl" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#9a5a2e"/><stop offset=".6" stop-color="#6b3a1c"/><stop offset="1" stop-color="#40220f"/></linearGradient></defs>
+  <path d="M20 4h20l1 30c0 4 3 6 8 8l8 3c4 2 5 5 5 9v2H14l-1-7 4-1V4z" fill="url(#bl)" stroke="#2a160a" stroke-width="2.2" stroke-linejoin="round"/>
+  <path d="M18 4h24v7H18z" fill="#4e2a12" stroke="#2a160a" stroke-width="2"/><path d="M12 56h52v4H12z" fill="#2a1a10"/>
+  <rect x="24" y="24" width="12" height="7" rx="1.5" fill="none" stroke="#e8c15a" stroke-width="2.4"/><path d="M30 24v7" stroke="#e8c15a" stroke-width="2"/>
+  <path d="M22 14c4 1 12 1 16 0M22 19c4 1 12 1 16 0" stroke="#c78b55" stroke-width="1.4" fill="none" opacity=".7"/></svg>`;
 const MAP_ICON = { enc: '👹', elite: '😈', rest: '🔥', boss: '👑', event: '❓', shop: '💰', treasure: '🎁' };
 function viewMap() {
   const S = GAME.S, m = S.mapA; if (!m.board) return viewMapOld();
@@ -223,8 +229,8 @@ function viewMap() {
     const face = tok ? (ti && n.type !== 'boss' ? `<img src="${ti}" alt="">` : `<span class="mic">${MAP_ICON[n.type]}</span>`) : '';
     return `<button class="mn ${tok ? 'tok' : 'printed'} ${can ? 'can' : ''} ${cur ? 'cur' : ''} ${done ? 'done' : ''} ${n.burning ? 'burn' : ''} t-${n.type}" style="left:${n.x * 100}%;top:${n.y * 100}%" ${can ? `data-a="node" data-v="${n.id}"` : 'disabled'} aria-label="${NODE[n.type][1]}" data-k="mn${n.id}">${face}</button>`;
   }).join('');
-  const at = m.pos ? byId[m.pos] : { x: MAP_BOARD_1.nodes.find(n => n.id === MAP_BOARD_1.start).x, y: 0.905 };
-  const pawns = `<div class="pawns" style="left:${at.x * 100}%;top:${at.y * 100}%">${S.players.map(x => heroIcon(x)).join('')}</div>`;
+  const st0 = MAP_BOARD_1.nodes.find(n => n.id === MAP_BOARD_1.start), at = m.pos ? byId[m.pos] : { x: st0.x, y: st0.y + 0.045 };
+  const pawns = `<div class="pawns boot" style="left:${at.x * 100}%;top:${at.y * 100}%">${BOOT_SVG}</div>`;
   const keys = S.keys || {};
   return `${topBar()}<main class="map ${SET.mapUp ? 'upright' : ''}">
   <div class="mapscroll" id="mapscroll"><div class="mrot"><div class="mboard ${bimg ? 'img' : 'drawn'}" style="aspect-ratio:${1 / MAP_BOARD_1.ratio}">${bimg ? `<img class="mbg" src="${bimg}" alt="">` : ''}
@@ -325,7 +331,7 @@ function viewCombat() {
     const pick = pr && pr.kind === 'slime' && pr.only.includes(s.uid);
     return `<div class="slime ${pick ? 'pick' : ''}" data-a="slime" data-v="${s.uid}">${IMG[s.id] ? `<img src="${IMG[s.id]}">` : `<div class="sph">${esc(cardTitle(s.id))}</div>`}<div class="lv">${'●'.repeat(s.lv)}${'○'.repeat((CARDS[s.id].maxLv || 3) - s.lv)}${s.str + s.tmp ? ` 💪${s.str + s.tmp}` : ''}</div></div>`;
   }).join('');
-  const nH = b.hand.length, step = Math.min(7, 34 / Math.max(1, nH - 1)), ov = nH <= 3 ? 0.08 : Math.min(0.62, 0.08 + (nH - 3) * 0.085);
+  const nH = b.hand.length, step = Math.min(6, 20 / Math.max(1, nH - 1)), ov = nH <= 3 ? 0.08 : Math.min(0.62, 0.08 + (nH - 3) * 0.085);
   const hand = b.hand.map((u, i) => {
     const id = b.cards[u]; const ok = canPlay(S, p, u); const pickH = pr && (pr.kind === 'hand') && pr.only.includes(u);
     const o = i - (nH - 1) / 2;
@@ -340,7 +346,7 @@ function viewCombat() {
   } else if (GAME.ui.sel != null) banner = `<div class="prompt">👉 Ziel antippen <button data-a="unsel">Abbrechen</button></div>`;
   const waiting = p.ready ? `<div class="prompt soft">Warte auf die anderen … (${S.players.filter(x => x.ready).length}/${S.players.length})</div>` : '';
   const hui = heroUI(p);
-  return `${topBar(`${dieFace(cb.die)}<button class="ic logb" data-a="panel" data-v="log" aria-label="Verlauf"><svg viewBox="0 0 24 24"><path d="M6 3h11a2 2 0 0 1 2 2v13a3 3 0 0 1-3 3H7a3 3 0 0 1-3-3V6h2v12a1 1 0 0 0 2 0V5a2 2 0 0 0-2-2zm4 5h6M10 11h6M10 14h4" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/></svg></button>`)}<main class="combat">
+  return `${topBar(`${dieFace(cb.die)}`)}<main class="combat">
   <section class="cfield">
     <div class="party">${partyChips(pr && pr.kind === 'player')}</div>
     <div class="field">
@@ -371,6 +377,16 @@ function viewTasks() {
   const deckList = (filter, why) => `<div class="choose">${p.deck.map((id, j) => { const ok = (!filter || CARDS[id].t === filter) && (why !== 'upgrade' || CARDS[id].up) && !CARDS[id].noRemove; return ok ? cardHTML(id, { data: { a: 'deckpick', v: j, id } }) : ''; }).join('')}</div>`;
   switch (t.k) {
     case 'option': {
+      const evY = t.src && EVENT_Y[t.src] && IMG[t.src] && EVENT_Y[t.src].length === t.opts.length ? EVENT_Y[t.src] : null;
+      if (evY) { // Ereigniskarte: Optionen direkt auf der Karte antippen, darunter bestätigen
+        const sel = u.optSel && u.optSel.src === t.src ? u.optSel.i : null;
+        const spots = t.opts.map((o, i) => { const taken = t.diff && S.eventTaken && S.eventTaken[i];
+          return `<button class="nspot ${sel === i ? 'sel' : ''} ${taken ? 'taken' : ''}" ${taken ? 'disabled' : `data-a="optsel" data-v="${i}"`} style="top:${evY[i][0] * 100}%;height:${(evY[i][1] - evY[i][0]) * 100}%" aria-label="${esc(o.length ? o.map(oocText).join(' · ') : 'Nichts tun')}"></button>`; }).join('');
+        h = `<h2>${esc(t.title)}</h2><div class="ncard evcard"><img src="${IMG[t.src]}" alt="">${spots}</div>
+          ${sel != null ? `<p class="nsel">${esc(t.opts[sel].length ? t.opts[sel].map(oocText).join(' · ') : 'Nichts tun')}</p>` : `<p class="hint">${t.opts.length > 1 ? 'Option auf der Karte antippen' : 'Karte antippen'}${t.diff ? ' – jeder Spieler wählt eine andere' : ''}</p>`}
+          <button class="big" data-a="opt" data-v="${sel}" ${sel == null ? 'disabled' : ''}>Bestätigen</button>`;
+        break;
+      }
       if (t.src && NEOW_Y[t.src]) { // Neow-Karte: Optionen direkt auf der Karte antippen, darunter bestätigen
         const sel = u.optSel && u.optSel.src === t.src ? u.optSel.i : null, ys = NEOW_Y[t.src];
         const spots = t.opts.map((o, i) => ys[i] ? `<button class="nspot ${sel === i ? 'sel' : ''}" data-a="optsel" data-v="${i}" style="top:${ys[i][0] * 100}%;height:${(ys[i][1] - ys[i][0]) * 100}%" aria-label="${esc(o.map(oocText).join(' · '))}">${IMG[t.src] ? '' : esc(o.map(oocText).join(' · '))}</button>` : '').join('');
@@ -542,7 +558,15 @@ document.addEventListener('click', e => {
     case 'resume': resume(); break;
     case 'copy': navigator.clipboard && navigator.clipboard.writeText(v); t.textContent = 'Kopiert ✓'; break;
     case 'start': GAME.dispatch({ t: 'start' }); break;
-    case 'node': GAME.dispatch({ t: 'node', id: v }); break;
+    case 'node': { if (FX.walking) break; const n = GAME.S.mapA.nodes.find(x => x.id === v), pw = document.querySelector('#app .pawns');
+      if (!n || !pw || FX.reduce) { GAME.dispatch({ t: 'node', id: v }); break; }
+      FX.walking = true; const a = { l: parseFloat(pw.style.left), t: parseFloat(pw.style.top) }, b = { l: n.x * 100, t: n.y * 100 }, N = 6, kf = [];
+      for (let i = 0; i <= N; i++) { const f = i / N; kf.push({ left: (a.l + (b.l - a.l) * f) + '%', top: (a.t + (b.t - a.t) * f) + '%', transform: i % 2 ? 'translate(-50%,-112%) rotate(-10deg)' : 'translate(-50%,-90%) rotate(4deg)', offset: f }); }
+      kf[N].transform = 'translate(-50%,-90%) rotate(0)';
+      pw.animate(kf, { duration: 1000, easing: 'linear', fill: 'forwards' });
+      [0, 330, 660].forEach(t => setTimeout(() => sfx('step'), t + 140)); vib(10);
+      const tgt = document.querySelector(`#app [data-k="mn${v}"]`); if (tgt) tgt.classList.add('arrive');
+      setTimeout(() => { FX.walking = false; GAME.dispatch({ t: 'node', id: v }); }, 1150); break; }
     case 'opt': u.optSel = null; GAME.dispatch({ t: 'opt', i: +v }); break;
     case 'optsel': { const tk = me().tasks[0]; u.optSel = { src: tk && tk.src, i: +v }; render(); break; }
     case 'deckpick': GAME.dispatch({ t: 'deck', j: +v }); break;
@@ -646,8 +670,9 @@ function fxClass(key, cls, ms) { const el = document.querySelector(`#app [data-k
 function fxBanner(text) { const b = document.createElement('div'); b.className = 'fxbanner'; b.textContent = text; fxLayer().appendChild(b); setTimeout(() => b.remove(), 1300); }
 function fxPlay(snap) {
   const had = FX.prev, now = fxVals(); const prev = snap && snap.vals; FX.prev = now;
-  if (now && !had) setTimeout(() => fxDieRoll(now.die), 0); // Kampfbeginn: erster Wurf
+  if (now && !had) fxDieRoll(now.die); // Kampfbeginn: erster Wurf
   if (!snap || !now) return;
+  if (prev && (now.round !== prev.round || now.die !== prev.die)) { const nr = now.round !== prev.round; setTimeout(() => fxDieRoll(now.die, nr ? 'Neue Runde' : null), 0); } // Würfel vor dem Nachziehen einreihen
   const old = snap.rects;
   // 1) Würfel & Karten gleiten von alter zu neuer Position (FLIP)
   document.querySelectorAll('#app [data-flip]').forEach(el => {
@@ -658,7 +683,9 @@ function fxPlay(snap) {
   });
   // 2) Handkarten: neu gezogene fächern ein, ausgespielte fliegen weg
   const handNow = [...document.querySelectorAll('#app .hand [data-k^="h"]')];
-  let k = 0; handNow.forEach(el => { if (!old[el.dataset.k]) { el.style.animationDelay = (k++ * 90) + 'ms'; el.classList.add('drawn'); el.addEventListener('animationend', () => el.classList.remove('drawn'), { once: true }); setTimeout(() => sfx('draw'), (k - 1) * 90); } });
+  const drawnNow = handNow.filter(el => !old[el.dataset.k]);
+  if (drawnNow.length) { drawnNow.forEach(el => el.classList.add('pre'));
+    fxqLater(() => drawnNow.forEach((el, k) => { el.classList.remove('pre'); el.style.animationDelay = (k * 110) + 'ms'; el.classList.add('drawn'); el.addEventListener('animationend', () => el.classList.remove('drawn'), { once: true }); setTimeout(() => sfx('draw'), k * 110); }), drawnNow.length * 110 + 450); }
   const gone = Object.keys(old).filter(key => /^h\d+$/.test(key) && !document.querySelector(`#app [data-k="${key}"]`));
   gone.forEach((key, i) => fxGhost(old[key], gone.length <= 2 ? 'played' : 'discarded', 650));
   if (!prev) return;
@@ -673,12 +700,13 @@ function fxPlay(snap) {
   // 4) Eigene Werte
   const mine = now.p[GAME.me], pm = prev.p[GAME.me];
   if (mine && pm) {
-    if (mine.hp < pm.hp) { fxFloat('board', '−' + (pm.hp - mine.hp), 'dmg big'); document.body.classList.remove('hurt'); void document.body.offsetWidth; document.body.classList.add('hurt'); setTimeout(() => document.body.classList.remove('hurt'), 600); }
+    const pendHurt = (GAME.S.ev || []).some(e => e.t === 'hurt' && e.pid === GAME.me && e.n > (FX.evSeen || 0));
+    if (mine.hp < pm.hp && !pendHurt) { fxFloat('board', '−' + (pm.hp - mine.hp), 'dmg big'); document.body.classList.remove('hurt'); void document.body.offsetWidth; document.body.classList.add('hurt'); setTimeout(() => document.body.classList.remove('hurt'), 600); }
     if (mine.hp > pm.hp) fxFloat('board', '+' + (mine.hp - pm.hp), 'heal');
     if (mine.block > pm.block) { fxFloat('cB', '+' + (mine.block - pm.block), 'blk'); fxClass('cB', 'pulse', 500); }
     if (mine.energy > pm.energy) fxClass('cE', 'pulse', 500);
   }
-  if (prev && (now.round !== prev.round || now.die !== prev.die)) { const nr = now.round !== prev.round; setTimeout(() => fxDieRoll(now.die, nr ? 'Neue Runde' : null), 0); }
+  
 }
 
 
@@ -709,14 +737,15 @@ function fxPhase() {
   if (FX.reduce || !S || !prevPh || prevPh === 'lobby') return;
   if (prevPh === 'combat' && ph !== 'combat' && ph !== 'lose') fxVictory(ph === 'win');
   if (!prev || !mine) return;
-  const delay = prevPh === 'combat' && ph !== 'combat' ? 1300 : 0;
+  const delay = 0;
   const cards = fxMinus(mine.deck, prev.deck), rels = fxMinus(mine.relics, prev.relics), pots = fxMinus(mine.pots, prev.pots);
   const items = [...cards.map(id => ['card', id]), ...rels.map(id => ['relic', id]), ...pots.map(id => ['pot', id])];
-  items.forEach(([k, id], i) => setTimeout(() => fxGain(k, id), delay + i * 420));
-  if (mine.gold > prev.gold) setTimeout(() => fxFloat(document.querySelector('#app .chip.me') || document.querySelector('#app header'), '+' + (mine.gold - prev.gold), 'gold big', IMG.T_gold), delay); if (mine.gold > prev.gold) setTimeout(() => sfx('coin'), delay);
-  if (mine.maxHp > prev.maxHp) setTimeout(() => fxFloat(document.querySelector('#app .chip.me') || document.querySelector('#app header'), '+' + (mine.maxHp - prev.maxHp), 'heal big'), delay);
+  items.forEach(([k, id]) => fxq(() => fxGain(k, id), 1250));
+  if (mine.gold > prev.gold) fxq(() => fxFloat(document.querySelector('#app .chip.me') || document.querySelector('#app header'), '+' + (mine.gold - prev.gold), 'gold big', IMG.T_gold) || sfx('coin'), 650);
+  if (mine.maxHp > prev.maxHp) fxq(() => fxFloat(document.querySelector('#app .chip.me') || document.querySelector('#app header'), '+' + (mine.maxHp - prev.maxHp), 'heal big'), 650);
 }
-function fxVictory(final) {
+function fxVictory(final) { fxq(() => fxVictoryNow(final), final ? 2500 : 1700); }
+function fxVictoryNow(final) {
   const v = document.createElement('div'); v.className = 'fxwin' + (final ? ' final' : '');
   v.innerHTML = `<div class="rays"></div><div class="wtxt">${final ? 'Akt geschafft!' : 'Sieg!'}</div>${Array.from({ length: final ? 40 : 24 }, (_, i) => `<i style="--a:${(i * 137.5) % 360}deg;--d:${0.6 + (i % 5) * 0.12}s;--r:${90 + (i * 37) % 120}px"></i>`).join('')}`;
   fxLayer().appendChild(v); setTimeout(() => v.remove(), final ? 2600 : 1800); sfx('win'); vib([30, 40, 30, 40, 80]);
@@ -742,7 +771,8 @@ function fxReveal() {
   if (FX.reduce) return; FX.rv = FX.rv || new Set();
   const t = me() && me().tasks && me().tasks[0], tk = t ? (t.k || '') + JSON.stringify(t.opts || t.src || '') : GAME.S && GAME.S.phase;
   const els = document.querySelectorAll('#app .cslide .card, #app .ncard, #app .evimg, #app .prompt .choose .card, #app .buy .card, #app .buy .relic, #app .buy .potion');
-  let k = 0; els.forEach((el, i) => { const key = tk + '|' + i + '|' + (el.dataset.id || ''); if (FX.rv.has(key)) return; FX.rv.add(key);
-    el.style.animationDelay = (k++ * 140) + 'ms'; const c = el.tagName === 'IMG' ? 'reveal-img' : 'reveal'; el.classList.add(c); setTimeout(() => sfx('flip'), (k - 1) * 140 + 250); el.addEventListener('animationend', () => el.classList.remove(c), { once: true }); });
+  const todo = []; els.forEach((el, i) => { const key = tk + '|' + i + '|' + (el.dataset.id || ''); if (FX.rv.has(key)) return; FX.rv.add(key); todo.push(el); el.classList.add('pre'); });
+  if (todo.length) fxqLater(() => todo.forEach((el, k) => { el.classList.remove('pre');
+    el.style.animationDelay = (k * 160) + 'ms'; const c = el.tagName === 'IMG' ? 'reveal-img' : 'reveal'; el.classList.add(c); setTimeout(() => sfx('flip'), k * 160 + 250); el.addEventListener('animationend', () => el.classList.remove(c), { once: true }); }), todo.length * 160 + 600);
   if (FX.rv.size > 400) FX.rv = new Set([...FX.rv].slice(-200));
 }
