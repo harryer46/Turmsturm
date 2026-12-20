@@ -489,3 +489,20 @@ main.shake{animation:shake .4s ease}
 }
 
 .mside{display:flex;flex-direction:column;gap:6px}
+
+/* ---------- 3D-Würfel ---------- */
+.fxdie{position:fixed;left:50%;top:50%;width:var(--s);height:var(--s);z-index:66;pointer-events:none;perspective:600px;transform:translate(-50%,-50%)}
+.fxdie .cube3d{position:absolute;inset:0;transform-style:preserve-3d}
+.fxdie .face{position:absolute;inset:0;backface-visibility:hidden;border-radius:16%;box-shadow:inset 0 0 calc(var(--s)*.12) rgba(0,0,0,.25)}
+.fxdie .face svg{width:100%;height:100%;display:block}
+.fxdie .f1{transform:translateZ(calc(var(--s)/2))}
+.fxdie .f6{transform:rotateY(180deg) translateZ(calc(var(--s)/2))}
+.fxdie .f3{transform:rotateY(90deg) translateZ(calc(var(--s)/2))}
+.fxdie .f4{transform:rotateY(-90deg) translateZ(calc(var(--s)/2))}
+.fxdie .f2{transform:rotateX(90deg) translateZ(calc(var(--s)/2))}
+.fxdie .f5{transform:rotateX(-90deg) translateZ(calc(var(--s)/2))}
+.fxdie .dshadow{position:absolute;left:50%;bottom:calc(var(--s)*-.35);width:calc(var(--s)*1.1);height:calc(var(--s)*.25);border-radius:50%;background:radial-gradient(rgba(0,0,0,.65),transparent 70%);opacity:0}
+.fxdie::before{content:"";position:absolute;inset:-35%;border-radius:50%;background:radial-gradient(rgba(255,210,110,.6),transparent 65%);opacity:0;transition:opacity .25s}
+.fxdie.landed::before{opacity:1}
+.dieface.got{animation:dieGot .45s cubic-bezier(.3,1.6,.5,1)}
+@keyframes dieGot{40%{transform:scale(1.45)}}

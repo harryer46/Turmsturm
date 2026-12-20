@@ -613,7 +613,8 @@ function fxGhost(old, cls, ms) { // Kopie eines verschwundenen Elements an alter
 function fxClass(key, cls, ms) { const el = document.querySelector(`#app [data-k="${key}"]`); if (!el) return; el.classList.remove(cls); void el.offsetWidth; el.classList.add(cls); setTimeout(() => el.classList.remove(cls), ms || 500); }
 function fxBanner(text) { const b = document.createElement('div'); b.className = 'fxbanner'; b.textContent = text; fxLayer().appendChild(b); setTimeout(() => b.remove(), 1300); }
 function fxPlay(snap) {
-  const now = fxVals(); const prev = snap && snap.vals; FX.prev = now;
+  const had = FX.prev, now = fxVals(); const prev = snap && snap.vals; FX.prev = now;
+  if (now && !had) setTimeout(() => fxDieRoll(now.die), 0); // Kampfbeginn: erster Wurf
   if (!snap || !now) return;
   const old = snap.rects;
   // 1) Würfel & Karten gleiten von alter zu neuer Position (FLIP)
@@ -645,7 +646,7 @@ function fxPlay(snap) {
     if (mine.block > pm.block) { fxFloat('cB', '+' + (mine.block - pm.block), 'blk'); fxClass('cB', 'pulse', 500); }
     if (mine.energy > pm.energy) fxClass('cE', 'pulse', 500);
   }
-  if (now.round !== prev.round) { fxBanner('Neue Runde'); fxClass('die', 'roll', 700); sfx('die'); }
+  if (prev && (now.round !== prev.round || now.die !== prev.die)) { const nr = now.round !== prev.round; setTimeout(() => fxDieRoll(now.die, nr ? 'Neue Runde' : null), 0); }
 }
 
 

@@ -49,7 +49,8 @@ function sfx(kind) {
     case 'win': [523, 659, 784, 1047].forEach((f, i) => sfxTone(c, t + i * 0.12, 0.5, f, 0, 0.13, 'triangle')); break;
     case 'gain': sfxTone(c, t, 0.15, 660, 990, 0.1, 'sine'); sfxTone(c, t + 0.1, 0.3, 990, 1320, 0.08, 'sine'); break;
     case 'undo': sfxNoise(c, t, 0.14, 900, 2600, 1, 0.14); break;
-    case 'die': for (let i = 0; i < 4; i++) sfxNoise(c, t + i * 0.06, 0.05, 1800, 900, 2, 0.18); break;
+    case 'die': for (let i = 0; i < 5; i++) sfxNoise(c, t + i * 0.05 + Math.random() * 0.02, 0.04, 2200, 1100, 2.5, 0.16); break;
+    case 'clack': sfxNoise(c, t, 0.06, 1400, 700, 3, 0.3); sfxTone(c, t, 0.05, 420, 300, 0.08, 'triangle'); break;
     case 'deny': sfxTone(c, t, 0.12, 200, 150, 0.12, 'square'); break;
   }
 }
@@ -129,6 +130,7 @@ function fxEvents() {
     if (e.t === 'hurt' && e.pid === GAME.me) { const at = Math.max(0, t - 200); setTimeout(() => { vib([40, 30, 60]); sfx('hurt'); const m = document.querySelector('#app main'); if (m) { m.classList.remove('shake'); void m.offsetWidth; m.classList.add('shake'); } }, at); }
     if (e.t === 'undo') sfx('undo');
   });
+  FX.evBusyUntil = Date.now() + t;
 }
 
 /* ---------- Vorschau beim Ziehen: Wirkung simulieren ---------- */
@@ -152,3 +154,48 @@ function dragPreview(enEl) {
 
 // Erste Berührung: Vollbild + Querformat (Browser erlauben das nur nach einer Geste)
 if (typeof document !== 'undefined') document.addEventListener('pointerup', () => goFull(), { once: true });
+
+/* ---------- Würfelwurf: 3D-Würfel rollt über den Tisch, bleibt auf der Zahl liegen, wandert in die Kopfzeile ---------- */
+const DIE_FACES = { 1: 'f1', 6: 'f6', 3: 'f3', 4: 'f4', 2: 'f2', 5: 'f5' };
+const DIE_REST = { 1: [0, 0], 6: [0, 180], 3: [0, -90], 4: [0, 90], 2: [-90, 0], 5: [90, 0] }; // [rotX, rotY], damit die Zahl nach vorn zeigt
+function dieSvg(n) {
+  const P = { 1: [[50, 50]], 2: [[28, 28], [72, 72]], 3: [[26, 26], [50, 50], [74, 74]], 4: [[28, 28], [72, 28], [28, 72], [72, 72]], 5: [[26, 26], [74, 26], [50, 50], [26, 74], [74, 74]], 6: [[28, 24], [72, 24], [28, 50], [72, 50], [28, 76], [72, 76]] }[n];
+  return `<svg viewBox="0 0 100 100"><rect x="2" y="2" width="96" height="96" rx="16" fill="#f4eee0" stroke="#c8bfa8" stroke-width="3"/>${P.map(([x, y]) => `<circle cx="${x}" cy="${y}" r="9" fill="${n === 1 ? '#b3262c' : '#1d1b24'}"/>`).join('')}</svg>`;
+}
+function fxDieRoll(n, banner) {
+  if (FX.reduce || !n) return;
+  const wait = Math.max(0, (FX.evBusyUntil || 0) - Date.now());
+  setTimeout(() => {
+    if (banner) fxBanner(banner);
+    const hdr = document.querySelector('#app [data-k="die"]'); if (hdr) hdr.style.visibility = 'hidden';
+    const W = window.innerWidth, H = window.innerHeight, S = Math.min(96, Math.max(60, Math.min(W, H) * 0.2));
+    const wrap = document.createElement('div'); wrap.className = 'fxdie'; wrap.style.setProperty('--s', S + 'px');
+    wrap.innerHTML = `<div class="dshadow"></div><div class="cube3d">${[1, 6, 3, 4, 2, 5].map(k => `<div class="face ${DIE_FACES[k]}">${dieSvg(k)}</div>`).join('')}</div>`;
+    fxLayer().appendChild(wrap);
+    const cube = wrap.querySelector('.cube3d'), sh = wrap.querySelector('.dshadow');
+    const [rx, ry] = DIE_REST[n], sx = Math.random() < 0.5 ? 1 : -1;
+    const x0 = -W * 0.5 * sx, cx = 0, y0 = H * 0.15;
+    // Bahn: von der Seite hereingeworfen, zwei Aufpraller, ausrollen
+    wrap.animate([
+      { transform: `translate(calc(-50% + ${x0}px), calc(-50% - ${y0}px)) scale(1.25)` },
+      { transform: `translate(calc(-50% + ${x0 * 0.45}px), calc(-50% + ${H * 0.05}px)) scale(1)`, offset: 0.35 },
+      { transform: `translate(calc(-50% + ${x0 * 0.2}px), calc(-50% - ${H * 0.06}px)) scale(1.06)`, offset: 0.55 },
+      { transform: `translate(calc(-50% + ${x0 * 0.06}px), calc(-50% + ${H * 0.01}px)) scale(1)`, offset: 0.75 },
+      { transform: `translate(calc(-50% + ${cx}px), -50%) scale(1)` }], { duration: 1100, easing: 'cubic-bezier(.25,.6,.35,1)', fill: 'forwards' });
+    const spinX = rx + 360 * (2 + Math.floor(Math.random() * 2)), spinY = ry + 360 * (2 + Math.floor(Math.random() * 2)) * sx;
+    cube.animate([
+      { transform: `rotateX(${Math.random() * 360}deg) rotateY(${Math.random() * 360}deg) rotateZ(${Math.random() * 90}deg)` },
+      { transform: `rotateX(${spinX * 0.75}deg) rotateY(${spinY * 0.75}deg) rotateZ(20deg)`, offset: 0.55 },
+      { transform: `rotateX(${spinX}deg) rotateY(${spinY}deg) rotateZ(0deg)` }], { duration: 1100, easing: 'cubic-bezier(.2,.7,.3,1)', fill: 'forwards' });
+    sh.animate([{ opacity: 0, transform: 'translateX(-50%) scale(.5)' }, { opacity: .5, transform: 'translateX(-50%) scale(1)' }], { duration: 1100, fill: 'forwards' });
+    sfx('die'); setTimeout(() => sfx('clack'), 380); setTimeout(() => sfx('clack'), 820);
+    setTimeout(() => { vib(20); wrap.classList.add('landed'); }, 1100);
+    // danach in die Kopfzeile fliegen
+    setTimeout(() => {
+      const t = document.querySelector('#app [data-k="die"]'); const r = t ? t.getBoundingClientRect() : { left: 20, top: 10, width: 28, height: 28 };
+      const dx = r.left + r.width / 2 - W / 2, dy = r.top + r.height / 2 - H / 2, sc = r.width / S;
+      wrap.animate([{ transform: 'translate(-50%,-50%) scale(1)' }, { transform: `translate(calc(-50% + ${dx}px), calc(-50% + ${dy}px)) scale(${sc})`, opacity: .9 }], { duration: 480, easing: 'cubic-bezier(.6,0,.4,1)', fill: 'forwards' });
+      setTimeout(() => { wrap.remove(); const t2 = document.querySelector('#app [data-k="die"]'); if (t2) { t2.style.visibility = ''; t2.classList.remove('roll'); void t2.getBoundingClientRect(); t2.classList.add('got'); setTimeout(() => t2.classList.remove('got'), 500); } }, 480);
+    }, 1750);
+  }, wait);
+}
