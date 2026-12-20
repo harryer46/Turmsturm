@@ -298,8 +298,8 @@ function partyChips(pickable) {
 function deckButton() { return deckStack(me()); }
 
 const COACH = [
-  ['Angriffe spielst du, indem du die Karte auf ein Monster ziehst. Flächenangriffe ziehst du auf die ganze Reihe.', 'hand'],
-  ['Verteidigung und Fähigkeiten: doppelt tippen oder aufs Tableau ziehen. Einmal tippen vergrößert eine Karte.', 'hand'],
+  ['Leg den Finger auf die Hand und gleite darüber: Die Karte unter dem Finger wird groß.', 'hand'],
+  ['Zum Ausspielen nach oben ziehen. Bei Angriffen erscheint ein Pfeil – richte ihn auf ein Monster. Oder: Karte antippen und dann das Monster antippen (ohne Ziel: Karte nochmal antippen).', 'hand'],
   ['Tränke und Relikte ziehst du genauso auf ihr Ziel. Antippen zeigt, was sie tun.', 'items'],
   ['Die leuchtende Zeile auf der Gegnerkarte zeigt, was das Monster diesen Zug tut. Bist du fertig: Zug beenden.', 'field'],
 ];
@@ -356,7 +356,7 @@ function viewCombat() {
   const hand = b.hand.map((u, i) => {
     const id = b.cards[u]; const ok = canPlay(S, p, u); const pickH = pr && (pr.kind === 'hand') && pr.only.includes(u);
     const o = i - (nH - 1) / 2;
-    return `<div class="fs" style="--r:${(o * step).toFixed(2)};--y:${(o * o * 1.6).toFixed(1)};--z:${i}">${cardHTML(id, { cls: `${ok ? 'ok' : 'no'} ${GAME.ui.sel === u ? 'sel' : ''} ${pickH ? 'pick' : ''}`, data: { a: 'card', v: u, id, k: 'h' + u }, cost: CARDS[id].unplayable ? null : cardCost(S, p, u) })}</div>`;
+    return `<div class="fs ${GAME.ui.sel === u ? 'sel' : ''}" style="--r:${(o * step).toFixed(2)};--y:${(o * o * 1.6).toFixed(1)};--z:${i}">${cardHTML(id, { cls: `${ok ? 'ok' : 'no'} ${GAME.ui.sel === u ? 'sel' : ''} ${pickH ? 'pick' : ''}`, data: { a: 'card', v: u, id, k: 'h' + u }, cost: CARDS[id].unplayable ? null : cardCost(S, p, u) })}</div>`;
   }).join('');
   let banner = '';
   if (pr) {
@@ -364,7 +364,8 @@ function viewCombat() {
     else if (pr.kind === 'die') banner = `<div class="prompt">👉 ${esc(pr.why)}<div class="choices">${[1, 2, 3, 4, 5, 6].map(i => `<button data-a="ans" data-v="${i}">🎲${i}</button>`).join('')}</div></div>`;
     else if (pr.kind === 'draw') banner = `<div class="prompt">${esc(pr.why)}<div class="choose">${pr.only.map(u => cardHTML(b.cards[u], { data: { a: 'drawpick', v: u } })).join('')}</div></div>`;
     else banner = `<div class="prompt">👉 ${esc(pr.why)}${pr.canStop ? ' <button data-a="stop">Fertig</button>' : ''}</div>`;
-  } else if (GAME.ui.sel != null) banner = `<div class="prompt">👉 Ziel antippen <button data-a="unsel">Abbrechen</button></div>`;
+  } else if (GAME.ui.sel != null && b.hand.includes(GAME.ui.sel)) { const sid = b.cards[GAME.ui.sel], can = canPlay(S, p, GAME.ui.sel);
+    banner = `<div class="prompt">👉 ${!can ? 'Zu teuer – Karte kann gerade nicht gespielt werden' : cardNeedsMonster(sid) ? (cardIsAoe(sid) ? 'Monster-Reihe antippen' : 'Monster antippen') : 'Karte nochmal antippen zum Ausspielen'} <button data-a="unsel">Abbrechen</button></div>`; }
   const notReady = S.players.filter(x => !x.ready && x.hp > 0 && x.id !== p.id);
   const waiting = p.ready && notReady.length ? `<div class="waitbar"><span>Warte auf</span>${notReady.map(x => `<span class="wp">${heroIcon(x)}<small>${esc(x.name)}</small></span>`).join('')}<i class="dots"><b></b><b></b><b></b></i></div>`
     : (!p.ready && S.players.length > 1 && S.players.filter(x => x.ready).length ? `<div class="waitbar mine"><span>${S.players.filter(x => x.ready).map(x => heroIcon(x)).join('')}</span><span>sind fertig – du bist dran</span></div>` : '');
@@ -376,10 +377,10 @@ function viewCombat() {
       ${shared.length ? `<div class="row allrow"><div class="rlab icons">${S.players.map(x => heroIcon(x)).join('')}</div><div class="elist">${shared.map(enemyTile).join('')}</div></div>` : ''}
       ${rows.map(r => r.list.length || r.i === myRow ? `<div class="row ${r.i === myRow ? 'mine' : 'other'}"><div class="rlab icons">${heroIcon(r.pl, true)}${r.i === myRow ? '' : `<small>${esc(r.pl.name)}</small>`}</div><div class="elist">${r.list.map(enemyTile).join('') || '<span class="hint">frei</span>'}</div></div>` : '').join('')}
     </div>
-    <div class="slimes">${slimes}</div>
     ${banner}${waiting}
   </section>
   <section class="cside">
+    ${b.slimes.length ? `<div class="slimes">${slimes}</div>` : ''}
     ${itemRows(S, p)}
     ${boardHTML(p)}
     <div class="me">${IMG['B_' + p.ch] ? (hui.imgPanel || '') : `<span class="hpbig">❤ ${p.hp}/${p.maxHp}</span><span class="en">⚡${b.energy}</span>${statusBadges({ block: b.block, str: b.str + b.tmpStr, weak: b.weak, vuln: b.vuln })}${hui.panel || ''}`}${b.powers.length ? `<span class="pw" data-a="powers">✦${b.powers.length}</span>` : ''}</div>
@@ -505,8 +506,6 @@ const DRAG = { el: null, u: null, x0: 0, y0: 0, ghost: null, on: false, justEnde
 document.addEventListener('pointerdown', e => {
   if (e.button > 0) return;
   const S = GAME.S, p = me(); if (!S || S.phase !== 'combat' || !p || !p.cb || p.cb.prompt || p.ready || p.cb.queue.length) return;
-  const c = e.target.closest('.hand .card[data-a="card"]');
-  if (c) { const u = +c.dataset.v; if (!canPlay(S, p, u)) return; Object.assign(DRAG, { el: c, kind: 'card', u, x0: e.clientX, y0: e.clientY, on: false, pid: e.pointerId }); return; }
   const it = e.target.closest('.irow .pick[data-a="pot"], .irow .pick[data-a="relic"]');
   if (it) Object.assign(DRAG, { el: it, kind: it.dataset.a === 'pot' ? 'pot' : 'relic', u: it.dataset.v, x0: e.clientX, y0: e.clientY, on: false, pid: e.pointerId });
 });
@@ -559,9 +558,104 @@ function endDrag(e) {
 }
 document.addEventListener('dragstart', e => { if (e.target.closest && e.target.closest('#app')) e.preventDefault(); });
 document.addEventListener('pointerup', endDrag); document.addEventListener('pointercancel', endDrag);
+/* ---------- Hand wie in der Handy-Version: gleiten = groß ansehen, antippen = wählen, hochziehen = ausspielen ---------- */
+const HAND = { on: false, mode: null, focus: null, pid: null, x0: 0, y0: 0, ghost: null, justEnded: false };
+function handEl() { return document.querySelector('#app .hand.fan'); }
+function handSlots() { return [...document.querySelectorAll('#app .hand.fan .fs')]; }
+function fsUid(fs) { const c = fs && fs.querySelector('.card[data-a="card"]'); return c ? +c.dataset.v : null; }
+function slotAt(x) { const h = handEl(); if (!h) return null; const hr = h.getBoundingClientRect(); let best = null, bd = 1e9;
+  handSlots().forEach(fs => { const cx = hr.left + fs.offsetLeft + fs.offsetWidth / 2, d = Math.abs(cx - x); if (d < bd) { bd = d; best = fs; } }); return best; }
+function handTip(fs) { // Stichwort-Erklärungen neben der angehobenen Karte
+  let t = document.getElementById('peektip'); const uid = fsUid(fs), p = me();
+  if (!fs || uid == null || !p || !p.cb) { if (t) t.remove(); return; }
+  const g = glossFor(cardLines(p.cb.cards[uid]).join(' ')); if (!g) { if (t) t.remove(); return; }
+  if (!t) { t = document.createElement('div'); t.id = 'peektip'; document.body.appendChild(t); }
+  t.innerHTML = g; const r = fs.querySelector('.card').getBoundingClientRect(), W = window.innerWidth, left = r.left + r.width / 2 < W / 2;
+  t.style.top = Math.max(50, r.top) + 'px'; t.style.left = left ? Math.min(W - 170, r.right + 6) + 'px' : ''; t.style.right = left ? '' : Math.min(W - 170, W - r.left + 6) + 'px';
+}
+function setPeek(fs) { if (HAND.peekFs === fs) return; HAND.peekFs = fs; handSlots().forEach(x => x.classList.toggle('peek', x === fs)); HAND.focus = fsUid(fs); if (fs) sfx('draw'); requestAnimationFrame(() => handTip(fs)); }
+function aimArrow(x0, y0, x1, y1) {
+  let a = document.getElementById('aimarrow');
+  if (x0 == null) { if (a) a.remove(); return; }
+  if (!a) { a = document.createElementNS('http://www.w3.org/2000/svg', 'svg'); a.id = 'aimarrow'; a.innerHTML = '<defs><marker id="ah" viewBox="0 0 10 10" refX="5" refY="5" markerWidth="5" markerHeight="5" orient="auto-start-reverse"><path d="M0 0 10 5 0 10 3 5z" fill="#ffd35a"/></marker></defs><path class="ab"/><path class="af" marker-end="url(#ah)"/>'; document.body.appendChild(a); }
+  const cx = (x0 + x1) / 2, cy = Math.min(y0, y1) - Math.abs(x1 - x0) * 0.25 - 40, d = `M${x0} ${y0} Q${cx} ${cy} ${x1} ${y1}`;
+  a.querySelector('.ab').setAttribute('d', d); a.querySelector('.af').setAttribute('d', d);
+}
+function handCanAct() { const S = GAME.S, p = me(); return S && S.phase === 'combat' && p && p.cb && !p.cb.prompt && !p.ready && !p.cb.queue.length; }
+document.addEventListener('pointerdown', e => {
+  if (e.button > 0) return;
+  const u = GAME.ui;
+  // Antippen außerhalb von Hand/Monstern legt eine gewählte Karte zurück
+  if (u.sel != null && !e.target.closest('#app .hand, #app .enemy, #app .row.mine, #app .row.allrow, .ov')) { u.sel = null; render(); }
+  const h = e.target.closest('#app .hand.fan'); if (!h || !handCanAct() || !handSlots().length) return;
+  Object.assign(HAND, { on: true, mode: 'peek', pid: e.pointerId, x0: e.clientX, y0: e.clientY, peekFs: null });
+  setPeek(slotAt(e.clientX)); e.preventDefault();
+});
+function handStartDrag(e) {
+  const fs = HAND.peekFs, uid = fsUid(fs), p = me(); if (uid == null || !canPlay(GAME.S, p, uid)) return false;
+  const card = fs.querySelector('.card'), r = card.getBoundingClientRect(), g = card.cloneNode(true);
+  g.className += ' handghost'; Object.assign(g.style, { width: r.width + 'px', height: r.height + 'px', left: r.left + 'px', top: r.top + 'px' }); document.body.appendChild(g);
+  fs.classList.add('lifted'); setPeek(null); handTip(null); if (GAME.ui.sel != null && GAME.ui.sel !== uid) { GAME.ui.sel = null; handSlots().forEach(x => x.classList.remove('sel')); document.querySelectorAll('#app .prompt [data-a=unsel]').forEach(x => x.closest('.prompt').remove()); }
+  const id = p.cb.cards[uid];
+  Object.assign(HAND, { mode: 'drag', uid, ghost: g, gw: r.width, gh: r.height, tgt: cardNeedsMonster(id), aoe: cardIsAoe(id) });
+  Object.assign(DRAG, { on: true, kind: 'card', u: uid, tgt: HAND.tgt, aoe: HAND.aoe }); // für Vorschau/Leuchten
+  if (HAND.aoe) document.body.classList.add('drag-aoe'); document.body.classList.add(HAND.tgt ? 'drag-enemy' : 'drag-board');
+  return true;
+}
+function handTarget(x, y) { // Monster (oder bei Flächenangriff die Reihe) unter dem Finger
+  const under = document.elementFromPoint(x, y); if (!under) return null;
+  const en = under.closest('#app .enemy'); if (en) return en;
+  if (HAND.aoe && (under.closest('#app .row.mine') || under.closest('#app .row.allrow') || under.closest('#app .field'))) return document.querySelector('#app .row.mine .enemy, #app .row.allrow .enemy');
+  return null;
+}
+document.addEventListener('pointermove', e => {
+  if (!HAND.on || e.pointerId !== HAND.pid) return; e.preventDefault();
+  const h = handEl(); const top = h ? h.getBoundingClientRect().top : window.innerHeight * .75;
+  if (HAND.mode === 'peek') { if (HAND.y0 - e.clientY > 34 && handStartDrag(e)) { } else { setPeek(slotAt(e.clientX)); return; } }
+  const g = HAND.ghost; if (!g) return;
+  if (HAND.tgt && e.clientY < top - 10) { // zielen: Karte bleibt stehen, Pfeil folgt dem Finger
+    HAND.mode = 'aim'; const ax = window.innerWidth / 2 - HAND.gw / 2, ay = top - HAND.gh * 0.95;
+    g.style.transform = `translate(${ax - parseFloat(g.style.left)}px, ${ay - parseFloat(g.style.top)}px) scale(1.15)`; g.classList.add('aiming');
+    aimArrow(window.innerWidth / 2, ay + 6, e.clientX, e.clientY);
+    document.querySelectorAll('.droph').forEach(x => x.classList.remove('droph'));
+    const en = handTarget(e.clientX, e.clientY);
+    if (en && HAND.aoe) document.querySelectorAll('#app .row.mine .enemy, #app .row.allrow .enemy').forEach(x => x.classList.add('droph')); else if (en) en.classList.add('droph');
+    const k = en ? en.dataset.k : null; if (k !== HAND.pvk) { HAND.pvk = k; dragPreview(en); }
+    return;
+  }
+  HAND.mode = 'drag'; aimArrow(); g.classList.remove('aiming');
+  if (HAND.pvk) { HAND.pvk = null; dragPreview(null); document.querySelectorAll('.droph').forEach(x => x.classList.remove('droph')); }
+  g.style.transform = `translate(${e.clientX - HAND.x0}px, ${e.clientY - HAND.y0}px) scale(1.15)`;
+  g.classList.toggle('ready', !HAND.tgt && e.clientY < top - 30);
+}, { passive: false });
+function handEnd(e) {
+  if (!HAND.on || (e && e.pointerId !== HAND.pid)) return;
+  const mode = HAND.mode, uid = HAND.uid, focus = HAND.focus, g = HAND.ghost, u = GAME.ui, p = me();
+  HAND.on = false; HAND.mode = null; HAND.ghost = null; HAND.pvk = null; HAND.justEnded = true; setTimeout(() => HAND.justEnded = false, 60);
+  aimArrow(); handTip(null); dragPreview(null); Object.assign(DRAG, { on: false, kind: null });
+  document.querySelectorAll('.droph').forEach(x => x.classList.remove('droph')); document.body.classList.remove('drag-enemy', 'drag-board', 'drag-aoe');
+  const top = handEl() ? handEl().getBoundingClientRect().top : window.innerHeight * .75;
+  const x = e && e.clientX, y = e && e.clientY;
+  if (mode === 'peek') { // antippen: auswählen bzw. gewählte Karte ohne Ziel ausspielen
+    setPeek(null);
+    if (focus == null || !e || e.type !== 'pointerup') return;
+    const id = p.cb.cards[focus];
+    if (u.sel === focus && !cardNeedsMonster(id) && canPlay(GAME.S, p, focus)) { u.sel = null; sfx('card'); vib(12); GAME.dispatch({ t: 'play', u: focus, target: null }); return; }
+    u.sel = u.sel === focus ? null : focus; render(); return;
+  }
+  let play = false, target = null;
+  if (e && e.type === 'pointerup') {
+    if (mode === 'aim') { const en = handTarget(x, y); if (en) { play = true; target = +en.dataset.v; } }
+    else if (mode === 'drag' && !HAND.tgt && y < top - 30) play = true;
+  }
+  if (play) { if (g) { g.style.transition = 'transform .16s ease-in, opacity .16s'; g.style.opacity = '0'; setTimeout(() => g.remove(), 170); } u.sel = null; sfx('card'); vib(12); GAME.dispatch({ t: 'play', u: uid, target }); return; }
+  if (g) { g.style.transition = 'transform .22s ease-out'; g.style.transform = ''; setTimeout(() => { g.remove(); handSlots().forEach(x => x.classList.remove('lifted')); }, 230); sfx('deny'); }
+}
+document.addEventListener('pointerup', handEnd);
+document.addEventListener('pointercancel', handEnd);
 let pressTimer = null, longPressed = false;
 document.addEventListener('pointerdown', e => {
-  const c = e.target.closest('.card,.enemy,.relic,.potion'); longPressed = false; clearTimeout(pressTimer);
+  const c = e.target.closest('.card,.enemy,.relic,.potion'); longPressed = false; clearTimeout(pressTimer); if (c && c.closest('.hand')) return;
   if (!c) return;
   pressTimer = setTimeout(() => { longPressed = true; const id = (c.classList.contains('relic') ? 'R:' + c.dataset.id : c.classList.contains('potion') ? 'P:' + c.dataset.id : null) || c.dataset.id || (c.classList.contains('enemy') ? 'E:' + aliveEnemies(GAME.S).find(x => String(x.uid) === c.dataset.v).id : null); if (id) { GAME.ui.zoom = id; render(); } }, 480);
 });
@@ -612,19 +706,13 @@ document.addEventListener('click', e => {
     case 'card': {
       const uid = +v; const b = p.cb;
       if (b.prompt && b.prompt.kind === 'hand') { if (b.prompt.only.includes(uid)) GAME.dispatch({ t: 'answer', v: uid }); return; }
-      if (u.sel === uid) { u.sel = null; render(); return; }
-      if (!canPlay(S, p, uid)) { u.zoom = b.cards[uid]; render(); return; }
-      if (!cardNeedsMonster(b.cards[uid])) { // ohne Ziel: Doppeltipp spielt aus, Einzeltipp vergrößert
-        if (u.tapU === uid && Date.now() - u.tapT < 330) { clearTimeout(u.tapTimer); u.tapU = null; sfx('card'); vib(12); GAME.dispatch({ t: 'play', u: uid, target: null }); return; }
-        clearTimeout(u.tapTimer); u.tapU = uid; u.tapT = Date.now();
-        u.tapTimer = setTimeout(() => { if (u.tapU !== uid) return; u.tapU = null; u.zoom = b.cards[uid]; u.zoomHint = 'Doppelt tippen oder aufs Tableau ziehen'; render(); }, 330); return;
-      }
-      u.zoom = b.cards[uid]; u.zoomHint = cardIsAoe(b.cards[uid]) ? 'Zum Ausspielen auf deine Monsterreihe ziehen – trifft alle' : cardNeedsMonster(b.cards[uid]) ? 'Zum Ausspielen auf ein Monster ziehen' : 'Zum Ausspielen aufs Tableau ziehen'; render(); break;
+      if (HAND.justEnded) return; // Hand-Gesten erledigen Auswahl und Ausspielen
+      u.zoom = b.cards[uid]; render(); return;
     }
     case 'enemy': {
       const uid = +v; const b = p && p.cb; if (!b) return;
       if (b.prompt && b.prompt.kind === 'enemy') GAME.dispatch({ t: 'answer', v: uid });
-      else if (u.sel != null) GAME.dispatch({ t: 'play', u: u.sel, target: uid });
+      else if (u.sel != null && p.cb.hand.includes(u.sel) && cardNeedsMonster(p.cb.cards[u.sel])) { const sel = u.sel; u.sel = null; sfx('card'); vib(12); GAME.dispatch({ t: 'play', u: sel, target: uid }); }
       break;
     }
     case 'slime': if (p.cb.prompt && p.cb.prompt.kind === 'slime') GAME.dispatch({ t: 'answer', v: +v }); else { u.zoom = p.cb.slimes.find(s => s.uid === +v).id; render(); } break;

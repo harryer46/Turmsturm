@@ -643,3 +643,25 @@ body.drag-aoe .row.mine,body.drag-aoe .row.allrow{outline:2px dashed rgba(231,76
 .coach small{float:right;margin-top:8px;color:#55626e}
 /* Vorspulen */
 .fxskip .drawn,.fxskip .reveal,.fxskip .reveal-img,.fxskip .enemy.lunge,.fxskip main.shake{animation-duration:.01s!important;animation-delay:0s!important}
+
+/* ---------- Hand wie in der Handy-Version ---------- */
+.hand.fan{touch-action:none}
+.hand.fan .fs{transition:transform .14s ease-out}
+.hand.fan .fs.peek{transform:translateY(-62%) scale(1.95) rotate(0deg)!important;z-index:80!important;transition:transform .09s ease-out}
+.hand.fan .fs.sel{transform:translateY(-42%) scale(1.5) rotate(0deg)!important;z-index:70!important}
+.hand.fan .fs.sel .card{box-shadow:0 0 0 2px #ffd35a,0 0 22px 4px rgba(255,200,70,.75)!important}
+.hand.fan .fs.peek .card{box-shadow:0 10px 28px rgba(0,0,0,.7)}
+.hand.fan .fs.lifted{opacity:.2}
+.handghost{position:fixed;z-index:75;pointer-events:none;margin:0;transform-origin:50% 50%;box-shadow:0 14px 30px rgba(0,0,0,.7)}
+.handghost.aiming{transition:transform .14s ease-out;box-shadow:0 0 0 2px #ffd35a,0 0 26px 6px rgba(255,200,70,.7)}
+.handghost.ready{box-shadow:0 0 0 3px #7fe0a0,0 0 26px 8px rgba(111,211,138,.8)}
+#aimarrow{position:fixed;inset:0;width:100vw;height:100vh;pointer-events:none;z-index:74}
+#aimarrow .ab{fill:none;stroke:rgba(0,0,0,.55);stroke-width:11;stroke-linecap:round}
+#aimarrow .af{fill:none;stroke:#ffd35a;stroke-width:6;stroke-linecap:round;stroke-dasharray:2 12;animation:aimFlow .5s linear infinite}
+@keyframes aimFlow{to{stroke-dashoffset:-14}}
+#peektip{position:fixed;z-index:85;width:160px;padding:8px 10px;border-radius:10px;background:linear-gradient(170deg,#e4dfd1,#d2ccba);color:#1c3448;box-shadow:0 6px 18px rgba(0,0,0,.6),0 0 0 1px #9c9684;pointer-events:none}
+#peektip .gl{color:#1c3448;font-size:12px;margin:3px 0}#peektip .gl b{color:#7a4a12}
+/* Schleime gehören zum Spielerbereich, nicht ins scrollende Monsterfeld */
+.cside .slimes{flex:0 0 auto;overflow-x:auto;overflow-y:visible;padding:2px 0;scrollbar-width:none}
+.cside .slime{width:60px;box-shadow:0 2px 6px rgba(0,0,0,.5)}
+.cside .slime.pick{box-shadow:0 0 0 2px #ffd35a,0 0 14px 3px rgba(255,200,70,.7)}
