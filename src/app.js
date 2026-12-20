@@ -139,10 +139,12 @@ function render() {
   else if (S.phase === 'combat') h = viewCombat();
   else if (S.phase === 'tasks') h = viewTasks();
   else h = viewEnd();
-  const snap = fxSnap();
+  const snap = fxSnap(); const oldSc = el.querySelector('.cscroll'), keepTop = oldSc ? oldSc.scrollTop : null;
   el.innerHTML = h + viewOverlay();
+  const sc = el.querySelector('.cscroll');
+  if (sc) { const key = S.floor + '|' + (S.roomCount || 0); if (render.scKey !== key || keepTop == null) { render.scKey = key; requestAnimationFrame(() => { const r = sc.querySelector('.row.mine .enemy') ? sc.querySelector('.row.mine') : sc.querySelector('.row.allrow') || sc.querySelector('.row.mine') || sc.querySelector('.row'); if (r) sc.scrollTop = Math.max(0, r.offsetTop - sc.offsetTop - 6); }); } else sc.scrollTop = keepTop; }
   fxPlay(snap);
-  fxReveal(); fxEvents(); initCarousel(); initMap(); fxPhase(); fitField(); requestAnimationFrame(fitField); setTimeout(fitField, 120);
+  fxReveal(); fxEvents(); initCarousel(); initMap(); fxPhase(); fitField(); { const ov = document.getElementById('hzoom'); if (ov && (!me() || !me().cb || GAME.S.phase !== 'combat' || ov._i >= me().cb.hand.length)) ov.remove(); } requestAnimationFrame(fitField); setTimeout(fitField, 120);
   document.querySelectorAll('#app .cfield img').forEach(im => { if (!im.complete) im.addEventListener('load', () => requestAnimationFrame(fitField), { once: true }); });
 }
 function topBar(extra) {
@@ -203,15 +205,15 @@ function viewLobby() {
   ${heroPicker(S)}
   <div class="box ascpick">
     ${host ? `<button class="ascarr" data-a="ascstep" data-v="-1" ${S.asc <= 0 ? 'disabled' : ''} aria-label="Leichter">◀</button>` : ''}
-    <div class="ascmid"><b>Ascension ${S.asc}</b><span class="asct">${esc(ASC_TEXT[S.asc])}</span><small>${esc(ASC_DESC[S.asc])}</small>${S.asc > 1 ? `<small class="ascall">Dazu gelten alle Stufen darunter.</small>` : ''}
+    <div class="ascmid ${S.asc > ascMax() ? 'locked' : ''}"><b>${S.asc > ascMax() ? '🔒 ' : ''}Ascension ${S.asc}</b><span class="asct">${esc(ASC_TEXT[S.asc])}</span><small>${esc(ASC_DESC[S.asc])}</small>${S.asc > 1 ? `<small class="ascall">Dazu gelten alle Stufen darunter.</small>` : ''}${S.asc > ascMax() ? `<small class="asclock">Gesperrt – wird frei, wenn ${host ? 'du' : 'der Host'} den Akt-3-Boss auf Ascension ${S.asc - 1} besiegt.</small>` : ''}
       <div class="ascdots">${Array.from({ length: 14 }, (_, i) => `<i class="${i < S.asc ? 'on' : i === S.asc ? 'cur' : ''}"></i>`).join('')}</div></div>
     ${host ? `<button class="ascarr" data-a="ascstep" data-v="1" ${S.asc >= 13 ? 'disabled' : ''} aria-label="Schwerer">▶</button>` : ''}
   </div>
-  ${host ? `<button class="big" data-a="start">Aufstieg starten</button>` : '<p>Warte auf den Host …</p>'}
+  ${host ? `<button class="big" data-a="start" ${S.asc > ascMax() ? 'disabled' : ''}>${S.asc > ascMax() ? '🔒 Stufe gesperrt' : 'Aufstieg starten'}</button>` : '<p>Warte auf den Host …</p>'}
   <button data-a="leave">Verlassen</button></main>`;
 }
 const HERO_LIST = [
-  { ch: 'SB' }, { ch: 'IC' },
+  { ch: 'IC', grp: 'base' }, { ch: 'SB' },
   { ch: 'SI', label: 'Giftklinge', blurb: 'Gift, Wurfmesser, Abwerfen' }, { ch: 'DE', label: 'Automat', blurb: 'Kugeln: Blitz, Frost, Dunkel' },
   { ch: 'WA', label: 'Seherin', blurb: 'Haltungen Ruhe/Zorn, Wunder' }, { ch: 'HG', label: 'Geisterflamme', blurb: 'Hitzerad, Geisterflammen' },
   { ch: 'GU', label: 'Wächter-Golem', blurb: 'Angriffs-/Verteidigungsmodus' }, { ch: 'HE', label: 'Revolverheld', blurb: 'Kammer laden, Schnellfeuer' },
@@ -219,11 +221,12 @@ const HERO_LIST = [
 function heroPicker(S) {
   const me = S.players.find(p => p.id === GAME.me); if (!me) return '';
   const taken = {}; S.players.forEach(p => { if (p.id !== GAME.me) taken[p.ch] = p.name; });
-  return `<div class="heroes tabl">${HERO_LIST.map(h => {
+  const BASE = ['IC', 'SI', 'DE', 'WA'], grp = (t, list) => `<h3 class="hgrp">${t}</h3><div class="heroes tabl">${list.map(h => {
     const cd = CHARS[h.ch], ok = !!cd, sel = me.ch === h.ch, img = IMG['B_' + h.ch];
     const label = cd ? cd.label : h.label;
     return `<button class="hero ${sel ? 'sel' : ''} ${img ? 'img' : ''}" ${ok ? `data-a="hero" data-v="${h.ch}"` : 'disabled'} style="--hc:${cd ? cd.color : '#666'}" aria-label="${esc(label)}">
       ${img ? `<img src="${img}" alt="">` : `<span class="hph">${esc(label)}</span>`}${taken[h.ch] ? `<em>${esc(taken[h.ch])}</em>` : ''}</button>`; }).join('')}</div>`;
+  return grp('Grundspiel', BASE.map(ch => HERO_LIST.find(h => h.ch === ch))) + grp('Downfall', HERO_LIST.filter(h => !BASE.includes(h.ch)));
 }
 const NODE = { enc: ['⚔', 'Kampf'], elite: ['💀', 'Elite'], rest: ['🔥', 'Rast'], boss: ['👑', 'Boss'], event: ['❓', 'Ereignis'], shop: ['💰', 'Händler'], treasure: ['🎁', 'Schatz'] };
 // Stiefel-Marker für den Standort der Gruppe (selbst gezeichnet)
@@ -376,13 +379,13 @@ function viewCombat() {
     : (!p.ready && S.players.length > 1 && S.players.filter(x => x.ready).length ? `<div class="waitbar mine"><span>${S.players.filter(x => x.ready).map(x => heroIcon(x)).join('')}</span><span>sind fertig – du bist dran</span></div>` : '');
   const hui = heroUI(p);
   return `${topBar(`${dieFace(cb.die)}`)}<main class="combat">
+  <div class="cscroll">
   <section class="cfield">
     <div class="party">${partyChips(pr && pr.kind === 'player')}</div>
     <div class="field ${aliveEnemies(S).length === 1 ? 'solo' : ''}">
       ${shared.length ? `<div class="row allrow"><div class="rlab icons">${S.players.map(x => heroIcon(x)).join('')}</div><div class="elist">${shared.map(enemyTile).join('')}</div></div>` : ''}
       ${rows.map(r => r.list.length || r.i === myRow ? `<div class="row ${r.i === myRow ? 'mine' : 'other'}"><div class="rlab icons">${heroIcon(r.pl, true)}${r.i === myRow ? '' : `<small>${esc(r.pl.name)}</small>`}</div><div class="elist">${r.list.map(enemyTile).join('') || '<span class="hint">frei</span>'}</div></div>` : '').join('')}
     </div>
-    ${banner}${waiting}
   </section>
   <section class="cside">
     ${b.slimes.length ? `<div class="slimes">${slimes}</div>` : ''}
@@ -392,7 +395,8 @@ function viewCombat() {
     ${hui.chamber ? `<div class="chamber"><span class="rlab">Kammer</span>${hui.chamber.map(c => { const d = C(c.id); const ok = !pr && !p.ready && !b.queue.length && !d.unplayable && d.t !== 'C' && (d.c === 'X' || cardCost(S, p, c.u) <= b.energy);
       return cardHTML(c.id, { cls: 'mini ' + (ok ? 'ok' : ''), data: { a: 'heroact', v: 'fire:' + c.u, id: c.id, k: 'k' + c.u } }); }).join('')}${Array(Math.max(0, hui.slots - hui.chamber.length)).fill('<span class="cslot">leer</span>').join('')}</div>` : ''}
   </section>
-  ${coachHTML()}
+  </div>
+  <div class="cnote">${banner}${waiting}${coachHTML()}</div>
   <section class="dock">
     ${drawPileHTML(b)}
     <div class="hand fan" style="--n:${nH}">${hand || '<span class="hint">Keine Karten</span>'}</div>
@@ -456,9 +460,18 @@ function viewTasks() {
   }
   return `${topBar()}<main class="tasks"><div class="party">${partyChips()}</div>${h}${myItems()}</main>`;
 }
+/* Ascension-Stufen werden pro Gerät freigeschaltet: Sieg über den Akt-3-Boss auf Stufe n schaltet n+1 frei */
+const FINAL_ACT = 3;
+function ascMax() { try { return Math.max(0, Math.min(13, +localStorage.getItem('ts_ascmax') || 0)); } catch (e) { return 0; } }
+function ascUnlock(S) { // gibt die neu freigeschaltete Stufe zurück (oder 0)
+  if (S.phase !== 'win' || (S.act || 1) < FINAL_ACT) return 0;
+  const n = Math.min(13, S.asc + 1); if (n <= ascMax()) return 0;
+  try { localStorage.setItem('ts_ascmax', n); } catch (e) {} return n;
+}
 function viewEnd() {
   const S = GAME.S; const win = S.phase === 'win';
-  return `${topBar()}<main class="start"><h1>${win ? '🏆 Akt 1 geschafft!' : '💀 Gefallen'}</h1><p>Räume: ${S.roomCount || 0} · Ascension ${S.asc}</p><div class="party">${partyChips()}</div>
+  const unl = win ? ascUnlock(S) : 0; if (unl) viewEnd.unl = unl;
+  return `${topBar()}<main class="start"><h1>${win ? '🏆 Akt 1 geschafft!' : '💀 Gefallen'}</h1><p>Räume: ${S.roomCount || 0} · Ascension ${S.asc}</p>${win && viewEnd.unl ? `<p class="ascnew">🔓 Ascension ${viewEnd.unl} freigeschaltet!</p>` : win && (S.act || 1) < FINAL_ACT ? `<p><small>Neue Ascension-Stufen gibt es für den Sieg über den Akt-3-Boss.</small></p>` : ''}<div class="party">${partyChips()}</div>
   ${GAME.mode !== 'guest' ? '<button class="big" data-a="again">Neue Runde</button>' : ''}<button data-a="leave">Hauptmenü</button></main>`;
 }
 function viewOverlay() {
@@ -574,7 +587,7 @@ function handEl() { return document.querySelector('#app .hand.fan'); }
 function handSlots() { return [...document.querySelectorAll('#app .hand.fan .fs')]; }
 function fsUid(fs) { const c = fs && fs.querySelector('.card[data-a="card"]'); return c ? +c.dataset.v : null; }
 function slotAt(x) { const h = handEl(); if (!h) return null; const hr = h.getBoundingClientRect(); let best = null, bd = 1e9;
-  handSlots().forEach(fs => { const cx = hr.left + fs.offsetLeft + fs.offsetWidth / 2, d = Math.abs(cx - x); if (d < bd) { bd = d; best = fs; } }); return best; }
+  handSlots().forEach(fs => { const cx = fs.classList.contains('peek') && fs._cx != null ? fs._cx : (r => r.left + r.width / 2)(fs.querySelector('.card').getBoundingClientRect()), d = Math.abs(cx - x); if (d < bd) { bd = d; best = fs; } }); return best; }
 function handTip(fs) { // Stichwort-Erklärungen neben der angehobenen Karte
   let t = document.getElementById('peektip'); const uid = fsUid(fs), p = me();
   if (!fs || uid == null || !p || !p.cb) { if (t) t.remove(); return; }
@@ -583,8 +596,8 @@ function handTip(fs) { // Stichwort-Erklärungen neben der angehobenen Karte
   t.innerHTML = g; const r = fs.querySelector('.card').getBoundingClientRect(), W = window.innerWidth, left = r.left + r.width / 2 < W / 2;
   t.style.top = Math.max(50, r.top) + 'px'; t.style.left = left ? Math.min(W - 170, r.right + 6) + 'px' : ''; t.style.right = left ? '' : Math.min(W - 170, W - r.left + 6) + 'px';
 }
-function setPeek(fs) { if (HAND.peekFs === fs) return; HAND.peekFs = fs; handSlots().forEach(x => { x.classList.toggle('peek', x === fs); if (x !== fs) x.style.removeProperty('--px'); });
-  if (fs) { const hr = handEl().getBoundingClientRect(), cx = hr.left + fs.offsetLeft + fs.offsetWidth / 2, hw = fs.offsetWidth * 1.95 / 2, W = window.innerWidth; // nie über den Rand
+function setPeek(fs) { if (HAND.peekFs === fs) return; if (fs && !fs.classList.contains('peek')) { const r = fs.querySelector('.card').getBoundingClientRect(); fs._cx = r.left + r.width / 2; } HAND.peekFs = fs; handSlots().forEach(x => { x.classList.toggle('peek', x === fs); if (x !== fs) x.style.removeProperty('--px'); });
+  if (fs) { const h = handEl(), hr = h.getBoundingClientRect(), cx = hr.left + fs.offsetLeft - (fs.offsetParent === h ? 0 : h.offsetLeft) + fs.offsetWidth / 2, hw = fs.offsetWidth * 1.95 / 2, W = window.innerWidth; // nie über den Rand
     const dx = cx - hw < 4 ? 4 - (cx - hw) : cx + hw > W - 4 ? W - 4 - (cx + hw) : 0; fs.style.setProperty('--px', '0px'); if (dx) fs.style.setProperty('--px', (dx / 1.95).toFixed(1) + 'px'); } HAND.focus = fsUid(fs); if (fs) sfx('draw'); requestAnimationFrame(() => handTip(fs)); }
 function aimArrow(x0, y0, x1, y1) {
   let a = document.getElementById('aimarrow');
@@ -600,7 +613,7 @@ document.addEventListener('pointerdown', e => {
   // Antippen außerhalb von Hand/Monstern legt eine gewählte Karte zurück
   if (u.sel != null && !e.target.closest('#app .hand, #app .enemy, #app .row.mine, #app .row.allrow, .ov')) { u.sel = null; render(); }
   const h = e.target.closest('#app .hand.fan'); if (!h || !handCanAct() || !handSlots().length) return;
-  Object.assign(HAND, { on: true, mode: 'peek', pid: e.pointerId, x0: e.clientX, y0: e.clientY, peekFs: null });
+  Object.assign(HAND, { on: true, mode: 'peek', pid: e.pointerId, x0: e.clientX, y0: e.clientY, peekFs: null, moved: 0, t0: Date.now() });
   setPeek(slotAt(e.clientX)); e.preventDefault();
 });
 function handStartDrag(e) {
@@ -611,6 +624,9 @@ function handStartDrag(e) {
   const id = p.cb.cards[uid];
   Object.assign(HAND, { mode: 'drag', uid, ghost: g, gw: r.width, gh: r.height, tgt: cardNeedsMonster(id), aoe: cardIsAoe(id) });
   Object.assign(DRAG, { on: true, kind: 'card', u: uid, tgt: HAND.tgt, aoe: HAND.aoe }); // für Vorschau/Leuchten
+  { const sc = document.querySelector('#app .cscroll'); if (sc) { const z = HAND.tgt ? (document.querySelector('#app .row.mine .enemy') ? document.querySelector('#app .row.mine') : document.querySelector('#app .row.allrow')) : document.querySelector('#app .cside .board') || document.querySelector('#app .cside');
+    if (z) { const zr = z.getBoundingClientRect(), sr = sc.getBoundingClientRect(); if (zr.top < sr.top || zr.bottom > sr.bottom) sc.scrollBy({ top: zr.top < sr.top ? zr.top - sr.top - 6 : Math.min(zr.top - sr.top - 6, zr.bottom - sr.bottom + 6), behavior: 'smooth' }); }
+    clearInterval(HAND.edge); HAND.edge = setInterval(() => { if (!HAND.on) return clearInterval(HAND.edge); const r = sc.getBoundingClientRect(), y = HAND.ly; if (y == null) return; if (y < r.top + 50) sc.scrollBy(0, -14); else if (y > r.bottom - 40 && y < r.bottom + 10) sc.scrollBy(0, 14); }, 30); } }
   if (HAND.aoe) document.body.classList.add('drag-aoe'); document.body.classList.add(HAND.tgt ? 'drag-enemy' : 'drag-board'); if (navigator.vibrate) vib(6);
   return true;
 }
@@ -624,6 +640,7 @@ function handTarget(x, y) { // Monster (bzw. bei Flächenangriff die Reihe) oder
 document.addEventListener('pointermove', e => {
   if (!HAND.on || e.pointerId !== HAND.pid) return; e.preventDefault();
   const h = handEl(); const top = h ? h.getBoundingClientRect().top : window.innerHeight * .75;
+  HAND.ly = e.clientY; HAND.moved = Math.max(HAND.moved || 0, Math.abs(e.clientX - HAND.x0), Math.abs(e.clientY - HAND.y0));
   if (HAND.mode === 'peek') { if (HAND.y0 - e.clientY > 18 && handStartDrag(e)) { } else { setPeek(slotAt(e.clientX)); return; } }
   const g = HAND.ghost; if (!g) return;
   g.style.transform = `translate(${e.clientX - HAND.x0}px, ${e.clientY - HAND.y0}px) scale(${e.clientY < top - 40 ? 0.85 : 1.1})`;
@@ -636,12 +653,12 @@ document.addEventListener('pointermove', e => {
 function handEnd(e) {
   if (!HAND.on || (e && e.pointerId !== HAND.pid)) return;
   const mode = HAND.mode, uid = HAND.uid, focus = HAND.focus, g = HAND.ghost, u = GAME.ui, p = me();
-  HAND.on = false; HAND.mode = null; HAND.ghost = null; HAND.pvk = null; HAND.justEnded = true; setTimeout(() => HAND.justEnded = false, 60);
+  clearInterval(HAND.edge); HAND.ly = null; HAND.on = false; HAND.mode = null; HAND.ghost = null; HAND.pvk = null; HAND.justEnded = true; setTimeout(() => HAND.justEnded = false, 60);
   aimArrow(); handTip(null); dragPreview(null); Object.assign(DRAG, { on: false, kind: null });
   document.querySelectorAll('.droph').forEach(x => x.classList.remove('droph')); document.body.classList.remove('drag-enemy', 'drag-board', 'drag-aoe');
   const top = handEl() ? handEl().getBoundingClientRect().top : window.innerHeight * .75;
   const x = e && e.clientX, y = e && e.clientY;
-  if (mode === 'peek') { setPeek(null); return; } // nur angesehen
+  if (mode === 'peek') { setPeek(null); if (e && e.type === 'pointerup' && focus != null && (HAND.moved || 0) < 12 && Date.now() - HAND.t0 < 450) handZoom(me().cb.hand.indexOf(focus)); return; } // Tipp = groß zeigen
   let play = false, target = null;
   if (e && e.type === 'pointerup' && mode === 'drag') { const hit = handTarget(x, y); if (hit) { play = true; target = HAND.tgt ? +hit.dataset.v : null; } }
   if (play) { if (g) { g.style.transition = 'transform .16s ease-in, opacity .16s'; g.style.opacity = '0'; setTimeout(() => g.remove(), 170); } u.sel = null; sfx('card'); vib(12); GAME.dispatch({ t: 'play', u: uid, target }); return; }
@@ -649,6 +666,20 @@ function handEnd(e) {
 }
 document.addEventListener('pointerup', handEnd);
 document.addEventListener('pointercancel', handEnd);
+/* Handkarte groß: Tipp öffnet, Tipp schließt, Wischen links/rechts blättert */
+function handZoom(i, dir) {
+  const p = me(); let ov = document.getElementById('hzoom');
+  if (!p || !p.cb || i == null || i < 0 || i >= p.cb.hand.length) { if (ov) ov.remove(); return; }
+  if (!ov) { ov = document.createElement('div'); ov.id = 'hzoom'; document.body.appendChild(ov);
+    ov.addEventListener('pointerdown', e => { ov._x = e.clientX; ov._y = e.clientY; e.preventDefault(); });
+    ov.addEventListener('pointerup', e => { const dx = e.clientX - (ov._x ?? e.clientX), dy = e.clientY - (ov._y ?? e.clientY), n = me().cb.hand.length;
+      if (Math.abs(dx) > 40 && Math.abs(dx) > Math.abs(dy)) { const j = ov._i + (dx < 0 ? 1 : -1); if (j >= 0 && j < n) { sfx('flip'); handZoom(j, dx < 0 ? 1 : -1); } else { ov.querySelector('.hzc').classList.add('bump'); setTimeout(() => ov.querySelector('.hzc') && ov.querySelector('.hzc').classList.remove('bump'), 250); } }
+      else handZoom(null); });
+  }
+  ov._i = i; const u = p.cb.hand[i], id = p.cb.cards[u], g = glossFor(cardLines(id).join(' ')), n = p.cb.hand.length;
+  ov.innerHTML = `<div class="hzc ${dir > 0 ? 'in-r' : dir < 0 ? 'in-l' : 'in'}">${cardHTML(id)}</div>${g ? `<div class="hzg">${g}</div>` : ''}
+    <div class="hznav"><span class="${i > 0 ? '' : 'off'}">‹</span><b>${i + 1} / ${n}</b><span class="${i < n - 1 ? '' : 'off'}">›</span></div><small class="hzhelp">Wischen zum Blättern · Tippen zum Schließen</small>`;
+}
 let pressTimer = null, longPressed = false;
 document.addEventListener('pointerdown', e => {
   const c = e.target.closest('.card,.enemy,.relic,.potion'); longPressed = false; clearTimeout(pressTimer); if (c && c.closest('.hand')) return;
@@ -673,7 +704,7 @@ document.addEventListener('click', e => {
     case 'join': { saveName(); const c = $('#jc').value.trim(), pw = $('#jpw').value.trim(); if (c.length !== 5) return alert('Code hat 5 Zeichen.'); startGuest(c, pw); break; }
     case 'resume': resume(); break;
     case 'copy': navigator.clipboard && navigator.clipboard.writeText(v); t.textContent = 'Kopiert ✓'; break;
-    case 'start': GAME.dispatch({ t: 'start' }); break;
+    case 'start': if (GAME.S.asc > ascMax()) return; GAME.dispatch({ t: 'start' }); break;
     case 'node': { if (FX.walking) break; const n = GAME.S.mapA.nodes.find(x => x.id === v), pw = document.querySelector('#app .pawns');
       if (!n || !pw || FX.reduce) { GAME.dispatch({ t: 'node', id: v }); break; }
       FX.walking = true; const a = { l: parseFloat(pw.style.left), t: parseFloat(pw.style.top) }, b = { l: n.x * 100, t: n.y * 100 }, N = 6, kf = [];
@@ -836,17 +867,15 @@ function initCarousel() { if (!document.querySelector('.pickgrid')) CAR.key = nu
 
 /* ---------- Monster immer ganz zeigen: Karten verkleinern statt abschneiden ---------- */
 function fitField() {
-  const cf = document.querySelector('#app .cfield'); if (!cf) return;
-  const ens = [...cf.querySelectorAll('.enemy')]; ens.forEach(e => e.style.width = '');
-  if (!ens.length) return;
-  for (let k = 0; k < 3; k++) {
-    let f = 1;
-    const over = cf.scrollHeight - cf.clientHeight; // zu hoch?
-    if (over > 1) { const fld = cf.querySelector('.field'); const h = fld ? fld.offsetHeight : cf.scrollHeight; f = Math.min(f, Math.max(0.3, (h - over - 4) / h)); }
-    cf.querySelectorAll('.elist').forEach(l => { if (l.scrollWidth > l.clientWidth + 1) f = Math.min(f, (l.clientWidth - 2) / l.scrollWidth); }); // zu breit?
-    if (f >= 0.995) break;
-    ens.forEach(e => e.style.width = (e.getBoundingClientRect().width * f).toFixed(1) + 'px');
-  }
+  const W = window.innerWidth, land = W > window.innerHeight && W >= 560;
+  document.querySelectorAll('#app .cfield .elist').forEach(l => {
+    const ens = [...l.querySelectorAll(':scope > .enemy')]; if (!ens.length) return;
+    const n = ens.length, gap = 6, avail = l.clientWidth - 2, cols = land ? Math.min(n, 3) : Math.min(n, 2);
+    const boss = ens.some(e => e.classList.contains('boss'));
+    const cap = land ? 240 : n === 1 ? Math.min(W * (boss ? 0.72 : 0.64), boss ? 300 : 260) : 230;
+    const w = Math.max(60, Math.min(cap, (avail - gap * (cols - 1)) / cols));
+    ens.forEach(e => e.style.width = w.toFixed(1) + 'px');
+  });
 }
 window.addEventListener('resize', () => requestAnimationFrame(fitField));
 
@@ -860,8 +889,10 @@ function fxPhase() {
   if (prevPh === 'combat' && ph !== 'combat' && ph !== 'lose') fxVictory(ph === 'win');
   if (!prev || !mine) return;
   const delay = 0;
-  const cards = fxMinus(mine.deck, prev.deck), rels = fxMinus(mine.relics, prev.relics), pots = fxMinus(mine.pots, prev.pots);
-  const items = [...cards.map(id => ['card', id]), ...rels.map(id => ['relic', id]), ...pots.map(id => ['pot', id])];
+  let cards = fxMinus(mine.deck, prev.deck), gone = fxMinus(prev.deck, mine.deck); const rels = fxMinus(mine.relics, prev.relics), pots = fxMinus(mine.pots, prev.pots);
+  const ups = []; gone = gone.filter(id => { const u = CARDS[id] && CARDS[id].up, k = u ? cards.indexOf(u) : -1; if (k < 0) return true; cards.splice(k, 1); ups.push(u); return false; }); // Verbesserung ≠ Entfernen
+  gone.forEach(id => fxq(() => fxRemove(id), 1500));
+  const items = [...ups.map(id => ['up', id]), ...cards.map(id => ['card', id]), ...rels.map(id => ['relic', id]), ...pots.map(id => ['pot', id])];
   items.forEach(([k, id]) => fxq(() => fxGain(k, id), 1250));
   if (mine.gold > prev.gold) fxq(() => fxFloat(document.querySelector('#app .chip.me') || document.querySelector('#app header'), '+' + (mine.gold - prev.gold), 'gold big', IMG.T_gold) || sfx('coin'), 650);
   if (mine.maxHp > prev.maxHp) fxq(() => fxFloat(document.querySelector('#app .chip.me') || document.querySelector('#app header'), '+' + (mine.maxHp - prev.maxHp), 'heal big'), 650);
@@ -873,10 +904,10 @@ function fxVictoryNow(final) {
   fxLayer().appendChild(v); setTimeout(() => v.remove(), final ? 2600 : 1800); sfx('win'); vib([30, 40, 30, 40, 80]);
 }
 function fxGain(kind, id) { // Gewinn erscheint groß in der Mitte und fliegt zu seinem Platz
-  const html = kind === 'card' ? cardHTML(id) : kind === 'relic' ? relicHTML(id, '', 'big') : potionHTML(id, '', 'big');
-  const g = document.createElement('div'); g.className = 'fxgain ' + kind; g.innerHTML = `${html}<span class="glbl">${kind === 'card' ? '+ Karte' : kind === 'relic' ? '+ Relikt' : '+ Trank'}</span>`;
+  const html = kind === 'card' || kind === 'up' ? cardHTML(id) : kind === 'relic' ? relicHTML(id, '', 'big') : potionHTML(id, '', 'big');
+  const g = document.createElement('div'); g.className = 'fxgain ' + kind; g.innerHTML = `${html}<span class="glbl">${kind === 'up' ? '⬆ Verbessert' : kind === 'card' ? '+ Karte' : kind === 'relic' ? '+ Relikt' : '+ Trank'}</span>`;
   fxLayer().appendChild(g); sfx('gain');
-  const dest = kind === 'card' ? document.querySelector('#app [data-a="deck"]') : document.querySelector(`#app .${kind === 'relic' ? 'relic' : 'potion'}[data-id="${id}"]`) || document.querySelector('#app .itemrows, #app .items, #app .chip.me');
+  const dest = kind === 'card' || kind === 'up' ? document.querySelector('#app [data-a="deck"]') : document.querySelector(`#app .${kind === 'relic' ? 'relic' : 'potion'}[data-id="${id}"]`) || document.querySelector('#app .itemrows, #app .items, #app .chip.me');
   const W = window.innerWidth, H = window.innerHeight;
   g.animate([{ transform: 'translate(-50%,-50%) scale(.2) rotate(-8deg)', opacity: 0 }, { transform: 'translate(-50%,-50%) scale(1.08) rotate(2deg)', opacity: 1, offset: .25 }, { transform: 'translate(-50%,-50%) scale(1)', opacity: 1, offset: .6 }], { duration: 900, easing: 'cubic-bezier(.2,1.3,.4,1)', fill: 'forwards' });
   setTimeout(() => {
@@ -886,6 +917,17 @@ function fxGain(kind, id) { // Gewinn erscheint groß in der Mitte und fliegt zu
   }, 950);
 }
 
+
+function fxRemove(id) { // Karte kommt aus dem Deck hervor, wird kurz gezeigt und verbrennt
+  const g = document.createElement('div'); g.className = 'fxgain fxrem'; g.innerHTML = `${cardHTML(id)}<span class="glbl">✕ Entfernt</span>`;
+  fxLayer().appendChild(g); sfx('flip'); vib(15);
+  const src = document.querySelector('#app [data-a="deck"]'), W = window.innerWidth, H = window.innerHeight;
+  let dx = 0, dy = H * 0.4; if (src) { const r = src.getBoundingClientRect(); dx = r.left + r.width / 2 - W / 2; dy = r.top + r.height / 2 - H * 0.45; }
+  g.animate([{ transform: `translate(calc(-50% + ${dx}px), calc(-50% + ${dy}px)) scale(.15)`, opacity: .3 }, { transform: 'translate(-50%,-50%) scale(1.05)', opacity: 1, offset: .7 }, { transform: 'translate(-50%,-50%) scale(1)', opacity: 1 }], { duration: 520, easing: 'cubic-bezier(.2,.9,.3,1.1)', fill: 'forwards' });
+  setTimeout(() => { sfx('hurt'); g.classList.add('burn');
+    g.animate([{ transform: 'translate(-50%,-50%) scale(1)', opacity: 1, filter: 'brightness(1) blur(0)' }, { transform: 'translate(-50%,-50%) scale(1.04)', opacity: 1, filter: 'brightness(1.8) sepia(1) hue-rotate(-25deg) saturate(3) blur(0)', offset: .35 }, { transform: 'translate(-50%,-62%) scale(.9)', opacity: 0, filter: 'brightness(2.5) sepia(1) hue-rotate(-30deg) saturate(4) blur(6px)' }], { duration: 620, easing: 'ease-in', fill: 'forwards' });
+    setTimeout(() => g.remove(), 640); }, 520 + 600);
+}
 
 /* ---------- Aufdecken: Karten drehen sich von der Rückseite auf ---------- */
 function fxReveal() {

@@ -693,3 +693,41 @@ body.drag-aoe .row.mine,body.drag-aoe .row.allrow{outline:2px dashed rgba(231,76
 .box.ascpick{display:flex!important;flex-direction:row!important;align-items:center}
 .box.ascpick .ascarr{width:46px!important;min-width:46px;margin:0!important}
 .pickbig>.card{width:min(48vw,210px)}
+/* Heldenauswahl gruppiert */
+.hgrp{margin:10px 2px 4px;font-family:Georgia,serif;color:#f0c867;font-size:15px;letter-spacing:.05em;border-bottom:1px solid rgba(240,200,103,.3);padding-bottom:3px}
+/* Ascension gesperrt */
+.ascmid.locked .asct,.ascmid.locked>small:not(.asclock){opacity:.45}
+.asclock{color:#e8a35a!important;opacity:1!important}
+.ascnew{color:#f0c867;font-weight:700}
+/* Handkarte groß */
+#hzoom{position:fixed;inset:0;z-index:120;background:rgba(8,6,10,.82);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:10px;padding:16px;touch-action:none;animation:fadein .15s}
+#hzoom .hzc{width:min(76vw,330px,calc((100dvh - 230px) * .71))}
+#hzoom .hzc .card{width:100%;max-width:none;box-shadow:0 14px 40px rgba(0,0,0,.7)}
+#hzoom .hzc.in{animation:hzIn .18s ease-out}#hzoom .hzc.in-r{animation:hzR .2s ease-out}#hzoom .hzc.in-l{animation:hzL .2s ease-out}#hzoom .hzc.bump{animation:hzBump .25s}
+@keyframes hzIn{from{transform:scale(.6);opacity:0}}@keyframes hzR{from{transform:translateX(45%);opacity:0}}@keyframes hzL{from{transform:translateX(-45%);opacity:0}}
+@keyframes hzBump{30%{transform:translateX(-10px)}70%{transform:translateX(10px)}}
+@keyframes fadein{from{opacity:0}}
+#hzoom .hzg{max-width:min(86vw,360px);font-size:13px;line-height:1.35;background:linear-gradient(170deg,#e4dfd1,#d2ccba);color:#1c3448;border-radius:10px;padding:8px 10px}
+#hzoom .hzg b{color:#7a4a12}
+#hzoom .hznav{display:flex;gap:18px;align-items:center;color:#f0c867;font-size:15px}
+#hzoom .hznav span{font-size:30px;line-height:1}#hzoom .hznav span.off{opacity:.2}
+#hzoom .hzhelp{opacity:.6;font-size:11px}
+.fxrem{filter:drop-shadow(0 0 22px rgba(231,90,60,.7))}
+.fxrem .glbl{color:#ff9b7a}
+.fxrem.burn::after{content:"";position:absolute;inset:-10% -10% 20%;background:radial-gradient(ellipse at 50% 80%,rgba(255,150,50,.75),rgba(255,60,20,.3) 45%,transparent 70%);mix-blend-mode:screen;pointer-events:none;animation:burnUp .6s ease-in forwards}
+@keyframes burnUp{from{opacity:0;transform:translateY(30%)}50%{opacity:1}to{opacity:0;transform:translateY(-30%)}}
+/* ---- Kampf: Monster immer groß und vollständig, Feld scrollt ---- */
+.cnote:empty{display:none}
+.cnote{flex:0 0 auto;display:flex;flex-direction:column;gap:4px}
+.cfield .row{flex-direction:column;align-items:stretch}
+.cfield .rlab.icons{flex-direction:row;align-items:center;justify-content:flex-start;min-width:0;max-width:none;gap:6px;margin:0}
+.cfield .rlab.icons small{max-width:none}
+.cfield .elist{flex-wrap:wrap;justify-content:center;overflow:visible;gap:6px}
+.cfield .other .enemy,.cfield .enemy,.cfield .enemy.boss{flex:0 0 auto}
+@media not ((orientation:landscape) and (min-width:560px)){
+  .cscroll{flex:1 1 0;min-height:0;overflow-y:auto;overscroll-behavior:contain;display:flex;flex-direction:column;gap:6px;scrollbar-width:thin;scroll-behavior:auto}
+  .cscroll .cfield{flex:0 0 auto!important;overflow:visible!important;min-height:0}
+  .cscroll .cside{flex:0 0 auto!important;overflow:visible!important}
+  .cscroll .cfield .field{margin-block:0}
+}
+@media (orientation:landscape) and (min-width:560px){ .cscroll{display:contents} .cnote{position:fixed;top:48px;left:50%;transform:translateX(-50%);z-index:60;max-width:60vw} }
