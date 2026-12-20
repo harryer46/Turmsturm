@@ -86,8 +86,8 @@ function heroIcon(p, big) {
   const st = img ? `background-image:url(${img});background-size:${100 / w}% auto;background-position:${px.toFixed(1)}% ${py.toFixed(1)}%` : `background:${cd.color}`;
   return `<span class="hicon ${big ? 'big' : ''}" style="--hc:${cd.color};${st}" title="${esc(p.name)} · ${esc(cd.label)}">${img ? '' : esc(cd.label[0])}</span>`;
 }
-function heroUI(p) { const h = HOOKS[p.ch]; return h && h.ui && GAME.S && p.cb ? h.ui(GAME.S, p) || {} : {}; }
-function boardHTML(p) {
+function heroUI(p) { const h = HOOKS[p.ch]; try { return h && h.ui && GAME.S && p.cb ? h.ui(GAME.S, p) || {} : {}; } catch (e) { return {}; } }
+function boardHTML(p, outside) {
   const b = p.cb, bd = BOARDS[p.ch], img = IMG['B_' + p.ch], ui = heroUI(p);
   // Gold wie am Tisch: 5er-Münzen + Einzelmünzen (Bilder aus dem Import)
   const cp = COIN_POS[p.ch] || COIN_POS._, g = p.gold || 0, c1 = IMG.T_gold, c5 = IMG.T_gold5;
@@ -98,7 +98,7 @@ function boardHTML(p) {
   const pos = (t, v) => { const c = Math.max(t.min, Math.min(t.max, v)); return [t.x0 + (c - t.min) * t.dx, t.y]; };
   if (img && bd) {
     const e = pos(bd.energy, b.energy), k = pos(bd.block, b.block), h = pos(bd.hp, p.hp);
-    return `<div class="board" data-k="board" style="aspect-ratio:${bd.ratio}"><img class="bimg" src="${img}" alt="">${cubeAt('energy', e[0], e[1], '9%', 'cE')}${cubeAt('block', k[0], k[1], '9%', 'cB')}${p.hp > 0 ? cubeAt('hp', h[0], h[1], '9%', 'cH') : ''}${coins}${marks}<div class="otok">${statusBadges({ str: b.str + b.tmpStr, weak: b.weak, vuln: b.vuln })}</div></div>`;
+    return `<div class="board" ${outside ? '' : 'data-k="board"'} style="aspect-ratio:${bd.ratio}"><img class="bimg" src="${img}" alt="">${outside ? '' : cubeAt('energy', e[0], e[1], '9%', 'cE') + cubeAt('block', k[0], k[1], '9%', 'cB')}${p.hp > 0 ? cubeAt('hp', h[0], h[1], '9%', 'cH') : ''}${coins}${marks}<div class="otok">${statusBadges({ str: b.str + b.tmpStr, weak: b.weak, vuln: b.vuln })}</div></div>`;
   }
   const cd = CHARS[p.ch];
   return `<div class="board own" data-k="board">${trackHTML('⚡', 0, 6, b.energy, 'energy', 'cE')}${trackHTML('🛡', 0, hasPw(p, 'barricade') || b.f.cap20 ? 20 : cd.maxBlock, b.block, 'block', 'cB')}${trackHTML('❤', 1, p.maxHp, p.hp, 'hp', 'cH')}</div>`;
@@ -130,7 +130,7 @@ function render() {
   const snap = fxSnap();
   el.innerHTML = h + viewOverlay();
   fxPlay(snap);
-  fxReveal(); initCarousel(); initMap(); fxPhase();
+  fxReveal(); fxEvents(); initCarousel(); initMap(); fxPhase();
 }
 function topBar(extra) {
   const net = GAME.mode && GAME.mode !== 'solo' ? `<span class="net ${NET.peers.size ? 'on' : ''}">${GAME.mode === 'host' ? 'Host' : 'Gast'} · ${esc(NET.code)} · ${NET.peers.size + 1} online</span>` : '';
@@ -198,12 +198,12 @@ function viewMap() {
   const at = m.pos ? byId[m.pos] : { x: MAP_BOARD_1.nodes.find(n => n.id === MAP_BOARD_1.start).x, y: 0.905 };
   const pawns = `<div class="pawns" style="left:${at.x * 100}%;top:${at.y * 100}%">${S.players.map(x => heroIcon(x)).join('')}</div>`;
   const keys = S.keys || {};
-  return `${topBar()}<main class="map"><div class="party">${partyChips()}</div>
-  <div class="mapinfo"><b>Akt ${S.act}</b> · A${S.asc} · ${keys.ruby ? '🔴' : '⚪'}${keys.sapphire ? '🔵' : '⚪'}${keys.emerald ? '🟢' : '⚪'}</div>
+  return `${topBar()}<main class="map ${SET.mapUp ? 'upright' : ''}">
   <div class="mapscroll" id="mapscroll"><div class="mrot"><div class="mboard ${bimg ? 'img' : 'drawn'}" style="aspect-ratio:${1 / MAP_BOARD_1.ratio}">${bimg ? `<img class="mbg" src="${bimg}" alt="">` : ''}
     <svg viewBox="0 0 100 100" preserveAspectRatio="none">${lines}${walked}</svg>${nodes}${pawns}</div></div></div>
+  <aside class="mside"><div class="party">${partyChips()}</div><div class="mapinfo">${keyTokens(keys)}</div>${me() ? tableauOf(me(), 'mini') : ''}
   ${bimg ? '' : '<p class="hint">Spielplan-Bild fehlt – im Menü ☰ „Bilder importieren“ erneut ausführen.</p>'}
-  ${myItems()}${deckButton()}</main>`;
+  ${myItems()}${deckButton()}</aside></main>`;
 }
 function initMap() { // aktuelle Position in die Mitte scrollen
   const sc = document.getElementById('mapscroll'); if (!sc) return;
@@ -243,9 +243,9 @@ function potionHTML(id, attrs, cls) {
   const img = IMG[id]; return `<span class="potion ${cls || ''}" ${attrs || ''} data-id="${id}">${img ? `<img src="${img}">` : `<b>T</b><small>${esc(potionText(id))}</small>`}</span>`;
 }
 function partyChips(pickable) {
-  return GAME.S.players.map(p => { const lean = p.id === GAME.me && GAME.S.phase === 'combat' && IMG['B_' + p.ch]; return `<span class="chip ${p.id === GAME.me ? 'me' : ''} ${pickable ? 'pick' : ''}" ${pickable ? `data-a="pickp" data-v="${p.id}"` : ''}>${esc(p.name)}${lean ? '' : ` ❤${p.hp}/${p.maxHp}${p.cb ? ` ${statusBadges(p.cb)}` : ''} 💰${p.gold}`}${p.ready ? ' ✓' : ''}${p.online === false ? ' ⚠' : ''}</span>`; }).join('');
+  return GAME.S.players.map(p => `<span class="chip ${p.id === GAME.me ? 'me' : ''} ${pickable ? 'pick' : ''} ${p.hp <= 0 ? 'dead' : ''} ${p.ready ? 'ready' : ''}" ${pickable ? `data-a="pickp" data-v="${p.id}"` : `data-a="pview" data-v="${p.id}"`} data-k="pc${p.id}">${heroIcon(p)}<span class="pn">${esc(p.name)}</span></span>`).join('');
 }
-function deckButton() { return `<button class="ghost" data-a="deck">📚 Deck ansehen</button>`; }
+function deckButton() { return deckStack(me()); }
 
 function cardNeedsMonster(id) { return needsTarget(id) || CARDS[id].t === 'A'; }
 const OWN_ZONE = '.board, .me, .slimes';
@@ -256,19 +256,19 @@ function itemRows(S, p) { // Relikte und Tränke als Mini-Karten in zwei Reihen
   const rel = (p.relics || []).map(r => { const can = free && relicUsable(S, p, r); return relicHTML(r.id, `data-a="relic" data-v="${r.id}" data-k="ri${r.id}"`, 'mini ' + (can ? 'pick' : (RELICS[r.id].once && r.used ? 'used' : ''))); }).join('');
   const pot = (p.potions || []).map((id, i) => potionHTML(id, `data-a="pot" data-v="${i}" data-k="pi${i}"`, 'mini ' + (free && POTIONS[id].a ? 'pick' : ''))).join('');
   const slots = Math.max(0, potionMax(S, p) - (p.potions || []).length);
-  return `<div class="itemrows"><div class="irow">${rel || '<span class="hint">keine Relikte</span>'}</div><div class="irow">${pot}${'<span class="pslot"></span>'.repeat(slots)}</div></div>`;
+  return `<div class="itemrows"><div class="irow">${rel}</div><div class="irow">${pot}${'<span class="pslot"></span>'.repeat(slots)}</div></div>`;
 }
 function pileFace(id) { return IMG[id] ? `<img src="${IMG[id]}" alt="">` : `<span class="pf">${esc(cardTitle(id))}</span>`; }
 function pileBack() { return IMG.CARDBACK ? `<img src="${IMG.CARDBACK}" alt="">` : '<span class="pb"></span>'; }
 function drawPileHTML(b) { // Nachziehstapel verdeckt (links)
   const nD = b.draw.length;
-  return `<div class="piles3 left"><button class="pile drawp ${nD ? '' : 'empty'}" data-a="pile" data-v="draw" data-k="pD" aria-label="Nachziehstapel">${Array.from({ length: Math.min(nD, 4) }, (_, i) => `<span class="lay" style="--i:${i}">${pileBack()}</span>`).join('')}<b>${nD}</b></button></div>`;
+  return `<div class="piles3 left"><button class="pile drawp ${nD ? '' : 'empty'}" data-a="pile" data-v="draw" data-k="pD" aria-label="Nachziehstapel">${Array.from({ length: nD ? Math.min(8, Math.ceil(nD / 2)) : 0 }, (_, i) => `<span class="lay" style="--i:${i}">${pileBack()}</span>`).join('')}</button></div>`;
 }
 function discExhHTML(b) { // Ablage: oberste offen · Erschöpft: offen mit X (rechts)
   const top = b.disc[b.disc.length - 1], ex = b.exh.slice(-3);
   return `<div class="piles3 right">
-    <button class="pile discp ${top != null ? '' : 'empty'}" data-a="pile" data-v="disc" data-k="pX" aria-label="Ablagestapel">${b.disc.length > 1 ? `<span class="lay" style="--i:0">${pileBack()}</span>` : ''}${top != null ? `<span class="lay face" style="--i:1">${pileFace(b.cards[top])}</span>` : ''}<b>${b.disc.length}</b></button>
-    <button class="pile exhp ${ex.length ? '' : 'empty'}" data-a="pile" data-v="exh" data-k="pE" aria-label="Erschöpft">${ex.map((u, i) => `<span class="lay face" style="--i:${i}">${pileFace(b.cards[u])}</span>`).join('')}${ex.length ? '<i class="xmark">✕</i>' : ''}<b>${b.exh.length}</b></button>
+    <button class="pile discp ${top != null ? '' : 'empty'}" data-a="pile" data-v="disc" data-k="pX" aria-label="Ablagestapel">${Array.from({ length: Math.min(6, Math.ceil((b.disc.length - 1) / 2)) }, (_, i) => `<span class="lay" style="--i:${i}">${pileFace(b.cards[b.disc[i * 2]])}</span>`).join('')}${top != null ? `<span class="lay face" style="--i:${Math.min(6, Math.ceil((b.disc.length - 1) / 2))}">${pileFace(b.cards[top])}</span>` : ''}</button>
+    <button class="pile exhp ${ex.length ? '' : 'empty'}" data-a="pile" data-v="exh" data-k="pE" aria-label="Erschöpft">${ex.map((u, i) => `<span class="lay face" style="--i:${i}">${pileFace(b.cards[u])}</span>`).join('')}${ex.length ? '<i class="xmark">✕</i>' : ''}</button>
   </div>`;
 }
 function viewCombat() {
@@ -308,7 +308,7 @@ function viewCombat() {
   } else if (GAME.ui.sel != null) banner = `<div class="prompt">👉 Ziel antippen <button data-a="unsel">Abbrechen</button></div>`;
   const waiting = p.ready ? `<div class="prompt soft">Warte auf die anderen … (${S.players.filter(x => x.ready).length}/${S.players.length})</div>` : '';
   const hui = heroUI(p);
-  return `${topBar(`${dieFace(cb.die)}<span class="rnd">R${cb.round}</span>`)}<main class="combat">
+  return `${topBar(`${dieFace(cb.die)}<button class="ic logb" data-a="panel" data-v="log" aria-label="Verlauf"><svg viewBox="0 0 24 24"><path d="M6 3h11a2 2 0 0 1 2 2v13a3 3 0 0 1-3 3H7a3 3 0 0 1-3-3V6h2v12a1 1 0 0 0 2 0V5a2 2 0 0 0-2-2zm4 5h6M10 11h6M10 14h4" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/></svg></button>`)}<main class="combat">
   <section class="cfield">
     <div class="party">${partyChips(pr && pr.kind === 'player')}</div>
     <div class="field">
@@ -328,7 +328,7 @@ function viewCombat() {
   <section class="dock">
     ${drawPileHTML(b)}
     <div class="hand fan" style="--n:${nH}">${hand || '<span class="hint">Keine Karten</span>'}</div>
-    <div class="dright">${discExhHTML(b)}<button class="end" data-a="end" ${p.ready || pr || b.queue.length ? 'disabled' : ''}>Zug beenden</button></div>
+    <div class="dright">${discExhHTML(b)}<div class="dbtns">${S.undoPid === GAME.me ? '<button class="undo" data-a="undo" aria-label="Letzte Karte zurücknehmen"><svg viewBox="0 0 24 24"><path d="M9 7 4 12l5 5M4 12h10a6 6 0 0 1 0 12h-2" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" transform="translate(0 -3)"/></svg></button>' : ''}<button class="end ${GAME.ui.endArm && Date.now() - GAME.ui.endArm < 3000 ? 'arm' : ''}" data-a="end" ${p.ready || pr || b.queue.length ? 'disabled' : ''}>${GAME.ui.endArm && Date.now() - GAME.ui.endArm < 3000 ? 'Wirklich beenden?' : 'Zug beenden'}</button></div></div>
   </section>
   </main>`;
 }
@@ -353,19 +353,19 @@ function viewTasks() {
     }
     case 'pickCard': h = `<h2>${esc(t.title || 'Karte wählen')}</h2>${t.opts.length ? `<div class="carousel" id="car">${t.opts.map((id, i) => `<div class="cslide" data-i="${i}">${cardHTML(id, { data: { a: 'carfocus', v: i, id } })}</div>`).join('')}</div>
       <div class="cardots">${t.opts.map((_, i) => `<i data-i="${i}"></i>`).join('')}</div><button class="big" data-a="cartake">Diese Karte nehmen</button>` : ''}<button data-a="skip">Überspringen</button>`; break;
-    case 'pickRelic': h = `<h2>${t.treasure ? '🎁 Schatz' : 'Relikt'}</h2><div class="choose">${t.opts.map(id => relicHTML(id, `data-a="take" data-v="${id}"`, 'big')).join('')}</div><button data-a="skip">Nicht nehmen${t.treasure ? ' (Saphir-Schlüssel, wenn alle verzichten)' : ''}</button>`; break;
+    case 'pickRelic': h = `<h2>${t.treasure ? 'Schatz' : 'Relikt'}</h2><div class="choose">${t.opts.map(id => relicHTML(id, `data-a="take" data-v="${id}"`, 'big')).join('')}</div><button data-a="skip">Nicht nehmen${t.treasure ? ' (Saphir-Schlüssel, wenn alle verzichten)' : ''}</button>`; break;
     case 'pickPotion': h = `<h2>Trank</h2><div class="choose">${t.opts.map(id => potionHTML(id, '', 'big')).join('')}</div><button class="big" data-a="take">Nehmen</button> <button data-a="skip">Überspringen</button>`; break;
     case 'potionFull': h = `<h2>Kein Platz für den Trank</h2><div class="choose">${potionHTML(t.id, '', 'big')}</div><p>Gegen welchen tauschen?</p><div class="choose">${p.potions.map((id, i) => potionHTML(id, `data-a="swap" data-v="${i}"`, 'big')).join('')}</div><button data-a="skip">Verwerfen</button>`; break;
-    case 'pickBossRelic': h = `<h2>👑 Boss-Relikt</h2><div class="choose">${S.bossOffer.map(id => relicHTML(id, `data-a="take" data-v="${id}"`, 'big')).join('')}</div><button data-a="skip">Keins</button>`; break;
+    case 'pickBossRelic': h = `<h2>Boss-Relikt</h2><div class="choose">${S.bossOffer.map(id => relicHTML(id, `data-a="take" data-v="${id}"`, 'big')).join('')}</div><button data-a="skip">Keins</button>`; break;
     case 'pickDeck': h = `<h2>${esc(t.title)}</h2>${deckList(t.filter, t.why)}<button data-a="skip">Überspringen</button>`; break;
-    case 'rest': h = `<h2>🔥 Rast</h2><button class="big" data-a="heal" ${relicPas(p, 'noRest') ? 'disabled' : ''}>Ausruhen: +${3 + relicPas(p, 'restHeal')} ❤ (${p.hp}/${p.maxHp})</button><button data-a="smith" ${relicPas(p, 'noSmith') ? 'disabled' : ''}>Schmieden: Karte verbessern</button><button data-a="nothing">Nichts tun (Rubin-Schlüssel, wenn alle verzichten)</button>`; break;
+    case 'rest': h = `<h2>Rast</h2>${tableauOf(p, 'mini')}<button class="big" data-a="heal" ${relicPas(p, 'noRest') ? 'disabled' : ''}>Ausruhen <span class="hpgain">${Array.from({ length: 3 + relicPas(p, 'restHeal') }, () => `<img src="${CUBE('hp')}" alt="">`).join('')}</span></button><button data-a="smith" ${relicPas(p, 'noSmith') ? 'disabled' : ''}>Schmieden: Karte verbessern</button><button data-a="nothing">Nichts tun (Rubin-Schlüssel, wenn alle verzichten)</button>`; break;
     case 'shop': {
       const S2 = S.shop, rem = S.asc >= 8 ? REMOVE_PRICE_A8 : REMOVE_PRICE;
-      h = `<h2>💰 Händler · ${p.gold} Gold</h2>
-      <h3>Karten</h3><div class="choose">${t.cards.map(id => `<div class="buy">${cardHTML(id, { data: { a: 'buycard', v: id } })}<span>${CARDS[id].rare ? SHOP_RARE_PRICE : SHOP_CARD_PRICE}💰</span></div>`).join('')}${t.col.map(id => `<div class="buy">${cardHTML(id, { data: { a: 'buycard', v: id } })}<span>${SHOP_COLORLESS_PRICE}💰</span></div>`).join('')}</div>
-      <h3>Relikte</h3><div class="choose">${S2.relics.map((id, i) => id ? `<div class="buy">${relicHTML(id, `data-a="buyrelic" data-v="${id}"`, 'big')}<span>${relicPrice(S, i, id)}💰</span></div>` : '').join('')}</div>
-      <h3>Tränke</h3><div class="choose">${S2.potions.map(id => id ? `<div class="buy">${potionHTML(id, `data-a="buypot" data-v="${id}"`, 'big')}<span>${POTIONS[id].p}💰</span></div>` : '').join('')}</div>
-      <h3>Karte entfernen (${rem}💰)${t.removed ? ' – erledigt' : ''}</h3>${t.removed ? '' : `<details><summary>Deck öffnen</summary><div class="choose">${p.deck.map((id, j) => CARDS[id].noRemove ? '' : cardHTML(id, { data: { a: 'shopremove', v: j, id } })).join('')}</div></details>`}
+      h = `<h2>Händler</h2><div class="purse">${coinTokens(p.gold, 'big')}</div>
+      <h3>Karten</h3><div class="choose">${t.cards.map(id => `<div class="buy">${cardHTML(id, { data: { a: 'buycard', v: id } })}${coinTokens(CARDS[id].rare ? SHOP_RARE_PRICE : SHOP_CARD_PRICE, 'price')}</div>`).join('')}${t.col.map(id => `<div class="buy">${cardHTML(id, { data: { a: 'buycard', v: id } })}${coinTokens(SHOP_COLORLESS_PRICE, 'price')}</div>`).join('')}</div>
+      <h3>Relikte</h3><div class="choose">${S2.relics.map((id, i) => id ? `<div class="buy">${relicHTML(id, `data-a="buyrelic" data-v="${id}"`, 'big')}${coinTokens(relicPrice(S, i, id), 'price')}</div>` : '').join('')}</div>
+      <h3>Tränke</h3><div class="choose">${S2.potions.map(id => id ? `<div class="buy">${potionHTML(id, `data-a="buypot" data-v="${id}"`, 'big')}${coinTokens(POTIONS[id].p, 'price')}</div>` : '').join('')}</div>
+      <h3>Karte entfernen ${coinTokens(rem, 'price')}${t.removed ? ' – erledigt' : ''}</h3>${t.removed ? '' : `<details><summary>Deck öffnen</summary><div class="choose">${p.deck.map((id, j) => CARDS[id].noRemove ? '' : cardHTML(id, { data: { a: 'shopremove', v: j, id } })).join('')}</div></details>`}
       <button class="big" data-a="leave">Weiter</button><p class="hint">Preise für Karten/Entfernen sind vorläufig geschätzt.</p>`;
       break;
     }
@@ -392,8 +392,13 @@ function viewOverlay() {
       }
       return `<div class="ov zoomov" data-a="close">${IMG[id] ? `<img class="zoomimg pop" src="${IMG[id]}">` : `<p class="ztext">${esc(k === 'R:' ? relicText(id) : potionText(id))}</p>`}${btn}</div>`;
     }
-    return `<div class="ov" data-a="close">${k === 'E:' ? enemyZoom(id) : cardHTML(z, { cls: 'zoom' })}<p class="hint">${k === 'E:' ? '' : esc(cardLines(z).join(' · '))}</p>${u.zoomHint ? `<p class="zhint">👆 ${esc(u.zoomHint)}</p>` : ''}</div>`;
+    if (k === 'E:') return `<div class="ov" data-a="close">${enemyZoom(id)}</div>`;
+    return `<div class="ov zcard" data-a="close">${cardHTML(z, { cls: 'zoom' })}<div class="zside">${IMG[z] ? '' : `<p class="hint">${esc(cardLines(z).join(' · '))}</p>`}${u.zoomHint ? `<p class="zhint">${esc(u.zoomHint)}</p>` : ''}<div class="gloss">${glossFor(cardLines(z).join(' '))}</div></div></div>`;
   }
+  if (u.panel === 'log' && GAME.S) return logHTML(GAME.S);
+  if (u.pview && GAME.S) { const q = GAME.S.players.find(x => x.id === u.pview); if (!q) { u.pview = null; return ''; }
+    const b = q.cb; const hand = b ? `<div class="ohand">${b.hand.map(() => `<span class="lay">${pileBack()}</span>`).join('')}</div>` : '';
+    return `<div class="ov scroll" data-a="close"><div class="panel pview"><h3>${heroIcon(q, true)} ${esc(q.name)}</h3>${tableauOf(q)}${hand}<div class="ritems">${(q.relics || []).map(r => relicHTML(r.id, '', 'mini')).join('')}${(q.potions || []).map(id => potionHTML(id, '', 'mini')).join('')}</div>${coinTokens(q.gold)}</div></div>`; }
   if (u.pile) {
     const p = me(), b = p && p.cb; if (!b) { u.pile = null; return ''; }
     const T = { draw: 'Nachziehstapel (ungeordnet)', disc: 'Ablagestapel', exh: 'Erschöpft' };
@@ -413,6 +418,7 @@ function viewOverlay() {
     <p class="status">${esc(u.importMsg || (Object.keys(IMG).length ? Object.keys(IMG).length + ' Bilder gespeichert' : 'Keine Bilder – Platzhalter aktiv'))}</p>
     <h4>Erweitert</h4><label>Steam-Worker-URL (optional)<input id="cfgworker" value="${esc(cfg.worker || '')}" placeholder="https://…workers.dev"></label>
     <label>TURN-API-URL (optional)<input id="cfgturn" value="${esc(net.api || '')}" placeholder="https://…/turn"></label><button data-a="savecfg">Speichern</button>
+    <h4>Einstellungen</h4><div class="toggles">${[['sound', 'Sound'], ['vib', 'Vibration'], ['full', 'Vollbild & Querformat'], ['mapUp', 'Spielplan im Querformat aufrecht']].map(([k, l]) => `<button class="tog ${SET[k] ? 'on' : ''}" data-a="set" data-v="${k}"><i></i>${l}</button>`).join('')}</div>
     ${GAME.S ? '<h4>Spiel</h4><button data-a="leave">Spiel verlassen</button>' : ''}
     <p><button data-a="close">Schließen</button></p></div></div>`;
   }
@@ -455,11 +461,12 @@ document.addEventListener('pointermove', e => {
   document.querySelectorAll('.droph').forEach(x => x.classList.remove('droph'));
   const hit = under && (DRAG.tgt ? under.closest('.enemy') : under.closest(OWN_ZONE));
   if (hit) hit.classList.add('droph');
+  const hk = hit && DRAG.tgt ? hit.dataset.k : null; if (hk !== DRAG.pvk) { DRAG.pvk = hk; dragPreview(hk ? hit : null); }
 }, { passive: false });
 function endDrag(e) {
   if (DRAG.el == null) return; const was = DRAG.on, u = DRAG.u, kind = DRAG.kind;
   document.body.classList.remove('drag-enemy', 'drag-board'); document.querySelectorAll('.droph').forEach(x => x.classList.remove('droph'));
-  if (DRAG.el) DRAG.el.classList.remove('dragging');
+  if (DRAG.el) DRAG.el.classList.remove('dragging'); DRAG.pvk = null; dragPreview(null);
   const g = DRAG.ghost; DRAG.el = null; DRAG.ghost = null; DRAG.on = false;
   if (!was) return;
   DRAG.justEnded = true; setTimeout(() => DRAG.justEnded = false, 50);
@@ -468,12 +475,13 @@ function endDrag(e) {
   const target = en ? +en.dataset.v : null;
   if (en || bd) {
     if (g) { g.style.transition = 'transform .18s ease-in, opacity .18s'; g.style.opacity = '0'; g.style.transform += ' scale(.4)'; setTimeout(() => g.remove(), 200); }
+    sfx('card'); vib(12);
     if (kind === 'card') GAME.dispatch({ t: 'play', u, target });
     else if (kind === 'pot') GAME.dispatch({ t: 'potion', i: +u, target });
     else GAME.dispatch({ t: 'relic', id: u, target });
     return;
   }
-  if (g) { g.style.transition = 'transform .25s ease-out'; g.style.transform = ''; setTimeout(() => g.remove(), 260); } // zurück
+  if (g) { g.style.transition = 'transform .25s ease-out'; g.style.transform = ''; setTimeout(() => g.remove(), 260); sfx('deny'); } // zurück
 }
 document.addEventListener('dragstart', e => { if (e.target.closest && e.target.closest('#app')) e.preventDefault(); });
 document.addEventListener('pointerup', endDrag); document.addEventListener('pointercancel', endDrag);
@@ -540,7 +548,12 @@ document.addEventListener('click', e => {
     case 'pickp': if (p.cb && p.cb.prompt && p.cb.prompt.kind === 'player') GAME.dispatch({ t: 'answer', v }); break;
     case 'stop': GAME.dispatch({ t: 'answer', v: 'stop' }); break;
     case 'unsel': u.sel = null; render(); break;
-    case 'end': GAME.dispatch({ t: 'end' }); break;
+    case 'end': { const p = me(), b = p && p.cb; const left = b && b.energy > 0 && b.hand.some(x => canPlay(GAME.S, p, x));
+      if (left && !(u.endArm && Date.now() - u.endArm < 3000)) { u.endArm = Date.now(); vib(15); render(); setTimeout(() => { if (u.endArm && Date.now() - u.endArm >= 3000) { u.endArm = null; render(); } }, 3100); break; }
+      u.endArm = null; sfx('end'); vib(25); GAME.dispatch({ t: 'end' }); break; }
+    case 'undo': GAME.dispatch({ t: 'undo' }); break;
+    case 'pview': u.pview = v; render(); break;
+    case 'set': setSet(v, !SET[v]); if (v === 'full' && SET.full) goFull(); if (v === 'sound' && SET.sound) sfx('coin'); render(); break;
     case 'take': GAME.dispatch({ t: 'take', id: v }); break;
     case 'carfocus': { const car = document.getElementById('car'); const sl = car && car.children[+v]; if (sl && +v !== CAR.i) sl.scrollIntoView({ behavior: 'smooth', inline: 'center', block: 'nearest' }); break; }
     case 'cartake': { const t = me().tasks[0]; if (t && t.opts[CAR.i] != null) { CAR.i = null; GAME.dispatch({ t: 'take', id: t.opts[CAR.i0] }); } break; }
@@ -551,7 +564,7 @@ document.addEventListener('click', e => {
     case 'pile': u.pile = v; render(); break;
     case 'powers': u.deck = true; render(); break;
     case 'panel': u.panel = v; render(); break;
-    case 'close': if (e.target.closest('.panel') && e.target !== t) return; u.zoom = null; u.zoomHint = null; u.deck = false; u.pile = null; u.panel = null; render(); break;
+    case 'close': if (e.target.closest('.panel') && e.target !== t) return; u.zoom = null; u.zoomHint = null; u.deck = false; u.pile = null; u.panel = null; u.pview = null; render(); break;
     case 'import': doImport(); break;
     case 'clearimg': clearImages().then(() => { u.importMsg = 'Bilder gelöscht'; render(); }); break;
     case 'savecfg': { const c = importCfg(); c.worker = $('#cfgworker').value.trim(); localStorage.setItem(IMPORT_CFG_KEY, JSON.stringify(c)); const n = LS.get('ts_net', {}); n.api = $('#cfgturn').value.trim(); LS.set('ts_net', n); u.importMsg = 'Gespeichert'; render(); break; }
@@ -584,10 +597,11 @@ function fxSnap() {
   return { rects: r, vals: FX.prev };
 }
 function fxLayer() { let l = document.getElementById('fx'); if (!l) { l = document.createElement('div'); l.id = 'fx'; document.body.appendChild(l); } return l; }
-function fxFloat(target, text, cls) { // schwebende Zahl über einem Element
+function fxFloat(target, text, cls, icon) { // schwebende Zahl (mit Marker-Bild) über einem Element
   const el = typeof target === 'string' ? document.querySelector(`#app [data-k="${target}"]`) : target; if (!el) return;
   const r = el.getBoundingClientRect(), f = document.createElement('div');
   f.className = 'fxnum ' + (cls || ''); f.textContent = text;
+  const ic = icon || (/blk/.test(cls || '') && IMG.T_block) || (/gold/.test(cls || '') && IMG.T_gold); if (ic) { const im = document.createElement('img'); im.src = ic; f.appendChild(im); }
   f.style.left = (r.left + r.width / 2 + (Math.random() * 24 - 12)) + 'px'; f.style.top = (r.top + r.height * 0.35) + 'px';
   fxLayer().appendChild(f); setTimeout(() => f.remove(), 1100);
 }
@@ -611,27 +625,27 @@ function fxPlay(snap) {
   });
   // 2) Handkarten: neu gezogene fächern ein, ausgespielte fliegen weg
   const handNow = [...document.querySelectorAll('#app .hand [data-k^="h"]')];
-  let k = 0; handNow.forEach(el => { if (!old[el.dataset.k]) { el.style.animationDelay = (k++ * 90) + 'ms'; el.classList.add('drawn'); el.addEventListener('animationend', () => el.classList.remove('drawn'), { once: true }); } });
+  let k = 0; handNow.forEach(el => { if (!old[el.dataset.k]) { el.style.animationDelay = (k++ * 90) + 'ms'; el.classList.add('drawn'); el.addEventListener('animationend', () => el.classList.remove('drawn'), { once: true }); setTimeout(() => sfx('draw'), (k - 1) * 90); } });
   const gone = Object.keys(old).filter(key => /^h\d+$/.test(key) && !document.querySelector(`#app [data-k="${key}"]`));
   gone.forEach((key, i) => fxGhost(old[key], gone.length <= 2 ? 'played' : 'discarded', 650));
   if (!prev) return;
   // 3) Gegner: Treffer, Block, Tod
   for (const uid in now.e) {
     const a = prev.e[uid], b = now.e[uid]; if (!a) continue; const key = 'e' + uid;
-    if (b.hp < a.hp) { fxFloat(key, '−' + (a.hp - b.hp), 'dmg'); fxClass(key, 'hit', 450); }
+    if (b.hp < a.hp) { fxFloat(key, '−' + (a.hp - b.hp), 'dmg'); fxClass(key, 'hit', 450); sfx('hit'); vib(18); }
     if (b.hp > a.hp) fxFloat(key, '+' + (b.hp - a.hp), 'heal');
-    if (b.block > a.block) fxFloat(key, '+' + (b.block - a.block) + ' 🛡', 'blk');
+    if (b.block > a.block) { fxFloat(key, '+' + (b.block - a.block), 'blk'); sfx('block'); }
     if (b.dead && !a.dead && old[key]) fxGhost(old[key], 'dying', 800);
   }
   // 4) Eigene Werte
   const mine = now.p[GAME.me], pm = prev.p[GAME.me];
   if (mine && pm) {
-    if (mine.hp < pm.hp) { fxFloat('board', '−' + (pm.hp - mine.hp) + ' ❤', 'dmg big'); document.body.classList.remove('hurt'); void document.body.offsetWidth; document.body.classList.add('hurt'); setTimeout(() => document.body.classList.remove('hurt'), 600); }
-    if (mine.hp > pm.hp) fxFloat('board', '+' + (mine.hp - pm.hp) + ' ❤', 'heal');
+    if (mine.hp < pm.hp) { fxFloat('board', '−' + (pm.hp - mine.hp), 'dmg big'); document.body.classList.remove('hurt'); void document.body.offsetWidth; document.body.classList.add('hurt'); setTimeout(() => document.body.classList.remove('hurt'), 600); }
+    if (mine.hp > pm.hp) fxFloat('board', '+' + (mine.hp - pm.hp), 'heal');
     if (mine.block > pm.block) { fxFloat('cB', '+' + (mine.block - pm.block), 'blk'); fxClass('cB', 'pulse', 500); }
     if (mine.energy > pm.energy) fxClass('cE', 'pulse', 500);
   }
-  if (now.round !== prev.round) { fxBanner('Runde ' + now.round); fxClass('die', 'roll', 700); }
+  if (now.round !== prev.round) { fxBanner('Neue Runde'); fxClass('die', 'roll', 700); sfx('die'); }
 }
 
 
@@ -666,18 +680,18 @@ function fxPhase() {
   const cards = fxMinus(mine.deck, prev.deck), rels = fxMinus(mine.relics, prev.relics), pots = fxMinus(mine.pots, prev.pots);
   const items = [...cards.map(id => ['card', id]), ...rels.map(id => ['relic', id]), ...pots.map(id => ['pot', id])];
   items.forEach(([k, id], i) => setTimeout(() => fxGain(k, id), delay + i * 420));
-  if (mine.gold > prev.gold) setTimeout(() => fxFloat(document.querySelector('#app .chip.me') || document.querySelector('#app header'), '+' + (mine.gold - prev.gold) + ' 💰', 'gold big'), delay);
-  if (mine.maxHp > prev.maxHp) setTimeout(() => fxFloat(document.querySelector('#app .chip.me') || document.querySelector('#app header'), '+' + (mine.maxHp - prev.maxHp) + ' max ❤', 'heal big'), delay);
+  if (mine.gold > prev.gold) setTimeout(() => fxFloat(document.querySelector('#app .chip.me') || document.querySelector('#app header'), '+' + (mine.gold - prev.gold), 'gold big', IMG.T_gold), delay); if (mine.gold > prev.gold) setTimeout(() => sfx('coin'), delay);
+  if (mine.maxHp > prev.maxHp) setTimeout(() => fxFloat(document.querySelector('#app .chip.me') || document.querySelector('#app header'), '+' + (mine.maxHp - prev.maxHp), 'heal big'), delay);
 }
 function fxVictory(final) {
   const v = document.createElement('div'); v.className = 'fxwin' + (final ? ' final' : '');
   v.innerHTML = `<div class="rays"></div><div class="wtxt">${final ? 'Akt geschafft!' : 'Sieg!'}</div>${Array.from({ length: final ? 40 : 24 }, (_, i) => `<i style="--a:${(i * 137.5) % 360}deg;--d:${0.6 + (i % 5) * 0.12}s;--r:${90 + (i * 37) % 120}px"></i>`).join('')}`;
-  fxLayer().appendChild(v); setTimeout(() => v.remove(), final ? 2600 : 1800);
+  fxLayer().appendChild(v); setTimeout(() => v.remove(), final ? 2600 : 1800); sfx('win'); vib([30, 40, 30, 40, 80]);
 }
 function fxGain(kind, id) { // Gewinn erscheint groß in der Mitte und fliegt zu seinem Platz
   const html = kind === 'card' ? cardHTML(id) : kind === 'relic' ? relicHTML(id, '', 'big') : potionHTML(id, '', 'big');
   const g = document.createElement('div'); g.className = 'fxgain ' + kind; g.innerHTML = `${html}<span class="glbl">${kind === 'card' ? '+ Karte' : kind === 'relic' ? '+ Relikt' : '+ Trank'}</span>`;
-  fxLayer().appendChild(g);
+  fxLayer().appendChild(g); sfx('gain');
   const dest = kind === 'card' ? document.querySelector('#app [data-a="deck"]') : document.querySelector(`#app .${kind === 'relic' ? 'relic' : 'potion'}[data-id="${id}"]`) || document.querySelector('#app .itemrows, #app .items, #app .chip.me');
   const W = window.innerWidth, H = window.innerHeight;
   g.animate([{ transform: 'translate(-50%,-50%) scale(.2) rotate(-8deg)', opacity: 0 }, { transform: 'translate(-50%,-50%) scale(1.08) rotate(2deg)', opacity: 1, offset: .25 }, { transform: 'translate(-50%,-50%) scale(1)', opacity: 1, offset: .6 }], { duration: 900, easing: 'cubic-bezier(.2,1.3,.4,1)', fill: 'forwards' });
@@ -696,6 +710,6 @@ function fxReveal() {
   const t = me() && me().tasks && me().tasks[0], tk = t ? (t.k || '') + JSON.stringify(t.opts || t.src || '') : GAME.S && GAME.S.phase;
   const els = document.querySelectorAll('#app .cslide .card, #app .ncard, #app .evimg, #app .prompt .choose .card, #app .buy .card, #app .buy .relic, #app .buy .potion');
   let k = 0; els.forEach((el, i) => { const key = tk + '|' + i + '|' + (el.dataset.id || ''); if (FX.rv.has(key)) return; FX.rv.add(key);
-    el.style.animationDelay = (k++ * 140) + 'ms'; const c = el.tagName === 'IMG' ? 'reveal-img' : 'reveal'; el.classList.add(c); el.addEventListener('animationend', () => el.classList.remove(c), { once: true }); });
+    el.style.animationDelay = (k++ * 140) + 'ms'; const c = el.tagName === 'IMG' ? 'reveal-img' : 'reveal'; el.classList.add(c); setTimeout(() => sfx('flip'), (k - 1) * 140 + 250); el.addEventListener('animationend', () => el.classList.remove(c), { once: true }); });
   if (FX.rv.size > 400) FX.rv = new Set([...FX.rv].slice(-200));
 }

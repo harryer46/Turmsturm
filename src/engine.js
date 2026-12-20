@@ -446,7 +446,7 @@ function killEnemy(S, t) {
   log(S, `Gegner besiegt.`);
 }
 function hurtPlayer(S, p, d, unblockable) {
-  if (p.hp <= 0) return 0;
+  if (p.hp <= 0) return 0; evPush(S, { t: 'hurt', pid: p.id });
   if (!unblockable) { const blk = Math.min(p.cb.block, d); p.cb.block -= blk; d -= blk; }
   if (d > 0 && p.cb && hook('preventLoss', S, p, d)) d = 0;
   if (p.cb && p.cb.capLoss) { const lost = p.cb.lostRound || 0; d = Math.max(0, Math.min(d, 1 - lost)); p.cb.lostRound = lost + d; }
@@ -489,7 +489,7 @@ function canPlay(S, p, u) {
 }
 function playCard(S, p, u, target, opt) {
   opt = opt || {}; const b = p.cb, id = b.cards[u], d = C(id);
-  const cost = opt.free ? 0 : cardCost(S, p, u);
+  const cost = opt.free ? 0 : cardCost(S, p, u); logCard(S, p, id);
   if (!opt.free) {
     b.energy -= cost;
     if (d.t === 'A' && S.combat.freeAttack && d.c !== 0) S.combat.freeAttack = false;
@@ -562,6 +562,7 @@ function enemyTurn(S) {
     if (e.gone || e.hp <= 0) continue;
     const acts = currentIntent(S, e);
     e.lastDrain = 0;
+    evPush(S, { t: 'eact', uid: e.uid, atk: acts.some(ef => /dmg|aoe|hits/i.test(ef.k)) });
     acts.forEach(ef => enemyEffect(S, e, ef));
     if (e.weak) e.weak--;
     advanceCube(e);
@@ -643,7 +644,26 @@ function drawReward(S, p, n) {
 function drawRare(S, p, n) { const out = []; while (out.length < n && p.rarePile.length) out.push(p.rarePile.shift()); return out; }
 
 /* ---------- Aktionen (einziger Einstieg von außen) ---------- */
+
+// Rückgängig: nur die letzte ausgespielte Karte, solange dabei nichts Neues ans Licht kam
+// (kein Zufall, keine gezogene Karte, keine offene Auswahl) und niemand sonst gehandelt hat.
+let UNDO = null;
 function act(S, pid, a) {
+  if (a.t === 'undo') {
+    if (UNDO && UNDO.pid === pid && S.undoPid === pid) { const snap = JSON.parse(UNDO.snap); for (const k of Object.keys(S)) delete S[k]; Object.assign(S, snap); UNDO = null; S.undoPid = null; evPush(S, { t: 'undo', pid }); }
+    return;
+  }
+  const isPlay = a.t === 'play' && S.phase === 'combat';
+  const snap = isPlay ? JSON.stringify(Object.assign({}, S, { undoPid: null })) : null;
+  const p0 = S.players.find(x => x.id === pid), rng0 = S.rng, draw0 = p0 && p0.cb ? p0.cb.draw.length : -1, hand0 = p0 && p0.cb ? p0.cb.hand.length : -1;
+  actCore(S, pid, a);
+  if (isPlay && p0 && p0.cb && S.phase === 'combat' && !S.combat.over && S.rng === rng0 && p0.cb.draw.length === draw0 && !p0.cb.prompt && !p0.cb.queue.length && p0.cb.hand.length < hand0) { UNDO = { pid, snap }; S.undoPid = pid; }
+  else if (a.t !== 'name') { UNDO = null; S.undoPid = null; }
+}
+// Ereignisse für Animationen (Gegner greift an, Spieler wird getroffen …)
+function evPush(S, e) { S.evSeq = (S.evSeq || 0) + 1; e.n = S.evSeq; (S.ev = S.ev || []).push(e); if (S.ev.length > 30) S.ev.shift(); }
+function logCard(S, p, id) { S.log.push({ pid: p.id, c: id }); if (S.log.length > 40) S.log.shift(); }
+function actCore(S, pid, a) {
   const p = S.players.find(x => x.id === pid);
   if (a.t === 'join') { addPlayer(S, pid, a.name, a.ch); return; }
   if (!p) return;

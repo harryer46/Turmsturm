@@ -1,0 +1,154 @@
+// Spielgefühl: Einstellungen, Sound, Vibration, Vollbild, Marker-Helfer, Glossar, Log, Animationen von Ereignissen.
+// Wird vor app.js geladen und definiert nur Funktionen.
+
+/* ---------- Einstellungen ---------- */
+const SET = Object.assign({ sound: true, vib: true, full: true, mapUp: false }, (() => { try { return JSON.parse(localStorage.getItem('ts_set') || '{}'); } catch (e) { return {}; } })());
+function setSet(k, v) { SET[k] = v; try { localStorage.setItem('ts_set', JSON.stringify(SET)); } catch (e) { } }
+
+/* ---------- Vibration ---------- */
+function vib(p) { if (SET.vib && navigator.vibrate) try { navigator.vibrate(p); } catch (e) { } }
+
+/* ---------- Vollbild + Querformat (nur nach Nutzer-Geste möglich) ---------- */
+function goFull() {
+  if (!SET.full || document.fullscreenElement || !document.documentElement.requestFullscreen) return;
+  if (!matchMedia('(pointer:coarse)').matches) return; // nur Touch-Geräte
+  document.documentElement.requestFullscreen({ navigationUI: 'hide' }).then(() => { if (screen.orientation && screen.orientation.lock) screen.orientation.lock('landscape').catch(() => { }); }).catch(() => { });
+}
+
+/* ---------- Sound: alles synthetisch erzeugt (keine Fremd-Dateien) ---------- */
+const SFX = { ctx: null, noise: null };
+function sfxCtx() {
+  if (!SET.sound) return null;
+  if (!SFX.ctx) { const AC = window.AudioContext || window.webkitAudioContext; if (!AC) return null; SFX.ctx = new AC();
+    const n = SFX.ctx.createBuffer(1, SFX.ctx.sampleRate * 0.6, SFX.ctx.sampleRate), d = n.getChannelData(0); for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1; SFX.noise = n; }
+  if (SFX.ctx.state === 'suspended') SFX.ctx.resume();
+  return SFX.ctx;
+}
+function sfxNoise(c, t, dur, f0, f1, q, vol, type) {
+  const s = c.createBufferSource(); s.buffer = SFX.noise; const f = c.createBiquadFilter(); f.type = type || 'bandpass'; f.Q.value = q;
+  f.frequency.setValueAtTime(f0, t); f.frequency.exponentialRampToValueAtTime(f1, t + dur); const g = c.createGain();
+  g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(vol, t + 0.01); g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+  s.connect(f); f.connect(g); g.connect(c.destination); s.start(t); s.stop(t + dur + 0.02);
+}
+function sfxTone(c, t, dur, f0, f1, vol, type) {
+  const o = c.createOscillator(); o.type = type || 'sine'; o.frequency.setValueAtTime(f0, t); if (f1) o.frequency.exponentialRampToValueAtTime(f1, t + dur);
+  const g = c.createGain(); g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(vol, t + 0.008); g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+  o.connect(g); g.connect(c.destination); o.start(t); o.stop(t + dur + 0.02);
+}
+function sfx(kind) {
+  const c = sfxCtx(); if (!c) return; const t = c.currentTime + 0.005;
+  switch (kind) {
+    case 'card': sfxNoise(c, t, 0.16, 2400, 900, 0.8, 0.22); break;                        // Karte gleitet
+    case 'draw': sfxNoise(c, t, 0.09, 3200, 1800, 1.2, 0.12); break;
+    case 'flip': sfxNoise(c, t, 0.07, 1500, 3000, 1.5, 0.15); break;
+    case 'hit': sfxNoise(c, t, 0.18, 900, 120, 0.7, 0.5, 'lowpass'); sfxTone(c, t, 0.14, 160, 60, 0.35, 'triangle'); break;
+    case 'hurt': sfxNoise(c, t, 0.3, 600, 80, 0.6, 0.6, 'lowpass'); sfxTone(c, t, 0.25, 110, 45, 0.45, 'sawtooth'); break;
+    case 'block': sfxTone(c, t, 0.22, 520, 380, 0.16, 'triangle'); sfxTone(c, t + 0.01, 0.2, 1040, 760, 0.07, 'sine'); break;
+    case 'coin': sfxTone(c, t, 0.12, 1320, 0, 0.12, 'square'); sfxTone(c, t + 0.07, 0.25, 1760, 0, 0.1, 'square'); break;
+    case 'end': sfxTone(c, t, 0.18, 330, 0, 0.12, 'triangle'); sfxTone(c, t + 0.12, 0.3, 247, 0, 0.12, 'triangle'); break;
+    case 'win': [523, 659, 784, 1047].forEach((f, i) => sfxTone(c, t + i * 0.12, 0.5, f, 0, 0.13, 'triangle')); break;
+    case 'gain': sfxTone(c, t, 0.15, 660, 990, 0.1, 'sine'); sfxTone(c, t + 0.1, 0.3, 990, 1320, 0.08, 'sine'); break;
+    case 'undo': sfxNoise(c, t, 0.14, 900, 2600, 1, 0.14); break;
+    case 'die': for (let i = 0; i < 4; i++) sfxNoise(c, t + i * 0.06, 0.05, 1800, 900, 2, 0.18); break;
+    case 'deny': sfxTone(c, t, 0.12, 200, 150, 0.12, 'square'); break;
+  }
+}
+
+/* ---------- Marker statt Zahlen ---------- */
+function coinTokens(n, cls) { // Gold als 5er- und 1er-Münzen aus dem Import
+  n = n || 0; const c1 = IMG.T_gold, c5 = IMG.T_gold5; if (!c1) return `<span class="coins txt ${cls || ''}">${n} Gold</span>`;
+  const list = [...Array(c5 ? Math.floor(n / 5) : 0).fill(c5), ...Array(c5 ? n % 5 : n).fill(c1)].slice(0, 14);
+  return `<span class="coins ${cls || ''}" title="${n} Gold">${list.map((s, i) => `<img src="${s}" style="z-index:${20 - i}" alt="">`).join('') || '<i class="nocoin"></i>'}</span>`;
+}
+const KEY_COL = { ruby: ['#e0344a', '#7a0d1c'], sapphire: ['#3a7bff', '#0f2f78'], emerald: ['#29c46a', '#0c5a2c'] };
+function keyTokens(keys) { // die drei Schlüssel als Edelstein-Plättchen; fehlende nur als Umriss
+  return `<span class="keys">${Object.entries(KEY_COL).map(([k, [a, b]]) => `<svg viewBox="0 0 24 24" class="key ${keys && keys[k] ? 'got' : ''}" aria-label="${k}"><defs><radialGradient id="kg${k}" cx=".35" cy=".3" r=".8"><stop offset="0" stop-color="#fff" stop-opacity=".9"/><stop offset=".25" stop-color="${a}"/><stop offset="1" stop-color="${b}"/></radialGradient></defs><path d="M12 2 21 9 17.5 21h-11L3 9z" fill="${keys && keys[k] ? `url(#kg${k})` : 'none'}" stroke="${a}" stroke-width="1.6"/></svg>`).join('')}</span>`;
+}
+function deckStack(p) { // Deck als Kartenstapel mit Rückseite – Höhe zeigt die Größe
+  const n = p && p.deck ? p.deck.length : 0, lay = Math.max(1, Math.min(8, Math.ceil(n / 3)));
+  const back = IMG.CARDBACK ? `<img src="${IMG.CARDBACK}" alt="">` : '<span class="pb"></span>';
+  return `<button class="deckstack" data-a="deck" aria-label="Deck ansehen">${Array.from({ length: lay }, (_, i) => `<span class="lay" style="--i:${i}">${back}</span>`).join('')}</button>`;
+}
+function tableauOf(p, cls) { // Tableau eines Spielers – auch außerhalb des Kampfs (LP-Würfel, Münzen)
+  if (p.cb) return `<div class="tabw ${cls || ''}">${boardHTML(p)}</div>`;
+  const stub = { energy: 0, block: 0, str: 0, tmpStr: 0, weak: 0, vuln: 0, f: {}, powers: [], hand: [], draw: [], disc: [], exh: [], cards: {}, queue: [] };
+  return `<div class="tabw ${cls || ''}">${boardHTML(Object.assign({}, p, { cb: stub }), true)}</div>`;
+}
+
+/* ---------- Stichwörter: Erklärung beim Vergrößern ---------- */
+const GLOSSARY = [
+  [/Verbann/, 'Verbannen', 'Die Karte kommt nach dem Ausspielen auf den Verbannt-Stapel und ist für den Rest des Kampfes weg.'],
+  [/Behalten/, 'Behalten', 'Bleibt am Zugende auf der Hand, statt abgelegt zu werden.'],
+  [/Flüchtig/, 'Flüchtig', 'Ist die Karte am Zugende noch auf der Hand, wird sie verbannt.'],
+  [/Unspielbar/, 'Unspielbar', 'Kann nicht ausgespielt werden.'],
+  [/Fluch/, 'Fluch', 'Eine schädliche Karte im Deck, meist unspielbar.'],
+  [/Block|🛡/, 'Block', 'Fängt Schaden ab. Verfällt zu Beginn deines nächsten Zuges.'],
+  [/Kraft|Stärke|💪/, 'Stärke', 'Jeder Stärke-Marker gibt +1 Schaden pro Treffer.'],
+  [/Schwäche|⤵/, 'Schwäche', 'Angriffe machen 1 Schaden weniger pro Treffer. Danach wird ein Marker entfernt.'],
+  [/Verwundbar|💔/, 'Verwundbar', 'Der nächste Angriff gegen das Ziel macht doppelten Schaden, dann wird ein Marker entfernt.'],
+  [/Gift|☠/, 'Gift', 'Am Rundenende erleidet der Gegner so viel Schaden, wie Gift-Marker liegen; dann wird einer entfernt.'],
+  [/Wurfmesser/, 'Wurfmesser', 'Kostenloser Angriff mit 1 Schaden, wird danach verbannt.'],
+  [/Vorschau/, 'Vorschau', 'Sieh dir die obersten Karten deines Nachziehstapels an und lege beliebige davon ab.'],
+  [/Kugel/, 'Kugeln', 'Kugeln liegen auf deinem Tableau: Blitz macht Schaden, Frost gibt Block, Dunkel sammelt Schaden. Auslösen nutzt ihre Wirkung.'],
+  [/Haltung|Zorn|Ruhe/, 'Haltung', 'Zorn: du machst und erleidest doppelten Schaden. Ruhe: beim Verlassen erhältst du Energie. Neutral: keine Wirkung.'],
+  [/Wunder/, 'Wunder', 'Ein Marker, den du jederzeit für +1 Energie abgeben kannst.'],
+  [/Hitze/, 'Hitze', 'Leiste der Geisterflamme (1–6). Viele Karten werden bei hoher Hitze stärker.'],
+  [/Geisterflamme/, 'Geisterflamme', 'Flammen-Marker auf dem Rad. Du kannst sie für ihre Wirkung einsetzen.'],
+  [/Kammer|[Ll]aden/, 'Kammer', 'Zwei Plätze auf dem Tableau des Revolverhelden. Geladene Karten kannst du später aus der Kammer ausspielen.'],
+  [/Volltreffer/, 'Volltreffer', 'Zusatzwirkung, wenn die Karte aus der Kammer gespielt wird.'],
+  [/Schnellfeuer/, 'Schnellfeuer', 'Die Karte wird zusätzlich ein weiteres Mal ausgeführt.'],
+  [/Edelstein|Sockel/, 'Edelsteine', 'Edelsteine werden in Sockel von Karten gesetzt und geben ihnen zusätzliche Wirkung.'],
+  [/Angriffsmodus|Verteidigungsmodus|Modus/, 'Modus', 'Der Wächter-Golem wechselt zwischen Angriffs- und Verteidigungsmodus; manche Karten wirken nur in einem Modus.'],
+  [/Schwung/, 'Schwung', 'Gespeicherte Kraft für deinen nächsten Angriff.'],
+  [/Befehl/, 'Befehl', 'Wähle einen Schleim; er nutzt die Fähigkeit seiner aktuellen Stufe.'],
+  [/Wachsen|Wächst/, 'Wachsen', 'Ein Schleim steigt um eine Stufe auf.'],
+  [/Würfel/, 'Würfel', 'Zu Beginn jeder Runde wird gewürfelt. Der Wurf bestimmt die Absichten vieler Gegner und manche Effekte.'],
+  [/Reihe/, 'Reihe', 'Jeder Spieler kämpft gegen die Gegner seiner eigenen Reihe.'],
+];
+function glossFor(text) { return GLOSSARY.filter(([re]) => re.test(text)).map(([, t, d]) => `<p class="gl"><b>${t}</b> ${d}</p>`).join(''); }
+
+/* ---------- Kampf-Log ---------- */
+function logHTML(S) {
+  const name = pid => { const p = S.players.find(x => x.id === pid); return p ? heroIcon(p) : ''; };
+  const rows = (S.log || []).slice().reverse().map(e => typeof e === 'string' ? `<li class="lt">${esc(e)}</li>`
+    : `<li class="lc">${name(e.pid)}<span class="lcard">${IMG[e.c] ? `<img src="${IMG[e.c]}" alt="">` : esc(cardTitle(e.c))}</span></li>`).join('');
+  return `<div class="ov scroll" data-a="close"><div class="panel logp"><h3>Verlauf</h3><ul class="log">${rows || '<li class="lt">Noch nichts passiert.</li>'}</ul></div></div>`;
+}
+
+/* ---------- Ereignisse vom Spielzustand animieren (Gegner greift an, Treffer) ---------- */
+function fxEvents() {
+  const S = GAME.S; if (!S || !S.ev) return;
+  const last = FX.evSeen == null ? (FX.evSeen = S.evSeq || 0) : FX.evSeen;
+  const fresh = S.ev.filter(e => e.n > last); FX.evSeen = S.evSeq || 0; if (!fresh.length) return;
+  let t = 0;
+  fresh.forEach(e => {
+    if (e.t === 'eact') { const at = t; setTimeout(() => {
+      const el = document.querySelector(`#app [data-k="e${e.uid}"]`); if (!el) return;
+      el.classList.remove('lunge', 'act'); void el.offsetWidth; el.classList.add(e.atk ? 'lunge' : 'act'); setTimeout(() => el.classList.remove('lunge', 'act'), 600);
+    }, at); t += e.atk ? 380 : 220; }
+    if (e.t === 'hurt' && e.pid === GAME.me) { const at = Math.max(0, t - 200); setTimeout(() => { vib([40, 30, 60]); sfx('hurt'); const m = document.querySelector('#app main'); if (m) { m.classList.remove('shake'); void m.offsetWidth; m.classList.add('shake'); } }, at); }
+    if (e.t === 'undo') sfx('undo');
+  });
+}
+
+/* ---------- Vorschau beim Ziehen: Wirkung simulieren ---------- */
+function dragPreview(enEl) {
+  document.querySelectorAll('#app .pvw').forEach(x => x.remove()); document.querySelectorAll('#app .pvdead').forEach(x => x.classList.remove('pvdead'));
+  if (!enEl || !DRAG.on || DRAG.kind !== 'card') return;
+  const S = GAME.S, uid = +enEl.dataset.v; let sim;
+  try { sim = JSON.parse(JSON.stringify(S)); actCore(sim, GAME.me, { t: 'play', u: DRAG.u, target: uid }); } catch (e) { return; }
+  (S.combat.enemies || []).forEach(e0 => {
+    const e1 = (sim.combat ? sim.combat.enemies : []).find(x => x.uid === e0.uid); if (!e1 || e0.hp <= 0) return;
+    const el = document.querySelector(`#app [data-k="e${e0.uid}"]`); if (!el) return;
+    if (e1.hp === e0.hp && e1.block === e0.block) return;
+    if (e1.hp <= 0) { el.classList.add('pvdead'); return; }
+    const host = el.querySelector('.eimg') || el;
+    const t = HPTRACK[e0.id];
+    if (t && !EN[e0.id].hpPP && IMG[e0.id]) { const [y0, dy, base] = t; const ones = base === 0 && e1.hp >= 10 ? e1.hp - 10 : e1.hp;
+      host.insertAdjacentHTML('beforeend', `<img class="cube pvw ghost" src="${CUBE('enemy')}" style="left:${(HPTRACK_X * 100).toFixed(2)}%;top:${((y0 + (ones - base) * dy) * 100).toFixed(2)}%;width:30%" alt="">`); }
+    else host.insertAdjacentHTML('beforeend', `<span class="pvw pvbar" style="--f:${Math.max(0, e1.hp / Math.max(1, e0.maxHp || e0.hp))}"></span>`);
+  });
+}
+
+// Erste Berührung: Vollbild + Querformat (Browser erlauben das nur nach einer Geste)
+if (typeof document !== 'undefined') document.addEventListener('pointerup', () => goFull(), { once: true });
