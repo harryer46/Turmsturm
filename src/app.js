@@ -144,7 +144,7 @@ function render() {
   const sc = el.querySelector('.cscroll');
   if (sc) { const key = S.floor + '|' + (S.roomCount || 0); if (render.scKey !== key || keepTop == null) { render.scKey = key; requestAnimationFrame(() => { const r = sc.querySelector('.row.mine .enemy') ? sc.querySelector('.row.mine') : sc.querySelector('.row.allrow') || sc.querySelector('.row.mine') || sc.querySelector('.row'); if (r) sc.scrollTop = Math.max(0, r.offsetTop - sc.offsetTop - 6); }); } else sc.scrollTop = keepTop; }
   fxPlay(snap);
-  fxReveal(); fxEvents(); initCarousel(); initMap(); fxPhase(); fitField(); { const ov = document.getElementById('hzoom'); if (ov && (!me() || !me().cb || GAME.S.phase !== 'combat' || ov._i >= me().cb.hand.length)) ov.remove(); } requestAnimationFrame(fitField); setTimeout(fitField, 120);
+  fxReveal(); fxEvents(); initCarousel(); initMap(); fxPhase(); fitField(); if (HAND.keep != null && !HAND.on) { const fs = handSlots().find(f => fsUid(f) === HAND.keep); HAND.peekFs = undefined; if (fs) requestAnimationFrame(() => setPeek(fs, true)); else HAND.keep = null; } { const ov = document.getElementById('hzoom'); if (ov && (!me() || !me().cb || GAME.S.phase !== 'combat' || ov._i >= me().cb.hand.length)) ov.remove(); } requestAnimationFrame(fitField); setTimeout(fitField, 120);
   document.querySelectorAll('#app .cfield img').forEach(im => { if (!im.complete) im.addEventListener('load', () => requestAnimationFrame(fitField), { once: true }); });
 }
 function topBar(extra) {
@@ -596,9 +596,9 @@ function handTip(fs) { // Stichwort-Erklärungen neben der angehobenen Karte
   t.innerHTML = g; const r = fs.querySelector('.card').getBoundingClientRect(), W = window.innerWidth, left = r.left + r.width / 2 < W / 2;
   t.style.top = Math.max(50, r.top) + 'px'; t.style.left = left ? Math.min(W - 170, r.right + 6) + 'px' : ''; t.style.right = left ? '' : Math.min(W - 170, W - r.left + 6) + 'px';
 }
-function setPeek(fs) { if (HAND.peekFs === fs) return; if (fs && !fs.classList.contains('peek')) { const r = fs.querySelector('.card').getBoundingClientRect(); fs._cx = r.left + r.width / 2; } HAND.peekFs = fs; handSlots().forEach(x => { x.classList.toggle('peek', x === fs); if (x !== fs) x.style.removeProperty('--px'); });
+function setPeek(fs, quiet) { if (HAND.peekFs === fs) return; if (fs && !fs.classList.contains('peek')) { const r = fs.querySelector('.card').getBoundingClientRect(); fs._cx = r.left + r.width / 2; } HAND.peekFs = fs; handSlots().forEach(x => { x.classList.toggle('peek', x === fs); if (x !== fs) x.style.removeProperty('--px'); });
   if (fs) { const h = handEl(), hr = h.getBoundingClientRect(), cx = hr.left + fs.offsetLeft - (fs.offsetParent === h ? 0 : h.offsetLeft) + fs.offsetWidth / 2, hw = fs.offsetWidth * 1.95 / 2, W = window.innerWidth; // nie über den Rand
-    const dx = cx - hw < 4 ? 4 - (cx - hw) : cx + hw > W - 4 ? W - 4 - (cx + hw) : 0; fs.style.setProperty('--px', '0px'); if (dx) fs.style.setProperty('--px', (dx / 1.95).toFixed(1) + 'px'); } HAND.focus = fsUid(fs); if (fs) sfx('draw'); requestAnimationFrame(() => handTip(fs)); }
+    const dx = cx - hw < 4 ? 4 - (cx - hw) : cx + hw > W - 4 ? W - 4 - (cx + hw) : 0; fs.style.setProperty('--px', '0px'); if (dx) fs.style.setProperty('--px', (dx / 1.95).toFixed(1) + 'px'); } HAND.focus = fsUid(fs); if (fs && !quiet) sfx('draw'); requestAnimationFrame(() => handTip(fs)); }
 function aimArrow(x0, y0, x1, y1) {
   let a = document.getElementById('aimarrow');
   if (x0 == null) { if (a) a.remove(); return; }
@@ -612,15 +612,19 @@ document.addEventListener('pointerdown', e => {
   const u = GAME.ui;
   // Antippen außerhalb von Hand/Monstern legt eine gewählte Karte zurück
   if (u.sel != null && !e.target.closest('#app .hand, #app .enemy, #app .row.mine, #app .row.allrow, .ov')) { u.sel = null; render(); }
-  const h = e.target.closest('#app .hand.fan'); if (!h || !handCanAct() || !handSlots().length) return;
+  const h = e.target.closest('#app .hand.fan');
+  if (!h && HAND.keep != null && !e.target.closest('#hzoom')) { HAND.keep = null; HAND.peekFs = undefined; setPeek(null, true); }
+  if (!h || !handCanAct() || !handSlots().length) return;
   Object.assign(HAND, { on: true, mode: 'peek', pid: e.pointerId, x0: e.clientX, y0: e.clientY, peekFs: null, moved: 0, t0: Date.now() });
   setPeek(slotAt(e.clientX)); e.preventDefault();
 });
 function handStartDrag(e) {
   const fs = HAND.peekFs, uid = fsUid(fs), p = me(); if (uid == null || !canPlay(GAME.S, p, uid)) return false;
   const card = fs.querySelector('.card'), r = card.getBoundingClientRect(), g = card.cloneNode(true);
-  g.className += ' handghost'; Object.assign(g.style, { width: r.width + 'px', height: r.height + 'px', left: r.left + 'px', top: r.top + 'px' }); document.body.appendChild(g);
-  fs.classList.add('lifted'); setPeek(null); handTip(null); if (GAME.ui.sel != null && GAME.ui.sel !== uid) { GAME.ui.sel = null; handSlots().forEach(x => x.classList.remove('sel')); document.querySelectorAll('#app .prompt [data-a=unsel]').forEach(x => x.closest('.prompt').remove()); }
+  const bw = card.offsetWidth, bh = card.offsetHeight, cx = r.left + r.width / 2, cy = r.top + r.height / 2; // unskalierte Kartengröße
+  g.className += ' handghost'; Object.assign(g.style, { width: bw + 'px', height: bh + 'px', left: (cx - bw / 2) + 'px', top: (cy - bh / 2) + 'px', transform: `scale(${(r.width / bw).toFixed(3)})` }); document.body.appendChild(g);
+  HAND.s0 = r.width / bw; HAND.gx0 = e.clientX; HAND.gy0 = e.clientY;
+  fs.classList.add('lifted'); setPeek(null); handTip(null); HAND.keep = null; if (GAME.ui.sel != null && GAME.ui.sel !== uid) { GAME.ui.sel = null; handSlots().forEach(x => x.classList.remove('sel')); document.querySelectorAll('#app .prompt [data-a=unsel]').forEach(x => x.closest('.prompt').remove()); }
   const id = p.cb.cards[uid];
   Object.assign(HAND, { mode: 'drag', uid, ghost: g, gw: r.width, gh: r.height, tgt: cardNeedsMonster(id), aoe: cardIsAoe(id) });
   Object.assign(DRAG, { on: true, kind: 'card', u: uid, tgt: HAND.tgt, aoe: HAND.aoe }); // für Vorschau/Leuchten
@@ -643,7 +647,8 @@ document.addEventListener('pointermove', e => {
   HAND.ly = e.clientY; HAND.moved = Math.max(HAND.moved || 0, Math.abs(e.clientX - HAND.x0), Math.abs(e.clientY - HAND.y0));
   if (HAND.mode === 'peek') { if (HAND.y0 - e.clientY > 18 && handStartDrag(e)) { } else { setPeek(slotAt(e.clientX)); return; } }
   const g = HAND.ghost; if (!g) return;
-  g.style.transform = `translate(${e.clientX - HAND.x0}px, ${e.clientY - HAND.y0}px) scale(${e.clientY < top - 40 ? 0.85 : 1.1})`;
+  const t = Math.max(0, Math.min(1, (HAND.gy0 - e.clientY) / 170)), sc = HAND.s0 + (1 - HAND.s0) * t; // beim Hochziehen gleichmäßig kleiner skalieren
+  g.style.transform = `translate(${e.clientX - HAND.gx0}px, ${e.clientY - HAND.gy0}px) scale(${sc.toFixed(3)})`;
   const hit = handTarget(e.clientX, e.clientY);
   document.querySelectorAll('.droph').forEach(x => x.classList.remove('droph'));
   if (hit && HAND.aoe) document.querySelectorAll('#app .row.mine .enemy, #app .row.allrow .enemy').forEach(x => x.classList.add('droph')); else if (hit) hit.classList.add('droph');
@@ -658,11 +663,16 @@ function handEnd(e) {
   document.querySelectorAll('.droph').forEach(x => x.classList.remove('droph')); document.body.classList.remove('drag-enemy', 'drag-board', 'drag-aoe');
   const top = handEl() ? handEl().getBoundingClientRect().top : window.innerHeight * .75;
   const x = e && e.clientX, y = e && e.clientY;
-  if (mode === 'peek') { setPeek(null); if (e && e.type === 'pointerup' && focus != null && (HAND.moved || 0) < 12 && Date.now() - HAND.t0 < 450) handZoom(me().cb.hand.indexOf(focus)); return; } // Tipp = groß zeigen
+  if (mode === 'peek') { // zuletzt fokussierte Karte bleibt groß; Doppeltipp zeigt sie bildschirmfüllend
+    handTip(null); HAND.keep = focus;
+    const tap = e && e.type === 'pointerup' && focus != null && (HAND.moved || 0) < 12 && Date.now() - HAND.t0 < 450;
+    if (tap && HAND.lastTap && HAND.lastTap.u === focus && Date.now() - HAND.lastTap.t < 380) { HAND.lastTap = null; handZoom(me().cb.hand.indexOf(focus)); }
+    else HAND.lastTap = tap ? { u: focus, t: Date.now() } : null;
+    return; }
   let play = false, target = null;
   if (e && e.type === 'pointerup' && mode === 'drag') { const hit = handTarget(x, y); if (hit) { play = true; target = HAND.tgt ? +hit.dataset.v : null; } }
   if (play) { if (g) { g.style.transition = 'transform .16s ease-in, opacity .16s'; g.style.opacity = '0'; setTimeout(() => g.remove(), 170); } u.sel = null; sfx('card'); vib(12); GAME.dispatch({ t: 'play', u: uid, target }); return; }
-  if (g) { g.style.transition = 'transform .22s ease-out'; g.style.transform = ''; setTimeout(() => { g.remove(); handSlots().forEach(x => x.classList.remove('lifted')); }, 230); sfx('deny'); }
+  if (g) { g.style.transition = 'transform .22s ease-out'; g.style.transform = `scale(${HAND.s0.toFixed(3)})`; setTimeout(() => { g.remove(); handSlots().forEach(x => x.classList.remove('lifted')); }, 230); sfx('deny'); }
 }
 document.addEventListener('pointerup', handEnd);
 document.addEventListener('pointercancel', handEnd);
@@ -873,7 +883,7 @@ function fitField() {
     const n = ens.length, gap = 6, avail = l.clientWidth - 2, cols = land ? Math.min(n, 3) : Math.min(n, 2);
     const boss = ens.some(e => e.classList.contains('boss'));
     const cap = land ? 240 : n === 1 ? Math.min(W * (boss ? 0.72 : 0.64), boss ? 300 : 260) : 230;
-    const w = Math.max(60, Math.min(cap, (avail - gap * (cols - 1)) / cols));
+    const C = land ? 3 : 2, w = Math.max(60, Math.min(land ? 240 : 230, (avail - gap * (C - 1)) / C)); // feste Größe, unabhängig von der Anzahl
     ens.forEach(e => e.style.width = w.toFixed(1) + 'px');
   });
 }

@@ -735,3 +735,4 @@ body.drag-aoe .row.mine,body.drag-aoe .row.allrow{outline:2px dashed rgba(231,76
 .fxgain{transform-origin:50% 50%;will-change:transform}
 .fxgain.k-card .card,.fxgain.k-up .card{width:min(56vw,240px);max-width:none}
 .fxgain .glbl{position:absolute;left:50%;top:100%;transform:translate(-50%,6px);white-space:nowrap}
+.handghost{max-width:none!important;transform-origin:50% 50%}
