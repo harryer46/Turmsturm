@@ -108,6 +108,13 @@ function boardHTML(p, outside) {
   const cd = CHARS[p.ch];
   return `<div class="board own" data-k="board">${trackHTML('⚡', 0, 6, b.energy, 'energy', 'cE')}${trackHTML('🛡', 0, hasPw(p, 'barricade') || b.f.cap20 ? 20 : cd.maxBlock, b.block, 'block', 'cB')}${trackHTML('❤', 1, p.maxHp, p.hp, 'hp', 'cH')}</div>`;
 }
+function intentMark(S, e) { // aktive Würfelzeile leuchtet bzw. Acrylwürfel liegt auf dem aktuellen Feld
+  const R = ENEMY_ROWS[e.id], it = EN[e.id].intent; if (!R || !it || !S.combat) return '';
+  if (R[0] === 'd' && (it.t === 'die' || it.t === 'die3')) { const d = S.combat.die; const i = it.t === 'die' ? (d <= 2 ? 0 : d <= 4 ? 1 : 2) : (d <= 3 ? 0 : 1); const r = R[1][i]; if (!r) return '';
+    return `<span class="iband" data-k="ib${e.uid}" style="top:${(r[0] * 100).toFixed(2)}%;height:${((r[1] - r[0]) * 100).toFixed(2)}%;left:${(Math.max(0.03, r[2]) * 100).toFixed(2)}%"></span>`; }
+  if (R[0] === 'c' && it.t === 'cube') { const r = R[1][Math.min(e.cube, R[1].length - 1)]; return cubeAt('tens', r[0], r[1], (r[2] * 92).toFixed(1) + '%', 'ic' + e.uid); }
+  return '';
+}
 function enemyCubes(e) {
   const t = HPTRACK[e.id];
   if (t && !EN[e.id].hpPP) {
@@ -290,6 +297,14 @@ function partyChips(pickable) {
 }
 function deckButton() { return deckStack(me()); }
 
+const COACH = [
+  ['Angriffe spielst du, indem du die Karte auf ein Monster ziehst. Flächenangriffe ziehst du auf die ganze Reihe.', 'hand'],
+  ['Verteidigung und Fähigkeiten: doppelt tippen oder aufs Tableau ziehen. Einmal tippen vergrößert eine Karte.', 'hand'],
+  ['Tränke und Relikte ziehst du genauso auf ihr Ziel. Antippen zeigt, was sie tun.', 'items'],
+  ['Die leuchtende Zeile auf der Gegnerkarte zeigt, was das Monster diesen Zug tut. Bist du fertig: Zug beenden.', 'field'],
+];
+function coachHTML() { const i = LS.get('ts_coach', 0); if (i >= COACH.length) return ''; const [t, at] = COACH[i];
+  return `<div class="coach at-${at}"><p>${t}</p><button data-a="coach">${i + 1 < COACH.length ? 'Weiter' : 'Los geht\'s'}</button><button class="skip" data-a="coachoff">Hinweise aus</button><small>${i + 1}/${COACH.length}</small></div>`; }
 function cardNeedsMonster(id) { return needsTarget(id) || CARDS[id].t === 'A'; }
 function cardIsAoe(id) { const d = CARDS[id]; return d.t === 'A' && !needsTarget(id); } // Flächenangriff: trifft die ganze eigene Reihe
 const OWN_ZONE = '.board, .me, .slimes';
@@ -325,7 +340,7 @@ function viewCombat() {
     const img = IMG[e.id];
     const onCard = img && HPTRACK[e.id] && !EN[e.id].hpPP; // LP stehen als Würfel auf der Karte
     return `<div class="enemy ${pick ? 'pick' : ''} ${EN[e.id].boss ? 'boss' : ''} ${img ? 'withimg' : ''}" data-a="enemy" data-v="${e.uid}" data-k="e${e.uid}">
-      ${img ? `<div class="eimg"><img src="${img}" alt="">${enemyCubes(e)}<div class="otok">${statusBadges(e)}</div>${EN[e.id].intent.t === 'cube' ? `<div class="ichip">◆ Zeile ${e.cube + 1}</div>` : ''}</div>` : `<div class="eph">${esc(enemyLabel(e.id))}<small>${esc(enemyPassives(e.id).join(' · '))}</small></div>`}
+      ${img ? `<div class="eimg"><img src="${img}" alt="">${enemyCubes(e)}${intentMark(S, e)}<div class="otok">${statusBadges(e)}</div>${EN[e.id].intent.t === 'cube' && !ENEMY_ROWS[e.id] ? `<div class="ichip">◆ Zeile ${e.cube + 1}</div>` : ''}</div>` : `<div class="eph">${esc(enemyLabel(e.id))}<small>${esc(enemyPassives(e.id).join(' · '))}</small></div>`}
       ${img && EN[e.id].hpPP ? hpDial(e) : ''}
       ${onCard ? '' : `<div class="ebar"><div class="hp"><i style="width:${Math.round(100 * e.hp / e.maxHp)}%"></i><span>${e.hp}/${e.maxHp}</span></div>${img ? '' : statusBadges(e)}</div>`}
       ${img ? '' : `<div class="intent">${intent}</div>`}</div>`;
@@ -350,12 +365,14 @@ function viewCombat() {
     else if (pr.kind === 'draw') banner = `<div class="prompt">${esc(pr.why)}<div class="choose">${pr.only.map(u => cardHTML(b.cards[u], { data: { a: 'drawpick', v: u } })).join('')}</div></div>`;
     else banner = `<div class="prompt">👉 ${esc(pr.why)}${pr.canStop ? ' <button data-a="stop">Fertig</button>' : ''}</div>`;
   } else if (GAME.ui.sel != null) banner = `<div class="prompt">👉 Ziel antippen <button data-a="unsel">Abbrechen</button></div>`;
-  const waiting = p.ready ? `<div class="prompt soft">Warte auf die anderen … (${S.players.filter(x => x.ready).length}/${S.players.length})</div>` : '';
+  const notReady = S.players.filter(x => !x.ready && x.hp > 0 && x.id !== p.id);
+  const waiting = p.ready && notReady.length ? `<div class="waitbar"><span>Warte auf</span>${notReady.map(x => `<span class="wp">${heroIcon(x)}<small>${esc(x.name)}</small></span>`).join('')}<i class="dots"><b></b><b></b><b></b></i></div>`
+    : (!p.ready && S.players.length > 1 && S.players.filter(x => x.ready).length ? `<div class="waitbar mine"><span>${S.players.filter(x => x.ready).map(x => heroIcon(x)).join('')}</span><span>sind fertig – du bist dran</span></div>` : '');
   const hui = heroUI(p);
   return `${topBar(`${dieFace(cb.die)}`)}<main class="combat">
   <section class="cfield">
     <div class="party">${partyChips(pr && pr.kind === 'player')}</div>
-    <div class="field">
+    <div class="field ${aliveEnemies(S).length === 1 ? 'solo' : ''}">
       ${shared.length ? `<div class="row allrow"><div class="rlab icons">${S.players.map(x => heroIcon(x)).join('')}</div><div class="elist">${shared.map(enemyTile).join('')}</div></div>` : ''}
       ${rows.map(r => r.list.length || r.i === myRow ? `<div class="row ${r.i === myRow ? 'mine' : 'other'}"><div class="rlab icons">${heroIcon(r.pl, true)}${r.i === myRow ? '' : `<small>${esc(r.pl.name)}</small>`}</div><div class="elist">${r.list.map(enemyTile).join('') || '<span class="hint">frei</span>'}</div></div>` : '').join('')}
     </div>
@@ -369,6 +386,7 @@ function viewCombat() {
     ${hui.chamber ? `<div class="chamber"><span class="rlab">Kammer</span>${hui.chamber.map(c => { const d = C(c.id); const ok = !pr && !p.ready && !b.queue.length && !d.unplayable && d.t !== 'C' && (d.c === 'X' || cardCost(S, p, c.u) <= b.energy);
       return cardHTML(c.id, { cls: 'mini ' + (ok ? 'ok' : ''), data: { a: 'heroact', v: 'fire:' + c.u, id: c.id, k: 'k' + c.u } }); }).join('')}${Array(Math.max(0, hui.slots - hui.chamber.length)).fill('<span class="cslot">leer</span>').join('')}</div>` : ''}
   </section>
+  ${coachHTML()}
   <section class="dock">
     ${drawPileHTML(b)}
     <div class="hand fan" style="--n:${nH}">${hand || '<span class="hint">Keine Karten</span>'}</div>
@@ -472,7 +490,7 @@ function viewOverlay() {
     <p class="status">${esc(u.importMsg || (Object.keys(IMG).length ? Object.keys(IMG).length + ' Bilder gespeichert' : 'Keine Bilder – Platzhalter aktiv'))}</p>
     <h4>Erweitert</h4><label>Steam-Worker-URL (optional)<input id="cfgworker" value="${esc(cfg.worker || '')}" placeholder="https://…workers.dev"></label>
     <label>TURN-API-URL (optional)<input id="cfgturn" value="${esc(net.api || '')}" placeholder="https://…/turn"></label><button data-a="savecfg">Speichern</button>
-    <h4>Einstellungen</h4><div class="toggles">${[['sound', 'Sound'], ['vib', 'Vibration'], ['full', 'Vollbild']].map(([k, l]) => `<button class="tog ${SET[k] ? 'on' : ''}" data-a="set" data-v="${k}"><i></i>${l}</button>`).join('')}</div>
+    <h4>Einstellungen</h4><div class="toggles">${[['sound', 'Sound'], ['vib', 'Vibration'], ['full', 'Vollbild'], ['fast', 'Schnelle Animationen']].map(([k, l]) => `<button class="tog ${SET[k] ? 'on' : ''}" data-a="set" data-v="${k}"><i></i>${l}</button>`).join('')}<button data-a="coachreset">Einsteiger-Hinweise wieder zeigen</button></div>
     ${GAME.S ? '<h4>Spiel</h4><button data-a="leave">Spiel verlassen</button>' : ''}
     <p><button data-a="close">Schließen</button></p></div></div>`;
   }
@@ -596,6 +614,11 @@ document.addEventListener('click', e => {
       if (b.prompt && b.prompt.kind === 'hand') { if (b.prompt.only.includes(uid)) GAME.dispatch({ t: 'answer', v: uid }); return; }
       if (u.sel === uid) { u.sel = null; render(); return; }
       if (!canPlay(S, p, uid)) { u.zoom = b.cards[uid]; render(); return; }
+      if (!cardNeedsMonster(b.cards[uid])) { // ohne Ziel: Doppeltipp spielt aus, Einzeltipp vergrößert
+        if (u.tapU === uid && Date.now() - u.tapT < 330) { clearTimeout(u.tapTimer); u.tapU = null; sfx('card'); vib(12); GAME.dispatch({ t: 'play', u: uid, target: null }); return; }
+        clearTimeout(u.tapTimer); u.tapU = uid; u.tapT = Date.now();
+        u.tapTimer = setTimeout(() => { if (u.tapU !== uid) return; u.tapU = null; u.zoom = b.cards[uid]; u.zoomHint = 'Doppelt tippen oder aufs Tableau ziehen'; render(); }, 330); return;
+      }
       u.zoom = b.cards[uid]; u.zoomHint = cardIsAoe(b.cards[uid]) ? 'Zum Ausspielen auf deine Monsterreihe ziehen – trifft alle' : cardNeedsMonster(b.cards[uid]) ? 'Zum Ausspielen auf ein Monster ziehen' : 'Zum Ausspielen aufs Tableau ziehen'; render(); break;
     }
     case 'enemy': {
@@ -616,6 +639,9 @@ document.addEventListener('click', e => {
       if (left && !(u.endArm && Date.now() - u.endArm < 3000)) { u.endArm = Date.now(); vib(15); render(); setTimeout(() => { if (u.endArm && Date.now() - u.endArm >= 3000) { u.endArm = null; render(); } }, 3100); break; }
       u.endArm = null; sfx('end'); vib(25); GAME.dispatch({ t: 'end' }); break; }
     case 'undo': GAME.dispatch({ t: 'undo' }); break;
+    case 'coach': LS.set('ts_coach', LS.get('ts_coach', 0) + 1); render(); break;
+    case 'coachoff': LS.set('ts_coach', 99); render(); break;
+    case 'coachreset': LS.set('ts_coach', 0); u.panel = null; render(); break;
     case 'pview': u.pview = v; render(); break;
     case 'set': setSet(v, !SET[v]); if (v === 'full' && SET.full) goFull(); if (v === 'sound' && SET.sound) sfx('coin'); render(); break;
     case 'take': GAME.dispatch({ t: 'take', id: v }); break;
@@ -693,7 +719,7 @@ function fxPlay(snap) {
   const handNow = [...document.querySelectorAll('#app .hand [data-k^="h"]')];
   const drawnNow = handNow.filter(el => !old[el.dataset.k]);
   if (drawnNow.length) { drawnNow.forEach(el => el.classList.add('pre'));
-    fxqLater(() => drawnNow.forEach((el, k) => { el.classList.remove('pre'); el.style.animationDelay = (k * 110) + 'ms'; el.classList.add('drawn'); el.addEventListener('animationend', () => el.classList.remove('drawn'), { once: true }); setTimeout(() => sfx('draw'), k * 110); }), drawnNow.length * 110 + 450); }
+    fxqLater(() => drawnNow.forEach((el, k) => { el.classList.remove('pre'); el.style.animationDelay = (k * 110 * FXS()) + 'ms'; el.classList.add('drawn'); el.addEventListener('animationend', () => el.classList.remove('drawn'), { once: true }); setTimeout(() => sfx('draw'), k * 110); }), drawnNow.length * 110 + 450); }
   const gone = Object.keys(old).filter(key => /^h\d+$/.test(key) && !document.querySelector(`#app [data-k="${key}"]`));
   gone.forEach((key, i) => fxGhost(old[key], gone.length <= 2 ? 'played' : 'discarded', 650));
   if (!prev) return;

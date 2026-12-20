@@ -2,15 +2,30 @@
 // Wird vor app.js geladen und definiert nur Funktionen.
 
 /* ---------- Einstellungen ---------- */
-const SET = Object.assign({ sound: true, vib: true, full: true, mapUp: false }, (() => { try { return JSON.parse(localStorage.getItem('ts_set') || '{}'); } catch (e) { return {}; } })());
+const SET = Object.assign({ sound: true, vib: true, full: true, mapUp: false, fast: false }, (() => { try { return JSON.parse(localStorage.getItem('ts_set') || '{}'); } catch (e) { return {}; } })());
 function setSet(k, v) { SET[k] = v; try { localStorage.setItem('ts_set', JSON.stringify(SET)); } catch (e) { } }
 
 /* ---------- Effekt-Warteschlange: Animationen laufen nacheinander, nicht gleichzeitig ---------- */
-const FXQ = { t: 0 };
-function fxq(fn, dur) { dur = +dur || 0; // fn starten, sobald die vorige Animation fertig ist; dur = wie lange sie die Bühne braucht
+const FXQ = { t: 0, pending: [] };
+function FXS() { return SET.fast ? 0.45 : 1; } // Tempo-Faktor
+function fxq(fn, dur) { dur = (+dur || 0) * FXS(); // fn starten, sobald die vorige Animation fertig ist; dur = wie lange sie die Bühne braucht
   const now = Date.now(); if (FXQ.t < now) FXQ.t = now; if (FXQ.t - now > 8000) FXQ.t = now + 8000; // nie endlos stauen
-  const wait = FXQ.t - now; FXQ.t += dur; setTimeout(() => { try { fn(); } catch (e) { console.warn(e); } }, wait); return wait;
+  const wait = FXQ.t - now; FXQ.t += dur;
+  const job = { fn }; job.timer = setTimeout(() => { FXQ.pending = FXQ.pending.filter(j => j !== job); try { fn(); } catch (e) { console.warn(e); } }, wait); FXQ.pending.push(job); return wait;
 }
+function fxBusy() { return FXQ.t > Date.now() + 120 || document.querySelector('#fx > *'); }
+function fxSkip() { // Tipp während Animationen: alles sofort zu Ende bringen
+  const jobs = FXQ.pending; FXQ.pending = []; FXQ.t = Date.now();
+  jobs.forEach(j => { clearTimeout(j.timer); try { j.fn(); } catch (e) { } });
+  const L = document.getElementById('fx'); if (L) L.innerHTML = '';
+  document.querySelectorAll('#app .pre').forEach(el => el.classList.remove('pre'));
+  const d = document.querySelector('#app [data-k="die"]'); if (d) d.style.visibility = '';
+  document.body.classList.add('fxskip'); setTimeout(() => document.body.classList.remove('fxskip'), 80);
+}
+if (typeof document !== 'undefined') document.addEventListener('pointerdown', e => {
+  if (!fxBusy() || e.target.closest('#app .hand, #app .irow, #app header, .ov')) return; // Ziehen/Menü nicht stören
+  fxSkip(); e.preventDefault(); e.stopPropagation();
+}, true);
 function fxqLater(fn, dur) { setTimeout(() => fxq(fn, dur), 0); } // nach allem einreihen, was in diesem Durchgang noch kommt
 
 /* ---------- Vibration ---------- */
@@ -193,21 +208,21 @@ function fxDieRoll(n, banner) {
       { transform: `translate(calc(-50% + ${x0 * 0.45}px), calc(-50% + ${H * 0.05}px)) scale(1)`, offset: 0.35 },
       { transform: `translate(calc(-50% + ${x0 * 0.2}px), calc(-50% - ${H * 0.06}px)) scale(1.06)`, offset: 0.55 },
       { transform: `translate(calc(-50% + ${x0 * 0.06}px), calc(-50% + ${H * 0.01}px)) scale(1)`, offset: 0.75 },
-      { transform: `translate(calc(-50% + ${cx}px), -50%) scale(1)` }], { duration: 1100, easing: 'cubic-bezier(.25,.6,.35,1)', fill: 'forwards' });
+      { transform: `translate(calc(-50% + ${cx}px), -50%) scale(1)` }], { duration: 1100 * FXS(), easing: 'cubic-bezier(.25,.6,.35,1)', fill: 'forwards' });
     const spinX = rx + 360 * (2 + Math.floor(Math.random() * 2)), spinY = ry + 360 * (2 + Math.floor(Math.random() * 2)) * sx;
     cube.animate([
       { transform: `rotateX(${Math.random() * 360}deg) rotateY(${Math.random() * 360}deg) rotateZ(${Math.random() * 90}deg)` },
       { transform: `rotateX(${spinX * 0.75}deg) rotateY(${spinY * 0.75}deg) rotateZ(20deg)`, offset: 0.55 },
-      { transform: `rotateX(${spinX}deg) rotateY(${spinY}deg) rotateZ(0deg)` }], { duration: 1100, easing: 'cubic-bezier(.2,.7,.3,1)', fill: 'forwards' });
-    sh.animate([{ opacity: 0, transform: 'translateX(-50%) scale(.5)' }, { opacity: .5, transform: 'translateX(-50%) scale(1)' }], { duration: 1100, fill: 'forwards' });
-    sfx('die'); setTimeout(() => sfx('clack'), 380); setTimeout(() => sfx('clack'), 820);
-    setTimeout(() => { vib(20); wrap.classList.add('landed'); }, 1100);
+      { transform: `rotateX(${spinX}deg) rotateY(${spinY}deg) rotateZ(0deg)` }], { duration: 1100 * FXS(), easing: 'cubic-bezier(.2,.7,.3,1)', fill: 'forwards' });
+    sh.animate([{ opacity: 0, transform: 'translateX(-50%) scale(.5)' }, { opacity: .5, transform: 'translateX(-50%) scale(1)' }], { duration: 1100 * FXS(), fill: 'forwards' });
+    sfx('die'); setTimeout(() => sfx('clack'), 380 * FXS()); setTimeout(() => sfx('clack'), 820 * FXS());
+    setTimeout(() => { vib(20); wrap.classList.add('landed'); }, 1100 * FXS());
     // danach in die Kopfzeile fliegen
     setTimeout(() => {
       const t = document.querySelector('#app [data-k="die"]'); const r = t ? t.getBoundingClientRect() : { left: 20, top: 10, width: 28, height: 28 };
       const dx = r.left + r.width / 2 - W / 2, dy = r.top + r.height / 2 - H / 2, sc = r.width / S;
-      wrap.animate([{ transform: 'translate(-50%,-50%) scale(1)' }, { transform: `translate(calc(-50% + ${dx}px), calc(-50% + ${dy}px)) scale(${sc})`, opacity: .9 }], { duration: 480, easing: 'cubic-bezier(.6,0,.4,1)', fill: 'forwards' });
-      setTimeout(() => { wrap.remove(); const t2 = document.querySelector('#app [data-k="die"]'); if (t2) { t2.style.visibility = ''; t2.classList.remove('roll'); void t2.getBoundingClientRect(); t2.classList.add('got'); setTimeout(() => t2.classList.remove('got'), 500); } }, 480);
-    }, 1750);
+      wrap.animate([{ transform: 'translate(-50%,-50%) scale(1)' }, { transform: `translate(calc(-50% + ${dx}px), calc(-50% + ${dy}px)) scale(${sc})`, opacity: .9 }], { duration: 480 * FXS(), easing: 'cubic-bezier(.6,0,.4,1)', fill: 'forwards' });
+      setTimeout(() => { wrap.remove(); const t2 = document.querySelector('#app [data-k="die"]'); if (t2) { t2.style.visibility = ''; t2.classList.remove('roll'); void t2.getBoundingClientRect(); t2.classList.add('got'); setTimeout(() => t2.classList.remove('got'), 500); } }, 480 * FXS());
+    }, 1750 * FXS());
   }, 2300);
 }

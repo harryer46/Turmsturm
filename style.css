@@ -611,3 +611,35 @@ label.ink input:focus{outline:none;background:rgba(255,252,240,.85);box-shadow:0
 .nspot.taken{background:rgba(0,0,0,.55);cursor:not-allowed}
 .nspot.taken::after{content:'✕';position:absolute;right:6%;top:50%;transform:translateY(-50%);color:#e74c3c;font-weight:900;font-size:20px}
 body.drag-aoe .row.mine,body.drag-aoe .row.allrow{outline:2px dashed rgba(231,76,60,.7);outline-offset:3px;border-radius:12px}
+
+/* ---------- Absicht auf der Gegnerkarte ---------- */
+.eimg .iband{position:absolute;right:13%;border-radius:8px;pointer-events:none;z-index:2;
+  box-shadow:0 0 0 2px #ffd35a,0 0 12px 3px rgba(255,200,70,.75),inset 0 0 14px rgba(255,210,90,.35);animation:ibandPulse 1.6s ease-in-out infinite}
+@keyframes ibandPulse{50%{box-shadow:0 0 0 2px #ffe08a,0 0 18px 6px rgba(255,200,70,.9),inset 0 0 18px rgba(255,210,90,.5)}}
+/* ---------- Spielbarkeit im Fächer ---------- */
+.hand.fan .card.no{filter:brightness(.42) saturate(.45);opacity:1}
+.hand.fan .card.ok{box-shadow:0 0 0 2px #7fe0a0,0 0 12px 2px rgba(111,211,138,.65)}
+.hand.fan .fs:has(.card.ok){transform:translateY(calc(var(--y) * 1px - 8px)) rotate(calc(var(--r) * 1deg))}
+/* ---------- Einzelner Gegner größer ---------- */
+@media not ((orientation:landscape) and (min-width:560px)){
+  .cfield .field.solo .enemy{width:clamp(160px,54vw,250px)}
+}
+/* ---------- Warten im Koop ---------- */
+.waitbar{display:flex;align-items:center;justify-content:center;gap:8px;padding:6px 10px;margin:4px auto;border-radius:12px;background:rgba(20,18,28,.85);border:1px solid #5a4a2a;font-size:13px;color:#e9d9b8;flex-wrap:wrap}
+.waitbar .wp{display:inline-flex;flex-direction:column;align-items:center;font-size:10px}
+.waitbar .hicon{width:30px;height:30px;animation:waitPulse 1.4s ease-in-out infinite}
+.waitbar.mine{border-color:#6fd38a}.waitbar.mine .hicon{animation:none;box-shadow:0 0 0 2px #6fd38a}
+@keyframes waitPulse{50%{transform:scale(1.12);box-shadow:0 0 10px #f3d27a}}
+.waitbar .dots b{display:inline-block;width:5px;height:5px;margin:0 2px;border-radius:50%;background:#f3d27a;animation:dotb 1.2s infinite}
+.waitbar .dots b:nth-child(2){animation-delay:.2s}.waitbar .dots b:nth-child(3){animation-delay:.4s}
+@keyframes dotb{50%{opacity:.2}}
+/* ---------- Einsteiger-Hinweise ---------- */
+.coach{position:fixed;left:50%;transform:translateX(-50%);z-index:60;width:min(92vw,420px);padding:12px 14px 10px;border-radius:12px;
+  background:linear-gradient(170deg,#e4dfd1,#d2ccba);color:#1c3448;box-shadow:0 8px 30px rgba(0,0,0,.6),0 0 0 2px #c9a24a;font:15px/1.35 Georgia,serif;animation:popIn .25s}
+.coach.at-hand{bottom:200px}.coach.at-items{top:42%}.coach.at-field{top:70px}
+.coach p{margin:0 0 8px}
+.coach button{margin:0 6px 0 0;padding:6px 14px;border-radius:8px;background:#1d625c;color:#ffd84a;border:2px solid #d9ad4a;font:600 14px Georgia,serif}
+.coach button.skip{background:transparent;color:#1c3448;border:1px dashed #1c3448}
+.coach small{float:right;margin-top:8px;color:#55626e}
+/* Vorspulen */
+.fxskip .drawn,.fxskip .reveal,.fxskip .reveal-img,.fxskip .enemy.lunge,.fxskip main.shake{animation-duration:.01s!important;animation-delay:0s!important}
