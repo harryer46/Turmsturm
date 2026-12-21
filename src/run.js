@@ -177,6 +177,8 @@ function openShop(S) {
   S.phase = 'tasks'; S.after = 'map';
 }
 function relicPrice(S, i, id) { return Math.max(0, (RELICS[id].p || 6) - (i === 0 ? 1 : 0)); }
+function resolveRolls(S, p, o, d) { // Würfel-Effekte durch ihr Ergebnis ersetzen
+  return o.flatMap(e => e.k === 'rollEach' ? (e.r || {})[d] || [] : e.k === 'partyDie' ? (p === S.players[0] ? (e.r || {})[d] || [] : []) : [e]); }
 function revealFor(S, p, t, r, exclude) { // Ereignis deckt sofort etwas auf (vor der Wahl)
   if (r.k === 'relics') { t.revRelics = true; return; }
   const pool = shuffle(S, p.deck.map((_, j) => j).filter(j => !(exclude || []).includes(p.deck[j] + '@' + j)));
@@ -192,7 +194,7 @@ function openEvent(S) {
   S.eventSeen = true; const ev = EVENTS[id];
   if (ev.special === 'shop') return openShop(S);
   if (ev.special === 'fight') return startCombat(S, 'enc');
-  S.players.forEach(p => { p.evRev = null; p.evSeen = null; });
+  S.players.forEach(p => { p.evRev = null; p.evSeen = null; }); S.evPartyD = 0;
   S.evRelics = ev.reveal && ev.reveal.k === 'relics' ? drawFrom(S, 'relic', RELIC_POOL, ev.reveal.n) : null; // für die Gruppe aufgedeckt
   (ev.party ? S.players.slice(0, 1) : S.players).forEach(p => { const t = { k: 'option', title: ev.party ? 'Ereignis – eine Wahl für die Gruppe' : 'Ereignis', src: id, opts: ev.opts, diff: ev.diff, party: ev.party, pre: ev.pre }; if (ev.reveal) revealFor(S, p, t, ev.reveal); p.tasks.push(t); }); // party: eine Wahl für alle
   S.eventTaken = {}; S.phase = 'tasks'; S.after = 'map';
@@ -243,10 +245,15 @@ function taskAct(S, p, a) {
   const done = () => { const t = p.tasks.shift(); if (t && t.after) applyAll(S, p, t.after); }; // after: Belohnung, die erst nach dieser Aufgabe kommt
   switch (t.k) {
     case 'option': {
-      if (a.t !== 'opt' || (t.pre && !t.preDone)) return; const o = t.opts[a.i]; if (!o) return; /* erst die Vorab-Belohnung */
+      if (a.t === 'rollok') { if (!t.roll) return; const o = resolveRolls(S, p, t.opts[t.roll.i], t.roll.d); done(); // nach dem Wurf: erst jetzt die Folgen
+        if (t.party) S.players.forEach(q => applyAll(S, q, o.filter(e => !PARTY_ONCE.has(e.k) || q === p))); else applyAll(S, p, o); break; }
+      if (a.t !== 'opt' || t.roll || (t.pre && !t.preDone)) return; const o = t.opts[a.i]; if (!o) return; /* erst die Vorab-Belohnung */
       if (t.diff) { S.eventTaken = S.eventTaken || {}; if (S.eventTaken[a.i] && S.players.length <= t.opts.length) return; S.eventTaken[a.i] = 1; }
       const need = o.find(e => e.need); if (need && p.gold < need.need) return;
       if (o.some(e => (e.needPot && p.potions.length < e.needPot) || (e.needRelic && p.relics.length < e.needRelic))) return; // Trank/Relikt nötig
+      const rl = o.find(e => e.k === 'rollEach' || e.k === 'partyDie');
+      if (rl) { const d = rl.k === 'partyDie' ? (S.evPartyD = S.evPartyD || 1 + Math.floor(rnd(S) * 6)) : 1 + Math.floor(rnd(S) * 6); // Würfeln: Ereigniskarte bleibt, bis bestätigt
+        t.roll = { i: a.i, d, party: rl.k === 'partyDie' }; log(S, `${rl.k === 'partyDie' ? 'Gruppe' : p.name} würfelt ${d}.`); evPush(S, { t: 'roll', pid: rl.k === 'partyDie' ? '*' : p.id, d }); return; }
       done(); if (t.party) S.players.forEach(q => applyAll(S, q, o.filter(e => !PARTY_ONCE.has(e.k) || q === p))); else applyAll(S, p, o); break; // Gruppenwahl: wirkt für alle (Gruppeneffekte nur einmal)
     }
     case 'pickCard': if (a.t === 'take' && t.opts.includes(a.id)) { addCardToDeck(S, p, a.id); if (t.matchType && CARDS[a.id].t === t.matchType) p.gold += t.matchGold || 0; done(); } else if (a.t === 'skip' && !t.noSkip) { done(); } break;

@@ -478,6 +478,7 @@ function viewTasks() {
         const lock = t.pre && !t.preDone, sel = !lock && u.optSel && u.optSel.src === t.src ? u.optSel.i : null;
         const spots = t.opts.map((o, i) => { const taken = t.diff && S.eventTaken && S.eventTaken[i];
           return `<button class="nspot ${sel === i ? 'sel' : ''} ${taken ? 'taken' : ''} ${lock ? 'locked' : ''}" ${taken || lock ? 'disabled' : `data-a="optsel" data-v="${i}"`} style="top:${evY[i][0] * 100}%;height:${(evY[i][1] - evY[i][0]) * 100}%" aria-label="${esc(o.length ? o.map(oocText).join(' · ') : 'Nichts tun')}"></button>`; }).join('');
+        if (t.roll) { h = `<h2>${esc(t.title)}</h2><div class="ncard evcard"><img src="${IMG[t.src]}" alt="">${spots}</div>${rollHTML(t)}`; break; }
         h = `<h2>${esc(t.title)}</h2><div class="ncard evcard"><img src="${IMG[t.src]}" alt="">${spots}${preSpot(t)}</div>${revealHTML(t)}
           ${lock ? preHint(t) : sel != null ? `<p class="nsel">${esc(t.opts[sel].length ? t.opts[sel].map(oocText).join(' · ') : 'Nichts tun')}</p>` : `<p class="hint">${t.opts.length > 1 ? 'Option auf der Karte antippen' : 'Karte antippen'}${t.diff ? ' – jeder Spieler wählt eine andere' : ''}</p>`}
           <button class="big" data-a="opt" data-v="${sel}" ${sel == null ? 'disabled' : ''}>Bestätigen</button>`;
@@ -492,6 +493,7 @@ function viewTasks() {
         break;
       }
       const src = t.src && (IMG[t.src] ? `<img class="evimg" src="${IMG[t.src]}">` : '');
+      if (t.roll) { h = `<h2>${esc(t.title)}</h2>${src}${rollHTML(t)}`; break; }
       if (t.pre && !t.preDone) { h = `<h2>${esc(t.title)}</h2>${src}<button class="big" data-a="pre">Belohnung nehmen: ${esc(t.pre.map(oocText).join(' · '))}</button>`; break; }
       h = `<h2>${esc(t.title)}</h2>${src}${revealHTML(t)}<div class="opts">${t.opts.map((o, i) => { const taken = t.diff && S.eventTaken && S.eventTaken[i]; return `<button class="opt" data-a="opt" data-v="${i}" ${taken ? 'disabled' : ''}>${o.length ? esc(o.map(oocText).join(' · ')) : 'Nichts tun'}${taken ? ' (vergeben)' : ''}</button>`; }).join('')}</div>${t.diff ? '<p class="hint">Jeder Spieler wählt eine andere Option.</p>' : ''}`;
       break;
@@ -876,6 +878,7 @@ document.addEventListener('click', e => {
     case 'carfocus': { CAR.i0 = +v; sfx('flip'); render(); break; }
     case 'carfocusOLD': { const car = document.getElementById('car'); const sl = car && car.children[+v]; if (sl && +v !== CAR.i) sl.scrollIntoView({ behavior: 'smooth', inline: 'center', block: 'nearest' }); break; }
     case 'pre': sfx('coin'); GAME.dispatch({ t: 'pre' }); break;
+    case 'rollok': GAME.dispatch({ t: 'rollok' }); break;
     case 'claim': { const el = e.target.closest('.lootit'); if (el && el.classList.contains('k-gold')) fxCoinBurst(el); else sfx('flip'); if (el) { el.classList.add('taken'); setTimeout(() => GAME.dispatch({ t: 'claim', i: +v }), el.classList.contains('k-gold') ? 450 : 220); } else GAME.dispatch({ t: 'claim', i: +v }); break; }
     case 'lootdone': GAME.dispatch({ t: 'lootdone' }); break;
     case 'cartake': { const t = me().tasks[0]; if (t && CAR.i0 >= 0 && t.opts[CAR.i] != null) { CAR.i = null; GAME.dispatch({ t: 'take', id: t.opts[CAR.i0] }); } break; }
@@ -1035,6 +1038,9 @@ function preY(src) { return PRE_Y[src] || (/^3081_/.test(src) ? [0.632, 0.703] :
 function preSpot(t) { if (!t.pre || t.preDone) return ''; const y = preY(t.src); if (!y) return '';
   return `<button class="nspot npre" data-a="pre" style="top:${y[0] * 100}%;height:${(y[1] - y[0]) * 100}%" aria-label="${esc(t.pre.map(oocText).join(' · '))}">${IMG[t.src] ? '' : esc(t.pre.map(oocText).join(' · '))}</button>`; }
 function preHint(t) { return `<p class="hint">Zuerst die Belohnung antippen: ${esc(t.pre.map(oocText).join(' · '))}</p>${preY(t.src) ? '' : `<button class="big" data-a="pre">Belohnung nehmen</button>`}`; }
+function rollHTML(t) { // Würfelergebnis auf der Ereigniskarte, Folgen erst nach „Weiter“
+  const p = me(), o = resolveRolls(GAME.S, p, t.opts[t.roll.i], t.roll.d), txt = o.length ? o.map(oocText).join(' · ') : 'Nichts passiert';
+  return `<div class="rollres"><span class="rdie">${dieFace(t.roll.d).replace('data-k="die"', '')}</span><div><b>${t.roll.party ? 'Gruppe würfelt' : 'Gewürfelt'}: ${t.roll.d}</b><p>${esc(txt)}</p></div></div><button class="big" data-a="rollok">Weiter</button>`; }
 function revealHTML(t) { // vom Ereignis sofort aufgedeckte Karten/Relikte
   const p = me(); if (!p) return '';
   if (t.rev && t.rev.length) return `<div class="evrev"><h4>Aufgedeckt</h4><div class="pickgrid n${Math.min(4, t.rev.length)}">${t.rev.map(j => p.deck[j] ? cardHTML(p.deck[j], { data: { id: p.deck[j] } }) : '').join('')}</div></div>`;
