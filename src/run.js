@@ -5,7 +5,9 @@
    Jeder Spieler arbeitet eine Liste offener Aufgaben (p.tasks) ab.
    ===================================================================== */
 'use strict';
-const SHOP_CARD_PRICE = 3, SHOP_RARE_PRICE = 6, SHOP_COLORLESS_PRICE = 4; // Annahme (nicht im Regelheft)
+const SHOP_PRICE = { C: 2, U: 3, R: 6 }; // Händler-Tafel: grau 2, blau 3, gold 6
+function cardRarity(id) { const d = CARDS[id] || {}; if (d.rare) return 'R'; const base = Object.keys(CARDS).find(k => CARDS[k].up === id) || id; return (typeof RARITY !== 'undefined' && (RARITY[id] || RARITY[base])) || 'C'; } // Bannerfarbe (aus den Kartenbildern erkannt)
+function cardPrice(id) { return SHOP_PRICE[cardRarity(id)]; }
 const REMOVE_PRICE = 3, REMOVE_PRICE_A8 = 4;                            // Annahme Basis; A8 laut Regelheft 4
 const ASC_TEXT = ['Normal', 'Stärkere Elites', '−1 max. LP', 'Härtere Ereignisse', 'Nur 2 Tränke', 'Start mit Curse', 'Nach Boss nur +4 LP', 'Härtere Begegnungen', 'Entfernen kostet 4', 'Start mit −1 LP', 'Härtere Bosse', 'Härterer Akt 4', 'Noch stärkere Elites', 'Doppelter Akt-3-Boss'];
 const ASC_DESC = [
@@ -173,9 +175,10 @@ function enterRoom(S, node) {
 }
 function openShop(S) {
   S.shop = { relics: drawFrom(S, 'relic', RELIC_POOL, 3), potions: drawFrom(S, 'pot', POTION_POOL, 3) };
-  S.players.forEach(p => { p.tasks = [{ k: 'shop', cards: drawReward(S, p, 3), col: drawFrom(S, 'col', COLORLESS_POOL, 1), removed: false }]; });
+  S.players.forEach(p => { p.tasks = [{ k: 'shop', cards: drawReward(S, p, 3), col: [], removed: false }]; }); // je Spieler 3 Karten vom eigenen Belohnungsstapel
   S.phase = 'tasks'; S.after = 'map';
 }
+function returnCards(S, p, ids) { (ids || []).forEach(id => { if (!id || !CARDS[id]) return; const base = Object.keys(CARDS).find(k => CARDS[k].up === id) || id; if (CARDS[base].rare) p.rarePile.push(base); else if (CARDS[base].col) backTo(S, 'col', [base]); else p.rewardPile.push(base); }); }
 function relicPrice(S, i, id) { return Math.max(0, (RELICS[id].p || 6) - (i === 0 ? 1 : 0)); }
 function resolveRolls(S, p, o, d) { // Würfel-Effekte durch ihr Ergebnis ersetzen
   return o.flatMap(e => e.k === 'rollEach' ? (e.r || {})[d] || [] : e.k === 'partyDie' ? (p === S.players[0] ? (e.r || {})[d] || [] : []) : [e]); }
@@ -204,7 +207,7 @@ function openEvent(S) {
 function combatRewards(S, kind) {
   const cb = S.combat;
   S.players.forEach((p, i) => {
-    const main = kind === 'boss' || kind === 'elite' ? cb.enemies[0] : cb.enemies.find(e => e.row === i && !SUMMON_IDS.has(e.id)) || cb.enemies[0];
+    const main = kind === 'boss' || kind === 'elite' ? cb.enemies[0] : cb.enemies.find(e => e.row === rowOf(S, p) && !SUMMON_IDS.has(e.id)) || cb.enemies[0];
     const rw = kind === 'bossA1' ? { relic: 1, card: 1 } : EN[main.id].rw || {};
     p.tasks = [];
     // Belohnungen liegen aus und werden einzeln angetippt (wie im Spiel)
@@ -256,7 +259,8 @@ function taskAct(S, p, a) {
         t.roll = { i: a.i, d, party: rl.k === 'partyDie' }; log(S, `${rl.k === 'partyDie' ? 'Gruppe' : p.name} würfelt ${d}.`); evPush(S, { t: 'roll', pid: rl.k === 'partyDie' ? '*' : p.id, d }); return; }
       done(); if (t.party) S.players.forEach(q => applyAll(S, q, o.filter(e => !PARTY_ONCE.has(e.k) || q === p))); else applyAll(S, p, o); break; // Gruppenwahl: wirkt für alle (Gruppeneffekte nur einmal)
     }
-    case 'pickCard': if (a.t === 'take' && t.opts.includes(a.id)) { addCardToDeck(S, p, a.id); if (t.matchType && CARDS[a.id].t === t.matchType) p.gold += t.matchGold || 0; done(); } else if (a.t === 'skip' && !t.noSkip) { done(); } break;
+    case 'pickCard': if ((a.t === 'take' && t.opts.includes(a.id)) || (a.t === 'skip' && !t.noSkip)) returnCards(S, p, t.opts.filter(x => x !== a.id)); // übrige Karten unter den Stapel
+      if (a.t === 'take' && t.opts.includes(a.id)) { addCardToDeck(S, p, a.id); if (t.matchType && CARDS[a.id].t === t.matchType) p.gold += t.matchGold || 0; done(); } else if (a.t === 'skip' && !t.noSkip) { done(); } break;
     case 'pickRelic': if (a.t === 'take' && t.opts.includes(a.id) && (!t.shared || (S.evRelics || []).includes(a.id))) { gainRelic(S, p, a.id); if (t.shared) S.evRelics = S.evRelics.filter(x => x !== a.id); done(); } else if (a.t === 'skip') { if (!t.treasure && !t.shared) backTo(S, 'relic', t.opts); else { S.treasureSkip = (S.treasureSkip || 0) + 1; if (S.treasureSkip >= S.players.length) S.keys.sapphire = true; } done(); } break;
     case 'pickPotion': if (a.t === 'take') { gainPotion(S, p, 0); if (p.potions.length < potionMax(S, p)) p.potions.push(t.opts[0]); else p.tasks.splice(1, 0, { k: 'potionFull', id: t.opts[0] }); done(); } else if (a.t === 'skip') done(); break;
     case 'potionFull': if (a.t === 'swap' && p.potions[a.i] != null) { p.potions[a.i] = t.id; done(); } else if (a.t === 'skip') done(); break;
@@ -290,8 +294,9 @@ function extraRest(p) {
 }
 function shopAct(S, p, t, a) {
   const remove = S.asc >= 8 ? REMOVE_PRICE_A8 : REMOVE_PRICE;
-  if (a.t === 'leave') { p.tasks.shift(); return; }
-  if (a.t === 'buyCard') { const id = a.id, col = t.col.includes(id); const price = col ? SHOP_COLORLESS_PRICE : CARDS[id].rare ? SHOP_RARE_PRICE : SHOP_CARD_PRICE; if ((t.cards.includes(id) || col) && p.gold >= price) { p.gold -= price; addCardToDeck(S, p, id); if (col) t.col = t.col.filter(x => x !== id); else t.cards = t.cards.filter(x => x !== id); } }
+  if (a.t === 'leave') { returnCards(S, p, t.cards); p.tasks.shift(); return; } // Nicht gekaufte Karten zurück unter den Stapel
+  if (a.t === 'giveGold') { const q = S.players.find(x => x.id === a.to && x !== p); const n = Math.min(p.gold, Math.max(1, a.n | 0)); if (q && n > 0) { p.gold -= n; q.gold += n; log(S, `${p.name} gibt ${q.name} ${n} Gold.`); } return; } // Gold teilen (Regel: Mitspieler dürfen Käufe mitbezahlen)
+  if (a.t === 'buyCard') { const id = a.id, col = t.col.includes(id); const price = cardPrice(id); if ((t.cards.includes(id) || col) && p.gold >= price) { p.gold -= price; addCardToDeck(S, p, id); if (col) t.col = t.col.filter(x => x !== id); else t.cards = t.cards.filter(x => x !== id); } }
   if (a.t === 'buyRelic') { const i = S.shop.relics.indexOf(a.id); if (i >= 0) { const pr = relicPrice(S, i, a.id); if (p.gold >= pr) { p.gold -= pr; S.shop.relics[i] = null; gainRelic(S, p, a.id); } } }
   if (a.t === 'buyPotion') { const i = S.shop.potions.indexOf(a.id); if (i >= 0 && p.gold >= POTIONS[a.id].p && p.potions.length < potionMax(S, p)) { p.gold -= POTIONS[a.id].p; S.shop.potions[i] = null; p.potions.push(a.id); } }
   if (a.t === 'remove' && !t.removed && p.gold >= remove) { const j = a.j; if (p.deck[j] != null && removeCardAt(S, p, j)) { p.gold -= remove; t.removed = true; } }

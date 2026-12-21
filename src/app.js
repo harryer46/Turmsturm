@@ -519,14 +519,22 @@ function viewTasks() {
     case 'pickDeck': { if (t.why !== 'upgrade' || (u.upSel != null && !(p.deck[u.upSel] && CARDS[p.deck[u.upSel]].up))) u.upSel = t.why === 'upgrade' ? null : u.upSel;
       h = `<h2>${esc(t.title)}</h2>${t.why === 'upgrade' ? '<p class="hint">Karte antippen: verbesserte Version ansehen, nochmal antippen: zurück.</p>' : ''}${deckList(t.filter, t.why, t.only)}${t.why === 'upgrade' ? `<button class="big" data-a="upgo" ${u.upSel == null ? 'disabled' : ''}>Verbessern</button>` : ''}<button data-a="skip">Überspringen</button>`; break; }
     case 'rest': h = `<h2>Rast</h2>${tableauOf(p, 'mini')}<button class="big" data-a="heal" ${relicPas(p, 'noRest') ? 'disabled' : ''}>Ausruhen <span class="hpgain">${Array.from({ length: 3 + relicPas(p, 'restHeal') }, () => `<img src="${CUBE('hp')}" alt="">`).join('')}</span></button><button data-a="smith" ${relicPas(p, 'noSmith') ? 'disabled' : ''}>Schmieden: Karte verbessern</button><button data-a="nothing">Nichts tun (Rubin-Schlüssel, wenn alle verzichten)</button>`; break;
-    case 'shop': {
-      const S2 = S.shop, rem = S.asc >= 8 ? REMOVE_PRICE_A8 : REMOVE_PRICE;
-      h = `<h2>Händler</h2><div class="purse">${coinTokens(p.gold, 'big')}</div>
-      <h3>Karten</h3><div class="choose">${t.cards.map(id => `<div class="buy">${cardHTML(id, { data: { a: 'buycard', v: id } })}${coinTokens(CARDS[id].rare ? SHOP_RARE_PRICE : SHOP_CARD_PRICE, 'price')}</div>`).join('')}${t.col.map(id => `<div class="buy">${cardHTML(id, { data: { a: 'buycard', v: id } })}${coinTokens(SHOP_COLORLESS_PRICE, 'price')}</div>`).join('')}</div>
-      <h3>Relikte</h3><div class="choose">${S2.relics.map((id, i) => id ? `<div class="buy">${relicHTML(id, `data-a="buyrelic" data-v="${id}"`, 'big')}${coinTokens(relicPrice(S, i, id), 'price')}</div>` : '').join('')}</div>
-      <h3>Tränke</h3><div class="choose">${S2.potions.map(id => id ? `<div class="buy">${potionHTML(id, `data-a="buypot" data-v="${id}"`, 'big')}${coinTokens(POTIONS[id].p, 'price')}</div>` : '').join('')}</div>
-      <h3>Karte entfernen ${coinTokens(rem, 'price')}${t.removed ? ' – erledigt' : ''}</h3>${t.removed ? '' : `<details><summary>Deck öffnen</summary><div class="choose">${p.deck.map((id, j) => CARDS[id].noRemove ? '' : cardHTML(id, { data: { a: 'shopremove', v: j, id } })).join('')}</div></details>`}
-      <button class="big" data-a="leave">Weiter</button><p class="hint">Preise für Karten/Entfernen sind vorläufig geschätzt.</p>`;
+    case 'shop': { // Händler-Tafel aus dem Mod: oben 3 Relikte (links im Angebot −1), unten 3 Tränke, rechts Karte entfernen und Kartenpreise
+      const S2 = S.shop, rem = S.asc >= 8 ? REMOVE_PRICE_A8 : REMOVE_PRICE, X = [[0.028, 0.242], [0.272, 0.485], [0.515, 0.728]];
+      const slot = (x, y, inner) => `<div class="sslot" style="left:${x[0] * 100}%;width:${(x[1] - x[0]) * 100}%;top:${y[0] * 100}%;height:${(y[1] - y[0]) * 100}%">${inner}</div>`;
+      const rel = S2.relics.map((id, i) => slot(X[i], [0.041, 0.471], id ? `${relicHTML(id, `data-a="buyrelic" data-v="${id}"`, 'big')}<span class="sprice ${p.gold < relicPrice(S, i, id) ? 'poor' : ''}">${coinTokens(relicPrice(S, i, id), 'price')}</span>` : '')).join('');
+      const pot = S2.potions.map((id, i) => slot(X[i], [0.526, 0.959], id ? `${potionHTML(id, `data-a="buypot" data-v="${id}"`, 'big')}<span class="sprice ${p.gold < POTIONS[id].p ? 'poor' : ''}">${coinTokens(POTIONS[id].p, 'price')}</span>` : '')).join('');
+      const remSpot = `<button class="sremove ${t.removed ? 'done' : ''} ${u.shopRem ? 'on' : ''}" style="left:75.8%;width:21.4%;top:4.1%;height:43%" ${t.removed || p.gold < rem ? 'disabled' : 'data-a="shopremopen"'} aria-label="Karte entfernen">${t.removed ? '<span>erledigt</span>' : ''}</button>`;
+      const board = IMG.SHOPBOARD ? `<div class="shopboard"><img src="${IMG.SHOPBOARD}" alt="">${rel}${pot}${remSpot}</div>`
+        : `<h3>Relikte</h3><div class="choose">${S2.relics.map((id, i) => id ? `<div class="buy">${relicHTML(id, `data-a="buyrelic" data-v="${id}"`, 'big')}${coinTokens(relicPrice(S, i, id), 'price')}</div>` : '').join('')}</div>
+           <h3>Tränke</h3><div class="choose">${S2.potions.map(id => id ? `<div class="buy">${potionHTML(id, `data-a="buypot" data-v="${id}"`, 'big')}${coinTokens(POTIONS[id].p, 'price')}</div>` : '').join('')}</div>
+           <button ${t.removed || p.gold < rem ? 'disabled' : 'data-a="shopremopen"'}>Karte entfernen (${rem} Gold)${t.removed ? ' – erledigt' : ''}</button>`;
+      const others = S.players.filter(q => q !== p);
+      h = `<h2>Händler</h2><div class="purse">${coinTokens(p.gold, 'big')}</div>${board}
+      ${u.shopRem && !t.removed ? `<h3>Karte entfernen für ${rem} Gold</h3><div class="choose decklist">${p.deck.map((id, j) => CARDS[id].noRemove ? '' : cardHTML(id, { data: { a: 'shopremove', v: j, id } })).join('')}</div>` : ''}
+      <h3>Deine Karten</h3><div class="choose shopcards">${t.cards.map(id => `<div class="buy r-${cardRarity(id)}">${cardHTML(id, { data: { a: 'buycard', v: id } })}<span class="sprice ${p.gold < cardPrice(id) ? 'poor' : ''}">${coinTokens(cardPrice(id), 'price')}</span></div>`).join('') || '<p class="hint">Alles gekauft.</p>'}</div>
+      ${others.length ? `<h3>Gold geben</h3><p class="hint">Mitspieler dürfen deine Käufe mitbezahlen – und du ihre.</p><div class="givegold">${others.map(q => `<button data-a="givegold" data-v="${esc(q.id)}" ${p.gold < 1 ? 'disabled' : ''}>${heroIcon(q)} +1 an ${esc(q.name)}</button>`).join('')}</div>` : ''}
+      <button class="big" data-a="leave">Weiter</button>`;
       break;
     }
     default: h = `<button data-a="skip">Weiter</button>`;
@@ -879,6 +887,8 @@ document.addEventListener('click', e => {
     case 'carfocusOLD': { const car = document.getElementById('car'); const sl = car && car.children[+v]; if (sl && +v !== CAR.i) sl.scrollIntoView({ behavior: 'smooth', inline: 'center', block: 'nearest' }); break; }
     case 'pre': sfx('coin'); GAME.dispatch({ t: 'pre' }); break;
     case 'rollok': GAME.dispatch({ t: 'rollok' }); break;
+    case 'shopremopen': u.shopRem = !u.shopRem; render(); break;
+    case 'givegold': sfx('coin'); GAME.dispatch({ t: 'giveGold', to: v, n: 1 }); break;
     case 'claim': { const el = e.target.closest('.lootit'); if (el && el.classList.contains('k-gold')) fxCoinBurst(el); else sfx('flip'); if (el) { el.classList.add('taken'); setTimeout(() => GAME.dispatch({ t: 'claim', i: +v }), el.classList.contains('k-gold') ? 450 : 220); } else GAME.dispatch({ t: 'claim', i: +v }); break; }
     case 'lootdone': GAME.dispatch({ t: 'lootdone' }); break;
     case 'cartake': { const t = me().tasks[0]; if (t && CAR.i0 >= 0 && t.opts[CAR.i] != null) { CAR.i = null; GAME.dispatch({ t: 'take', id: t.opts[CAR.i0] }); } break; }
@@ -926,7 +936,7 @@ async function doImport(buf, onlyMissing) {
 }
 
 /* ---------- Start ---------- */
-loadStoredImages().then(render).then(() => retrimStoredTokens()).then(n => { if (n) render(); });
+loadStoredImages().then(render).then(() => retrimStoredTokens()).then(n => { if (n) render(); }).then(() => classifyRarity()).then(n => { if (n) render(); });
 render();
 if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js').catch(() => { });
 

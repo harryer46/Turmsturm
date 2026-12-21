@@ -57,6 +57,22 @@ async function retrimStoredTokens() { // einmalig: bereits importierte Marker na
     localStorage.setItem('ts_toktrim', '1'); return n;
   } catch (e) { console.warn('Marker', e); }
 }
+/* Seltenheit (grau/blau/gold) aus der Bannerfarbe der Kartenbilder – für die Händlerpreise */
+const RARITY = (() => { try { return JSON.parse(localStorage.getItem('ts_rarity') || '{}'); } catch (e) { return {}; } })();
+async function classifyRarity() {
+  const ids = Object.keys(IMG).filter(id => CARDS[id] && CARDS[id].hero && !CARDS[id].basic && !CARDS[id].rare && 'ASP'.includes(CARDS[id].t) && !RARITY[id]); if (!ids.length) return 0;
+  const cv = document.createElement('canvas'); cv.width = 100; cv.height = 140; const g = cv.getContext('2d', { willReadFrequently: true }); let n = 0;
+  for (const id of ids) {
+    try { const im = await new Promise((res, rej) => { const i = new Image(); i.onload = () => res(i); i.onerror = rej; i.src = IMG[id]; });
+      g.drawImage(im, 0, 0, 100, 140); let r = 0, gg = 0, b = 0, k = 0;
+      for (const [x0, x1] of [[23, 28], [76, 84]]) { const d = g.getImageData(x0, 16, x1 - x0, 5).data; for (let i = 0; i < d.length; i += 4) { r += d[i]; gg += d[i + 1]; b += d[i + 2]; k++; } }
+      r /= k; gg /= k; b /= k; const mx = Math.max(r, gg, b), mn = Math.min(r, gg, b);
+      RARITY[id] = mx - mn < 35 ? 'C' : b >= r + 20 ? 'U' : 'C'; n++;
+      if (n % 40 === 0) { localStorage.setItem('ts_rarity', JSON.stringify(RARITY)); await new Promise(r => setTimeout(r, 0)); }
+    } catch (e) { }
+  }
+  localStorage.setItem('ts_rarity', JSON.stringify(RARITY)); return n;
+}
 async function loadStoredImages() {
   try { const all = await idbAll(); for (const k in all) { if (IMG[k]) URL.revokeObjectURL(IMG[k]); IMG[k] = URL.createObjectURL(all[k]); } } catch (e) { console.warn('Bilder nicht ladbar', e); }
   return Object.keys(IMG).length;
@@ -233,6 +249,7 @@ async function importMod(status, mod, M) {
     status('Lade Spielplan …'); IMPP.step = 'Spielpläne, HP-Tafel, Kartenrückseite';
     for (const a of [1, 2, 3]) { const plan = byG[MAP_GUIDS[a]]; if (plan && plan.CustomImage) await save(plan.CustomImage.ImageURL, 'MAP' + a, 1200); }
     { const hb = byG['edb7f9']; if (hb && hb.CustomImage) await save(hb.CustomImage.ImageURL, 'HPBOARD', 400); } // HP-Tafel (Zehner/Einer)
+    { const sb = byG['7257b4']; if (sb && sb.CustomImage) await save(sb.CustomImage.ImageURL, 'SHOPBOARD', 1400); } // Händler-Tafel
     for (const t in MAP_TOKEN_GUIDS) { const o = byG[MAP_TOKEN_GUIDS[t]]; if (o && o.CustomImage) await save(o.CustomImage.ImageURL, 'MT_' + t, 128, 'image/png'); }
     const back = Object.entries(backs).sort((a, b) => b[1] - a[1])[0]; if (back) await save(back[0], 'CARDBACK', 300);
   }
