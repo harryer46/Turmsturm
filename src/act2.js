@@ -44,7 +44,7 @@ Object.assign(EN, {
   '11_29': { hp: 10, intent: { t: 'die', r: { 12: [E('dmg', 3)], 34: [E('dmg', 2), E('vuln', 1)], 56: [E('dmg', 2), E('daze', 1)] } }, pas: { last: 1 } },
   '11_30': { hp: 10, intent: { t: 'die', r: { 12: [E('dmg', 2), E('vuln', 1)], 34: [E('dmg', 3)], 56: [E('dmg', 2), E('daze', 1)] } }, pas: { last: 1 } },
   '11_31': { hp: 6, intent: { t: 'die', r: { 12: [E('str', 1)], 34: [E('dmg', 2)], 56: [E('dmg', 1), E('str', 1)] } }, pas: { spore: 1 } },
-  // Kugeln des Kugelmeisters
+  // Orbs des Kugelmeisters
   '11_32': { hp: 9, intent: { t: 'one', a: [E('dmg', 1)] }, pas: { orb: 1, focus: 1 } },
   '11_33': { hp: 9, intent: { t: 'one', a: [E('dmg', 1)] }, pas: { orb: 1, focus: 1 } },
   '11_34': { hp: 9, intent: { t: 'one', a: [E('dmg', 1)] }, pas: { orb: 1, focus: 1 } },

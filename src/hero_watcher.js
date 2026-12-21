@@ -1,7 +1,7 @@
 /* =====================================================================
    HELDIN „SEHERIN“ (Code WA) – nur Mechanik, neutrale IDs (Basis-Mod).
    Start 2192 (verb. 2206) · Belohnung 3160 (verb. 3167) · Selten 3161 (verb. 3166)
-   Haltungen: neutral / calm (Ruhe) / wrath (Zorn) · Wunder = Marke für +1 Energie
+   Stances: neutral / calm (Calm) / wrath (Wrath) · Miracle = Marke für +1 Energie
    ===================================================================== */
 'use strict';
 (function () {
@@ -79,7 +79,7 @@
   rr(13, { t: 'S', c: 3, exhaust: 1, e: [E('omni', 0)] }, { c: 2 });
   rr(14, { t: 'P', c: 'X', pw: {}, e: [E('blade', 1)] }, { e: [E('blade', 2)] });
 
-  CHARS.WA = { label: 'Seherin', hp: 9, energy: 3, maxBlock: 20, color: '#7d4bc4', blurb: '9 LP · Kampfstart: 1 Wunder · Ruhe & Zorn',
+  CHARS.WA = { label: 'Seherin', hp: 9, energy: 3, maxBlock: 20, color: '#7d4bc4', blurb: '9 LP · Kampfstart: 1 Miracle · Calm & Wrath',
     start: [mir(1)], starter: idRange('2192', 10), reward: idRange('3160', 60), rare: idRange('3161', 15) };
   BOARDS.WA = { mod: 'base', guid: '60b3de', ratio: 2398 / 1205, energy: { x0: 0.0619, dx: 0.0512, y: 0.194, min: 0, max: 6 },
     block: { x0: 0.0619, dx: 0.0512, y: 0.495, min: 0, max: 10 }, hp: { x0: 0.0636, dx: 0.0641, y: 0.80, min: 1, max: 9 },
@@ -93,7 +93,7 @@
   const miracles = p => p.cb.miracles || 0;
   Object.assign(EXT, {
     stance(S, p, it, e) { enter(S, p, e.s); return true; },
-    miracle(S, p, it, e, b) { b.miracles = Math.min(5, miracles(p) + e.n); return true; }, // Regel: höchstens 5 Wunder
+    miracle(S, p, it, e, b) { b.miracles = Math.min(5, miracles(p) + e.n); return true; }, // Regel: höchstens 5 Miracle
     miracleX(S, p, it, e, b, ctx) { b.miracles = Math.min(5, miracles(p) + (ctx.x || 0) + e.n); return true; },
     ifStance(S, p, it, e, b, ctx) { const l = (b.stance || 'neutral') === e.s ? e.then : e.else; if (l) queue2front(p, l, ctx); return true; },
     dmgPerMiracle(S, p, it, e) { it.e = { k: 'dmg', n: e.n + e.per * miracles(p) }; return doEffect(S, p, it); },
@@ -121,9 +121,9 @@
     startCombat(S, p) { const b = p.cb; b.stance = 'neutral'; b.miracles = 0; b.blade = 0; },
     beforeDraw(S, p) { const n = pwSum(p, 'foresight'); if (n) queue(S, p, [E('scry', n)], {}); },
     startRound(S, p) { const b = p.cb;
-      const sm = pwSum(p, 'startMiracle'); if (sm) b.miracles = miracles(p) + sm;
+      const sm = pwSum(p, 'startMiracle'); if (sm) b.miracles = Math.min(5, miracles(p) + sm);
       if ((b.stance) === 'calm' && pwSum(p, 'study')) drawCards(S, p, pwSum(p, 'study'));
-      const dv = b.powers.find(id => C(id).pw.devotion); if (dv) { b.devo = (b.devo || 0) + 1; b.miracles = miracles(p) + 1; drawCards(S, p, 1); if (b.devo >= C(dv).pw.devotion) { b.powers = b.powers.filter(x => x !== dv); b.devo = 0; } } },
+      const dv = b.powers.find(id => C(id).pw.devotion); if (dv) { b.devo = (b.devo || 0) + 1; b.miracles = Math.min(5, miracles(p) + 1); drawCards(S, p, 1); if (b.devo >= C(dv).pw.devotion) { b.powers = b.powers.filter(x => x !== dv); b.devo = 0; } } },
     endTurn(S, p) { const b = p.cb;
       if (b.stance === 'calm' && pwSum(p, 'likeWater')) addBlock(S, p, pwSum(p, 'likeWater'));
       const h = pwSum(p, 'hymn'); if (h) queue(S, p, [{ k: 'aoeRow', n: h + (b.stance === 'wrath' ? h : 0) }], {});
@@ -137,7 +137,7 @@
       p.cb.disc = p.cb.disc.filter(x => x !== u); p.cb.hand.push(u); if (t) attack(S, p, t, [(d.e[0].n || 1) + d.weave], {}); p.cb.hand = p.cb.hand.filter(x => x !== u); p.cb.disc.push(u); },
     action(S, p, a) { const b = p.cb; if (a === 'miracle' && miracles(p) > 0) { b.miracles--; b.energy = Math.min(6, b.energy + 1); } },
     ui(S, p) { const b = p.cb, s = b.stance || 'neutral', pos = BOARDS.WA.stances[s];
-      const lab = { calm: 'Ruhe', neutral: 'Neutral', wrath: 'Zorn' }[s];
+      const lab = { calm: 'Calm', neutral: 'Neutral', wrath: 'Wrath' }[s];
       return { marks: [{ x: pos[0], y: pos[1], cube: 'energy' }],
         imgPanel: miracles(p) ? `<button class="hres mir" data-a="heroact" data-v="miracle">✨${miracles(p)}<small>+⚡</small></button>` : '',
         panel: `<span class="hres stance-${s}">${lab}</span>` + (miracles(p) ? `<button class="hres mir" data-a="heroact" data-v="miracle">✨${miracles(p)}<small>+⚡</small></button>` : '') }; },

@@ -1,7 +1,7 @@
 /* =====================================================================
    HELD „REVOLVERHELD“ (Code HE) – nur Mechanik, neutrale IDs (Downfall-Mod).
    Start 37 (verb. 27) · Belohnung 47 (verb. 41) · Selten 86 (verb. 01)
-   Kammer: bis zu 2 geladene Karten (bleiben liegen). Aus der Kammer gespielt → „Volltreffer“-Bonus.
+   Kammer: bis zu 2 geladene Karten (bleiben liegen). Aus der Kammer gespielt → „Dead On“-Bonus.
    Schnellfeuer: Karte wirkt ein weiteres Mal.
    ===================================================================== */
 'use strict';
@@ -80,7 +80,7 @@
   rr(14, { t: 'P', c: 1, pw: { smokingBarrel: 3 } }, { pw: { smokingBarrel: 4 } });
   rr(15, { t: 'P', c: 2, pw: { combo: 2 } }, { pw: { combo: 3 } });
 
-  CHARS.HE = { label: 'Revolverheld', hp: 9, energy: 3, maxBlock: 20, color: '#d2691e', blurb: '9 LP · Kammer laden · Volltreffer & Schnellfeuer',
+  CHARS.HE = { label: 'Revolverheld', hp: 9, energy: 3, maxBlock: 20, color: '#d2691e', blurb: '9 LP · Kammer laden · Dead On & Schnellfeuer',
     start: [E('draw', 1), load(1)], starter: idRange('37', 11), reward: idRange('47', 62), rare: idRange('86', 16) };
   BOARDS.HE = { mod: 'df', guid: '63f2c4', ratio: 2398 / 1205, energy: { x0: 0.0629, dx: 0.0513, y: 0.295, min: 0, max: 6 },
     block: { x0: 0.0629, dx: 0.0513, y: 0.58, min: 0, max: 10 }, hp: { x0: 0.0635, dx: 0.0641, y: 0.863, min: 1, max: 9 }, chamber: [[0.176, 0.03], [0.498, 0.03]] };
@@ -129,7 +129,7 @@
     roulette(S, p, it, e, b, ctx) { const d = S.combat.die, u = e.n; const T = { 1: [E('dmg', 1)], 2: [E('dmg', 2 + u), E('vuln', 1)], 3: [E('dmg', 2 + u), E('block', 2 + u)], 4: [E('aoe', 2 + u)], 5: [E('dmg', 2 + u), E('weak', 1)], 6: [E('dmg', 6 + 3 * u)] };
       queue2front(p, T[d], ctx); return true; },
   });
-  function bountyCheck(S) { S.combat.enemies.forEach(t => { if (t.bounty && t.hp <= 0) { const o = S.players.find(x => x.id === t.bounty); t.bounty = 0; if (o && o.cb) o.cb.str = Math.min(8, o.cb.str + 1); } }); }
+  function bountyCheck(S) { S.combat.enemies.forEach(t => { if (t.bounty && t.hp <= 0) { const o = S.players.find(x => x.id === t.bounty); t.bounty = 0; if (o && o.cb) { queue(S, o, [E('strAny', 1)], {}); pump(S, o); } } }); }
   HOOKS.HE = {
     startCombat(S, p) { p.cb.chamber = []; },
     startRound(S, p) { const b = p.cb; bountyCheck(S);
@@ -164,7 +164,7 @@
       if (a === 'cloak' && hasPw(p, 'shadowCloak') && !b.f.cloak) { const u = [...b.hand, ...b.chamber].find(x => isCurse(b, x)); if (u != null) { b.f.cloak = 1; b.hand = b.hand.filter(x => x !== u); b.chamber = b.chamber.filter(x => x !== u); b.disc.push(u); addBlock(S, p, pwSum(p, 'shadowCloak')); } }
       if (a === 'wind' && hasPw(p, 'blackWind') && !b.f.wind && b.chamber.length) { b.f.wind = 1; const u = b.chamber.shift(); b.disc.push(u); queue(S, p, [load(1)], {}); } },
     ui(S, p) { const b = p.cb;
-      const btn = (hasPw(p, 'shadowCloak') && !b.f.cloak && cursesHC(b) ? `<button class="hres" data-a="heroact" data-v="cloak">Fluch → 🛡</button>` : '') +
+      const btn = (hasPw(p, 'shadowCloak') && !b.f.cloak && cursesHC(b) ? `<button class="hres" data-a="heroact" data-v="cloak">Curse → 🛡</button>` : '') +
         (hasPw(p, 'blackWind') && !b.f.wind && b.chamber.length ? `<button class="hres" data-a="heroact" data-v="wind">Kammer tauschen</button>` : '');
       return { chamber: b.chamber.map(u => ({ u, id: b.cards[u] })), slots: slots(p), imgPanel: btn, panel: `<span class="hres">Kammer ${b.chamber.length}/${slots(p)}</span>` + btn }; },
   };

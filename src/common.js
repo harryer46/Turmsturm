@@ -1,5 +1,5 @@
 /* =====================================================================
-   GEMEINSAME KARTEN: Flüche, Status, Gaben des Herzens (Start-Bonus)
+   GEMEINSAME KARTEN: Curses, Status, Gaben des Herzens (Start-Bonus)
    ===================================================================== */
 'use strict';
 Object.assign(CARDS, {

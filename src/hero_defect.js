@@ -1,7 +1,7 @@
 /* =====================================================================
    HELD „AUTOMAT“ (Code DE) – nur Mechanik, neutrale IDs (Basis-Mod).
    Start 2256 (verb. 2204) · Belohnung 3046 (66, verb. 3047) · Selten 3070 (verb. 3116)
-   Kugeln: L = Blitz, F = Frost, D = Dunkel
+   Orbs: L = Blitz, F = Frost, D = Dunkel
    ===================================================================== */
 'use strict';
 (function () {
@@ -77,7 +77,7 @@
     { e: [E('cardToHandFrom', 0, { pile: 'draw', why: 'Karte aus dem Nachziehstapel suchen' }), E('cardToHandFrom', 0, { pile: 'draw', why: 'Zweite Karte suchen' }), E('shuffleDraw', 0)] });
   rr(14, { t: 'P', c: 1, pw: { darkPlus: 3 } }, { pw: { darkPlus: 5 } });
 
-  CHARS.DE = { label: 'Automat', hp: 9, energy: 3, maxBlock: 20, color: '#2f7fd1', blurb: '9 LP · Kampfstart: Blitzkugel · Kugeln',
+  CHARS.DE = { label: 'Automat', hp: 9, energy: 3, maxBlock: 20, color: '#2f7fd1', blurb: '9 LP · Kampfstart: Lightning-Orb · Orbs',
     start: [ch('L')], starter: idRange('2256', 10), reward: idRange('3046', 66), rare: idRange('3070', 15) };
   BOARDS.DE = { mod: 'base', guid: 'b293d2', ratio: 2398 / 1205, energy: { x0: 0.0619, dx: 0.0512, y: 0.194, min: 0, max: 6 },
     block: { x0: 0.0619, dx: 0.0512, y: 0.495, min: 0, max: 10 }, hp: { x0: 0.0636, dx: 0.0641, y: 0.80, min: 1, max: 9 },
@@ -116,7 +116,7 @@
     steam(S, p, it, e, b, ctx) { const top = b.disc.filter(u => u !== ctx.src).pop(); if (top != null && C(b.cards[top]).c === 0) blockFromCard(S, p, e.n); return true; },
     ftl(S, p, it, e, b) { if ((b.f.played || 0) <= 1) drawCards(S, p, e.n); return true; },
     melt(S, p, it, e, b, ctx) { const t = pickTarget(S, p, it, ctx); if (!t) return false; if (!t.none) { t.block = 0; ctx.target = t.uid; } return true; },
-    recycle(S, p, it, e, b, ctx) { const opts = b.hand.filter(u => u !== ctx.src); if (!opts.length) return true; if (ask(p, it, { kind: 'hand', why: 'Karte verbannen (Energie = Kosten)', only: opts })) return false;
+    recycle(S, p, it, e, b, ctx) { const opts = b.hand.filter(u => u !== ctx.src); if (!opts.length) return true; if (ask(p, it, { kind: 'hand', why: 'Karte exhausten (Energie = Kosten)', only: opts })) return false;
       const u = it.ans; const c = C(b.cards[u]).c; b.hand = b.hand.filter(x => x !== u); exhaust(S, p, u); b.energy = Math.min(6, c === 'X' ? b.energy * 2 : b.energy + (c || 0)); return true; },
     doubleEnergy(S, p, it, e, b) { b.energy = Math.min(6, b.energy * 2); return true; },
     dieSplit(S, p, it, e, b, ctx) { queue2front(p, dieHi(S) ? e.hi : e.lo, ctx); return true; },
@@ -139,6 +139,6 @@
       b.bufferUsed = (b.bufferUsed || 0) + 1; if (b.bufferUsed >= C(id).pw.buffer) { b.powers = b.powers.filter(x => x !== id); b.bufferUsed = 0; } return true; },
     ui(S, p) { const a = orbs(p), bd = BOARDS.DE;
       return { marks: a.map((o, i) => ({ x: bd.slots[i] ? bd.slots[i][0] : 0.9, y: bd.slots[i] ? bd.slots[i][1] : 0.1 + i * 0.1, html: ORB[o] })),
-        panel: `<span class="hres" title="Kugeln">${a.map(o => ORB[o]).join('') || '○'}<small>${a.length}/${slots(p)}</small></span>${p.cb.claws ? `<span class="hres">🔴${p.cb.claws}</span>` : ''}` }; },
+        panel: `<span class="hres" title="Orbs">${a.map(o => ORB[o]).join('') || '○'}<small>${a.length}/${slots(p)}</small></span>${p.cb.claws ? `<span class="hres">🔴${p.cb.claws}</span>` : ''}` }; },
   };
 })();

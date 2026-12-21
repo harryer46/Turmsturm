@@ -86,7 +86,7 @@
 
   const ids = (b, n) => Array.from({ length: n }, (_, i) => b + '_' + String(i).padStart(2, '0'));
   CHARS.IC = { label: 'Eisenkrieger', hp: 10, energy: 3, maxBlock: 20, endHeal: 1, color: '#c0392b',
-    blurb: '10 LP · Kampfende: +1 LP · Stärke & Verbannen',
+    blurb: '10 LP · Kampfende: +1 LP · Strength & Exhaust',
     starter: ids('2159', 10), reward: ids('3066', 60), rare: ids('3068', 15) };
   BOARDS.IC = { mod: 'base', guid: '63f2c4', ratio: 2398 / 1205,
     energy: { x0: 0.0619, dx: 0.0512, y: 0.194, min: 0, max: 6 },

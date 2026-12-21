@@ -6,8 +6,8 @@
 (function () {
   const st = heroAdder('SI', '2195', '2209'), rw = heroAdder('SI', '3067', '3120'), rr = heroAdder('SI', '3069', '3121', { rare: 1 });
   const pair = (a, base, up) => { rw(a, base, up); rw(a + 1, base, up); };
-  // Wurfmesser: Spielmarke als 0-Kosten-Angriff, bleibt auf der Hand bis zum Einsatz
-  CARDS.X_SHIV = { t: 'A', c: 0, shiv: 1, token: 1, retain: 1, exhaust: 1, e: [E('dmg', 1)], name: 'Wurfmesser' };
+  // Shiv: Spielmarke als 0-Kosten-Angriff, bleibt auf der Hand bis zum Einsatz
+  CARDS.X_SHIV = { t: 'A', c: 0, shiv: 1, token: 1, retain: 1, exhaust: 1, e: [E('dmg', 1)], name: 'Shiv' };
 
   st(0, { t: 'S', c: 1, e: [E('block', 2), E('discardN', 1)] }, { e: [E('block', 3), E('discardN', 1)] });
   st(1, { t: 'A', c: 0, e: [E('dmg', 1), E('weak', 1)] }, { e: [E('dmg', 2), E('weak', 1)] });
@@ -77,22 +77,22 @@
   rr(13, { t: 'P', c: 1, pw: { discardBlock: 1 } }, { c: 0 });
   rr(14, { t: 'S', c: 'X', exhaust: 1, e: [E('doppel', 0)] }, { exhaust: 0 });
 
-  CHARS.SI = { label: 'Giftklinge', hp: 9, energy: 3, maxBlock: 20, color: '#2e8b57', blurb: '9 LP · Kampfstart: 2 ziehen · Messer & Gift',
+  CHARS.SI = { label: 'Giftklinge', hp: 9, energy: 3, maxBlock: 20, color: '#2e8b57', blurb: '9 LP · Kampfstart: 2 ziehen · Messer & Poison',
     start: [E('draw', 2)], starter: idRange('2195', 12), reward: idRange('3067', 60), rare: idRange('3069', 15) };
   BOARDS.SI = { mod: 'base', guid: '9ee996', ratio: 2398 / 1205, energy: { x0: 0.0619, dx: 0.0512, y: 0.194, min: 0, max: 6 },
     block: { x0: 0.0619, dx: 0.0512, y: 0.495, min: 0, max: 10 }, hp: { x0: 0.0636, dx: 0.0641, y: 0.80, min: 1, max: 9 } };
 
   Object.assign(EXT, {
-    shiv(S, p, it, e, b) { const have = [...b.hand, ...b.draw, ...b.disc].filter(u => b.cards[u] === 'X_SHIV').length; for (let i = 0; i < Math.min(e.n, 5 - have); i++) { const u = S.uid++; b.cards[u] = 'X_SHIV'; b.hand.push(u); } return true; }, // Regel: höchstens 5 Wurfmesser
+    shiv(S, p, it, e, b) { b.shivs = Math.min(5, (b.shivs || 0) + e.n); return true; }, // Shivs sind Marker auf dem Tableau, höchstens 5
     gamble(S, p, it, e, b, ctx) { const h = b.hand.filter(u => u !== ctx.src); b.hand = b.hand.filter(u => u === ctx.src); h.forEach(u => { b.disc.push(u); discarded(S, p, u); }); drawCards(S, p, h.length); return true; },
-    poisonMult(S, p, it, e, b, ctx) { const t = pickTarget(S, p, it, ctx, 'Gift vervielfachen bei …'); if (!t) return false; if (!t.none) t.poison = Math.min(30, (t.poison || 0) * e.n); return true; },
+    poisonMult(S, p, it, e, b, ctx) { const t = pickTarget(S, p, it, ctx, 'Poison vervielfachen bei …'); if (!t) return false; if (!t.none) t.poison = Math.min(30, (t.poison || 0) * e.n); return true; },
     escapePlan(S, p, it, e, b) { const before = b.hand.length; drawCards(S, p, 1); const u = b.hand[b.hand.length - 1]; if (b.hand.length > before && C(b.cards[u]).t === 'S') blockFromCard(S, p, e.n); return true; },
     finisher(S, p, it, e, b) { const n = Math.max(0, (b.attacksPlayed || 1) - 1); if (!n) return true; it.e = { k: 'hits', n: Array(n).fill(e.n) }; return doEffect(S, p, it); },
     flechettes(S, p, it, e, b, ctx) { const n = b.hand.filter(u => u !== ctx.src && C(b.cards[u]).t === 'S').length + e.n; if (!n) return true; it.e = { k: 'hits', n: Array(n).fill(1) }; return doEffect(S, p, it); },
     bulletTime(S, p, it, e, b, ctx) { b.f.zeroU = b.hand.filter(u => u !== ctx.src); b.f.noDraw = b.f.drawLock = true; return true; },
     unload(S, p, it, e, b, ctx) { const t = pickTarget(S, p, it, ctx); if (!t) return false; if (t.none) return true;
-      b.hand.filter(u => C(b.cards[u]).shiv).forEach(u => { b.hand = b.hand.filter(x => x !== u); delete b.cards[u]; b.attacksPlayed = (b.attacksPlayed || 0) + 1; if (t.hp > 0) attack(S, p, t, [1 + e.n], { shiv: true }); }); return true; },
-    malaise(S, p, it, e, b, ctx) { const n = (ctx.x || 0) + e.n; if (n <= 0) return true; const t = pickTarget(S, p, it, ctx, 'Schwäche + Gift auf …'); if (!t) return false; if (!t.none) { t.weak = Math.min(3, (t.weak || 0) + n); addPoison(S, p, t, n); } return true; },
+      for (; (b.shivs || 0) > 0; b.shivs--) { b.attacksPlayed = (b.attacksPlayed || 0) + 1; if (t.hp > 0) attack(S, p, t, [1 + e.n], { shiv: true }); } return true; }, // alle Shiv-Marker abwerfen
+    malaise(S, p, it, e, b, ctx) { const n = (ctx.x || 0) + e.n; if (n <= 0) return true; const t = pickTarget(S, p, it, ctx, 'Weak + Poison auf …'); if (!t) return false; if (!t.none) { t.weak = Math.min(3, (t.weak || 0) + n); addPoison(S, p, t, n); } return true; },
     corpse(S, p, it, e, b, ctx) { const t = pickTarget(S, p, it, ctx, 'Leichenexplosion anheften an …'); if (!t) return false; if (!t.none) t.corpse = Math.max(t.corpse || 0, e.n); return true; },
     doppel(S, p, it, e, b, ctx) { const id = b.f.lastAS; if (!id) return true; const d = C(id); const c = d.c === 'X' ? 0 : d.c; if (c !== (ctx.x || 0) && d.c !== 'X') return true;
       const u = S.uid++; b.cards[u] = id; b.hand.push(u); playCard(S, p, u, null, { free: true, nested: true, vanish: true }); return true; },
@@ -117,5 +117,5 @@
       if (d.pw && d.pw.wraith) { b.capLoss = true; b.lostRound = b.lostRound || 0; b.wraithCubes = 0; } },
   };
   function corpseCheck(S, p, t) { if (t.corpse && t.hp <= 0) { const n = t.corpse; t.corpse = 0; rowEnemies(S, t.row).forEach(x => x.hp > 0 && damageEnemy(S, p, x, n, false)); } }
-  // Fremde Helden profitieren nicht – Gift auf Gegner wird vom Engine-Rundenende verrechnet.
+  // Fremde Helden profitieren nicht – Poison auf Gegner wird vom Engine-Rundenende verrechnet.
 })();

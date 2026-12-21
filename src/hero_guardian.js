@@ -1,9 +1,9 @@
 /* =====================================================================
    HELD „WÄCHTER-GOLEM“ (Code GU) – nur Mechanik, neutrale IDs (Downfall-Mod).
-   Start 19 (verb. 40) · Belohnung 02 (verb. 29) · Selten 17 (verb. 31) · Edelsteine 55
-   Modus: atk (Angriff) / def (Verteidigung). Schwung-Marken: gewinnen, „ausgeben“ →
-   diesen Zug +1 Schaden je Angriff (Angriffsmodus) bzw. +1 Block je Karte (Verteidigung).
-   Edelsteine stecken in Sockel-Karten und wirken mit, wenn die Karte gespielt wird.
+   Start 19 (verb. 40) · Belohnung 02 (verb. 29) · Selten 17 (verb. 31) · Gems 55
+   Modus: atk (Angriff) / def (Verteidigung). Vigor-Marken: gewinnen, „ausgeben“ →
+   diesen Zug +1 Schaden je Angriff (Attack Mode) bzw. +1 Block je Karte (Verteidigung).
+   Gems stecken in Socket-Karten und wirken mit, wenn die Karte gespielt wird.
    ===================================================================== */
 'use strict';
 (function () {
@@ -83,13 +83,13 @@
   rr(14, { t: 'A', c: 0, e: [M('atk', [E('hits', [0, 0, 0])], [E('block', 0), E('block', 0), E('block', 0)])] }, { e: [M('atk', [E('hits', [0, 0, 0, 0])], [E('block', 0), E('block', 0), E('block', 0), E('block', 0)])] });
   rr(15, { t: 'P', c: 2, pw: { forecast: 2 } }, { c: 1 });
 
-  // Edelsteine (Bogen 55): Effekt, der beim Ausspielen der Sockel-Karte zusätzlich wirkt
+  // Gems (Bogen 55): Effekt, der beim Ausspielen der Socket-Karte zusätzlich wirkt
   const GEM = {}; const g2 = (a, eff) => { GEM['55_' + String(a).padStart(2, '0')] = eff; };
   [[0, [shift()]], [2, [E('weak', 1)]], [4, [E('vuln', 1)]], [6, [M('def', [E('draw', 2)])]], [8, [E('dmg', 1)]], [10, [E('block', 1)]], [12, [E('vigorSpend', 1)]], [14, [M('atk', [E('draw', 2)])]], [18, [E('gemIfFirst', 1)]]]
     .forEach(([i, e]) => { g2(i, e); g2(i + 1, e); });
   g2(16, [vig(), E('noMorePlays', 0)]); g2(17, [E('blockPerGemInHand', 1)]); g2(20, [E('exhaustHandOpt', 3)]); g2(21, [E('cleanseAny', 0)]); g2(22, [E('freePowerNext', 1)]); g2(23, [E('dmgIfGem', 2)]);
 
-  CHARS.GU = { label: 'Wächter-Golem', hp: 9, energy: 3, maxBlock: 20, color: '#c98a2b', blurb: '9 LP · Angriffs-/Verteidigungsmodus · Edelsteine',
+  CHARS.GU = { label: 'Wächter-Golem', hp: 9, energy: 3, maxBlock: 20, color: '#c98a2b', blurb: '9 LP · Angriffs-/Defense Mode · Gems',
     starter: idRange('19', 10), reward: idRange('02', 62), rare: idRange('17', 16) };
   BOARDS.GU = { mod: 'df', guid: '9ee996', ratio: 2398 / 1205, energy: { x0: 0.0619, dx: 0.0512, y: 0.194, min: 0, max: 6 },
     block: { x0: 0.0619, dx: 0.0512, y: 0.495, min: 0, max: 10 }, hp: { x0: 0.0636, dx: 0.0641, y: 0.80, min: 1, max: 9 },

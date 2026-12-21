@@ -1,7 +1,7 @@
 /* =====================================================================
    HELD „GEISTERFLAMME“ (Code HG) – nur Mechanik, neutrale IDs (Downfall-Mod).
    Start 30 (verb. 22) · Belohnung 21 (verb. 50) · Selten 16 (verb. 44)
-   Hitze 1–6 (Würfel auf dem Rad) · Geisterflammen-Marken: einsetzen = Schaden in Höhe der Hitze
+   Heat 1–6 (Würfel auf dem Rad) · Ghostflames-Marken: einsetzen = Schaden in Höhe der Heat
    ===================================================================== */
 'use strict';
 (function () {
@@ -79,7 +79,7 @@
   rr(14, { t: 'A', c: 3, e: [E('hits', [4, 4]), E('exhaustHandAll', 0)] }, { e: [E('hits', [6, 6]), E('exhaustHandAll', 0)] });
   rr(15, { t: 'S', c: 1, exhaust: 1, e: [E('exhToTop', 2)] }, { e: [E('exhToTop', 3)] });
 
-  CHARS.HG = { label: 'Geisterflamme', hp: 9, energy: 3, maxBlock: 20, color: '#3bbf6a', blurb: '9 LP · Hitzerad 1–6 · Geisterflammen',
+  CHARS.HG = { label: 'Ghostflame', hp: 9, energy: 3, maxBlock: 20, color: '#3bbf6a', blurb: '9 LP · Heat-Rad 1–6 · Ghostflames',
     start: [fl()], starter: idRange('30', 10), reward: idRange('21', 61), rare: idRange('16', 16) };
   BOARDS.HG = { mod: 'df', guid: 'b293d2', ratio: 2398 / 1205, energy: { x0: 0.0619, dx: 0.0512, y: 0.194, min: 0, max: 6 },
     block: { x0: 0.0619, dx: 0.0512, y: 0.495, min: 0, max: 10 }, hp: { x0: 0.0636, dx: 0.0641, y: 0.80, min: 1, max: 9 },
@@ -97,7 +97,7 @@
     advanceX(S, p, it, e, b, ctx) { move(S, p, 1, (ctx.x || 0) + e.n); return true; },
     flame(S, p, it, e, b) { b.flames = (b.flames || 0) + e.n; return true; },
     flameBonus(S, p, it, e, b) { b.f.flameBonus = (b.f.flameBonus || 0) + e.n; return true; },
-    useFlame(S, p, it, e, b, ctx) { if (!b.flames) return true; const t = pickTarget(S, p, it, {}, `Geisterflamme (${heat(p)} Schaden) auf …`); if (!t) return false;
+    useFlame(S, p, it, e, b, ctx) { if (!b.flames) return true; const t = pickTarget(S, p, it, {}, `Ghostflame (${heat(p)} Schaden) auf …`); if (!t) return false;
       if (!t.none) { b.flames--; damageEnemy(S, p, t, flameDmg(S, p), false); afterFlame(S, p); } return true; },
     flameAll(S, p, it, e, b) { const n = b.flames || 0; b.flames = 0;
       for (let i = 0; i < n; i++) { const d = flameDmg(S, p); if (e.row) rowEnemies(S, rowOf(S, p)).forEach(t => damageEnemy(S, p, t, d, false)); else { const t = rowEnemies(S, rowOf(S, p)).sort((a, c) => a.hp - c.hp)[0] || aliveEnemies(S)[0]; if (t) damageEnemy(S, p, t, d, false); } afterFlame(S, p); }
@@ -116,7 +116,7 @@
     exhaustHandAll(S, p, it, e, b, ctx) { const h = b.hand.filter(u => u !== ctx.src); b.hand = b.hand.filter(u => u === ctx.src); h.forEach(u => exhaust(S, p, u)); return true; },
     exhToTop(S, p, it, e, b, ctx) { it.left = it.left == null ? e.n : it.left; const only = b.exh.filter(u => u !== ctx.src); if (!only.length || it.left <= 0 || it.ans === 'stop') return true;
       if (it.ans != null) { b.exh = b.exh.filter(x => x !== it.ans); b.draw.push(it.ans); it.left--; it.ans = undefined; return EXT.exhToTop(S, p, it, e, b, ctx); }
-      if (ask(p, it, { kind: 'draw', why: `Karte aus dem Verbannt-Stapel oben auf den Nachziehstapel (${it.left})`, only, canStop: true })) return false; return true; },
+      if (ask(p, it, { kind: 'draw', why: `Karte aus dem Exhaust-Stapel oben auf den Nachziehstapel (${it.left})`, only, canStop: true })) return false; return true; },
   });
   HOOKS.HG = {
     startCombat(S, p) { const b = p.cb; b.heat = 1; b.flames = 0; },
@@ -135,6 +135,6 @@
     ui(S, p) { const b = p.cb, w = BOARDS.HG.wheel[heat(p) - 1];
       const btn = (b.flames ? `<button class="hres mir" data-a="heroact" data-v="flame">🔥${b.flames}<small>${heat(p)} Schaden</small></button>` : '') +
         (hasPw(p, 'payFlame') && !b.f.paid ? `<button class="hres" data-a="heroact" data-v="payFlame">⚡→🔥</button>` : '');
-      return { marks: [{ x: w[0], y: w[1], cube: 'energy' }], imgPanel: btn, panel: `<span class="hres">Hitze ${heat(p)}</span>` + btn }; },
+      return { marks: [{ x: w[0], y: w[1], cube: 'energy' }], imgPanel: btn, panel: `<span class="hres">Heat ${heat(p)}</span>` + btn }; },
   };
 })();

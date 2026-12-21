@@ -23,7 +23,7 @@ function fxSkip() { // Tipp während Animationen: alles sofort zu Ende bringen
   document.body.classList.add('fxskip'); setTimeout(() => document.body.classList.remove('fxskip'), 80);
 }
 if (typeof document !== 'undefined') document.addEventListener('pointerdown', e => {
-  if (!fxBusy() || e.target.closest('#app .hand, #app .irow, #app header, .ov')) return; // Ziehen/Menü nicht stören
+  if (!fxBusy() || e.target.closest('#app .hand, #app .irow, #app header, .ov, #app .shivtok')) return; // Ziehen/Menü nicht stören
   fxSkip(); e.preventDefault(); e.stopPropagation();
 }, true);
 function fxqLater(fn, dur) { setTimeout(() => fxq(fn, dur), 0); } // nach allem einreihen, was in diesem Durchgang noch kommt
@@ -88,7 +88,7 @@ function coinTokens(n, cls) { // Gold als 5er- und 1er-Münzen aus dem Import
   return `<span class="coins ${cls || ''}" title="${n} Gold">${list.map((s, i) => `<img src="${s}" style="z-index:${20 - i}" alt="">`).join('') || '<i class="nocoin"></i>'}</span>`;
 }
 const KEY_COL = { ruby: ['#e0344a', '#7a0d1c'], sapphire: ['#3a7bff', '#0f2f78'], emerald: ['#29c46a', '#0c5a2c'] };
-function keyTokens(keys) { // die drei Schlüssel als Edelstein-Plättchen; fehlende nur als Umriss
+function keyTokens(keys) { // die drei Schlüssel als Gem-Plättchen; fehlende nur als Umriss
   return `<span class="keys">${Object.entries(KEY_COL).map(([k, [a, b]]) => `<svg viewBox="0 0 24 24" class="key ${keys && keys[k] ? 'got' : ''}" aria-label="${k}"><defs><radialGradient id="kg${k}" cx=".35" cy=".3" r=".8"><stop offset="0" stop-color="#fff" stop-opacity=".9"/><stop offset=".25" stop-color="${a}"/><stop offset="1" stop-color="${b}"/></radialGradient></defs><path d="M12 2 21 9 17.5 21h-11L3 9z" fill="${keys && keys[k] ? `url(#kg${k})` : 'none'}" stroke="${a}" stroke-width="1.6"/></svg>`).join('')}</span>`;
 }
 function deckStack(p) { // Deck als Kartenstapel mit Rückseite – Höhe zeigt die Größe
@@ -104,30 +104,30 @@ function tableauOf(p, cls, sfx) { // Tableau eines Spielers – auch außerhalb 
 
 /* ---------- Stichwörter: Erklärung beim Vergrößern ---------- */
 const GLOSSARY = [
-  [/Verbann/, 'Verbannen', 'Die Karte kommt nach dem Ausspielen auf den Verbannt-Stapel und ist für den Rest des Kampfes weg.'],
-  [/Behalten/, 'Behalten', 'Bleibt am Zugende auf der Hand, statt abgelegt zu werden.'],
-  [/Flüchtig/, 'Flüchtig', 'Ist die Karte am Zugende noch auf der Hand, wird sie verbannt.'],
-  [/Unspielbar/, 'Unspielbar', 'Kann nicht ausgespielt werden.'],
-  [/Fluch/, 'Fluch', 'Eine schädliche Karte im Deck, meist unspielbar.'],
+  [/Exhaust/, 'Exhaust', 'Die Karte kommt nach dem Ausspielen auf den Exhaust-Stapel und ist für den Rest des Kampfes weg.'],
+  [/Retain/, 'Retain', 'Bleibt am Zugende auf der Hand, statt abgelegt zu werden.'],
+  [/Ethereal/, 'Ethereal', 'Ist die Karte am Zugende noch auf der Hand, wird sie geexhaustet.'],
+  [/Unplayable/, 'Unplayable', 'Kann nicht ausgespielt werden.'],
+  [/Curse/, 'Curse', 'Eine schädliche Karte im Deck, meist unspielbar.'],
   [/Block|🛡/, 'Block', 'Fängt Schaden ab (höchstens 20). Verfällt zu Beginn deines nächsten Zuges. Gegen „verliere LP“ hilft Block nicht.'],
-  [/Kraft|Stärke|💪/, 'Stärke', 'Jeder Stärke-Marker gibt +1 Schaden pro Treffer.'],
-  [/Schwäche|⤵/, 'Schwäche', 'Jeder Treffer eines Angriffs macht 1 Schaden weniger; danach wird ein Marker entfernt (bei Flächen- oder Mehrfachangriffen nur einer). Gegen ein verwundbares Ziel heben sich beide auf.'],
-  [/Verwundbar|💔/, 'Verwundbar', 'Jeder Treffer des nächsten Angriffs macht doppelten Schaden (Stärke vorher addiert), dann wird ein Marker entfernt.'],
-  [/Gift|☠/, 'Gift', 'Am Ende deines Zuges verliert der Gegner 1 LP je Gift-Marker (Block hilft nicht). Die Marker bleiben liegen, bis er stirbt. Höchstens 30 Gift insgesamt.'],
-  [/Wurfmesser/, 'Wurfmesser', 'Kostenloser Angriff mit 1 Schaden, wird danach verbannt.'],
-  [/Vorschau/, 'Vorschau', 'Sieh dir die obersten Karten deines Nachziehstapels an und lege beliebige davon ab.'],
-  [/Kugel/, 'Kugeln', 'Kugeln liegen auf deinem Tableau: Blitz macht Schaden, Frost gibt Block, Dunkel sammelt Schaden. Auslösen nutzt ihre Wirkung.'],
-  [/Haltung|Zorn|Ruhe/, 'Haltung', 'Zorn: du machst und erleidest doppelten Schaden. Ruhe: beim Verlassen erhältst du Energie. Neutral: keine Wirkung.'],
-  [/Wunder/, 'Wunder', 'Ein Marker, den du jederzeit für +1 Energie abgeben kannst.'],
-  [/Hitze/, 'Hitze', 'Leiste der Geisterflamme (1–6). Viele Karten werden bei hoher Hitze stärker.'],
-  [/Geisterflamme/, 'Geisterflamme', 'Flammen-Marker auf dem Rad. Du kannst sie für ihre Wirkung einsetzen.'],
+  [/Strength|💪/, 'Strength', 'Jeder Strength-Marker gibt +1 Schaden pro Treffer.'],
+  [/Weak|⤵/, 'Weak', 'Jeder Treffer eines Angriffs macht 1 Schaden weniger; danach wird ein Marker entfernt (bei Flächen- oder Mehrfachangriffen nur einer). Gegen ein Vulnerable-Ziel heben sich beide auf.'],
+  [/Vulnerable|💔/, 'Vulnerable', 'Jeder Treffer des nächsten Angriffs macht doppelten Schaden (Strength vorher addiert), dann wird ein Marker entfernt.'],
+  [/Poison|☠/, 'Poison', 'Am Ende deines Zuges verliert der Gegner 1 LP je Poison-Marker (Block hilft nicht). Die Marker bleiben liegen, bis er stirbt. Höchstens 30 Poison insgesamt.'],
+  [/Shiv/, 'Shiv', 'Marker auf deinem Tableau: auf ein Monster ziehen = Angriff mit 1 Schaden (zählt als Angriff). Höchstens 5.'],
+  [/Scry/, 'Scry', 'Sieh dir die obersten Karten deines Nachziehstapels an und lege beliebige davon ab.'],
+  [/Orb/, 'Orbs', 'Orbs liegen auf deinem Tableau: Lightning macht Schaden, Frost gibt Block, Dark sammelt Schaden. Evoke nutzt ihre Wirkung.'],
+  [/Stance|Wrath|Calm/, 'Stance', 'Wrath: du machst und erleidest doppelten Schaden. Calm: beim Verlassen erhältst du Energie. Neutral: keine Wirkung.'],
+  [/Miracle/, 'Miracle', 'Ein Marker, den du jederzeit für +1 Energie abgeben kannst.'],
+  [/Heat/, 'Heat', 'Leiste der Ghostflame (1–6). Viele Karten werden bei hoher Heat stärker.'],
+  [/Ghostflame/, 'Ghostflame', 'Flammen-Marker auf dem Rad. Du kannst sie für ihre Wirkung einsetzen.'],
   [/Kammer|[Ll]aden/, 'Kammer', 'Zwei Plätze auf dem Tableau des Revolverhelden. Geladene Karten kannst du später aus der Kammer ausspielen.'],
-  [/Volltreffer/, 'Volltreffer', 'Zusatzwirkung, wenn die Karte aus der Kammer gespielt wird.'],
+  [/Dead On/, 'Dead On', 'Zusatzwirkung, wenn die Karte aus der Kammer gespielt wird.'],
   [/Schnellfeuer/, 'Schnellfeuer', 'Die Karte wird zusätzlich ein weiteres Mal ausgeführt.'],
-  [/Edelstein|Sockel/, 'Edelsteine', 'Edelsteine werden in Sockel von Karten gesetzt und geben ihnen zusätzliche Wirkung.'],
-  [/Angriffsmodus|Verteidigungsmodus|Modus/, 'Modus', 'Der Wächter-Golem wechselt zwischen Angriffs- und Verteidigungsmodus; manche Karten wirken nur in einem Modus.'],
-  [/Schwung/, 'Schwung', 'Gespeicherte Kraft für deinen nächsten Angriff.'],
-  [/Befehl/, 'Befehl', 'Wähle einen Schleim; er nutzt die Fähigkeit seiner aktuellen Stufe.'],
+  [/Gem|Socket/, 'Gems', 'Gems werden in Socket von Karten gesetzt und geben ihnen zusätzliche Wirkung.'],
+  [/Attack Mode|Defense Mode|Modus/, 'Modus', 'Der Wächter-Golem wechselt zwischen Angriffs- und Defense Mode; manche Karten wirken nur in einem Modus.'],
+  [/Vigor/, 'Vigor', 'Gespeicherte Kraft für deinen nächsten Angriff.'],
+  [/Command/, 'Command', 'Wähle einen Schleim; er nutzt die Fähigkeit seiner aktuellen Stufe.'],
   [/Wachsen|Wächst/, 'Wachsen', 'Ein Schleim steigt um eine Stufe auf.'],
   [/Würfel/, 'Würfel', 'Zu Beginn jeder Runde wird gewürfelt. Der Wurf bestimmt die Absichten vieler Gegner und manche Effekte.'],
   [/Reihe/, 'Reihe', 'Jeder Spieler kämpft gegen die Gegner seiner eigenen Reihe.'],
@@ -168,7 +168,7 @@ function fxEvents() {
   });
 }
 
-/* ---------- Vorschau beim Ziehen: Wirkung simulieren ---------- */
+/* ---------- Scry beim Ziehen: Wirkung simulieren ---------- */
 function dragPreview(enEl) {
   document.querySelectorAll('#app .pvw').forEach(x => x.remove()); document.querySelectorAll('#app .pvdead').forEach(x => x.classList.remove('pvdead'));
   if (!enEl || !DRAG.on || DRAG.kind !== 'card') return;

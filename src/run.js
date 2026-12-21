@@ -7,7 +7,7 @@
 'use strict';
 const SHOP_CARD_PRICE = 3, SHOP_RARE_PRICE = 6, SHOP_COLORLESS_PRICE = 4; // Annahme (nicht im Regelheft)
 const REMOVE_PRICE = 3, REMOVE_PRICE_A8 = 4;                            // Annahme Basis; A8 laut Regelheft 4
-const ASC_TEXT = ['Normal', 'Stärkere Elites', '−1 max. LP', 'Härtere Ereignisse', 'Nur 2 Tränke', 'Start mit Fluch', 'Nach Boss nur +4 LP', 'Härtere Begegnungen', 'Entfernen kostet 4', 'Start mit −1 LP', 'Härtere Bosse', 'Härterer Akt 4', 'Noch stärkere Elites', 'Doppelter Akt-3-Boss'];
+const ASC_TEXT = ['Normal', 'Stärkere Elites', '−1 max. LP', 'Härtere Ereignisse', 'Nur 2 Tränke', 'Start mit Curse', 'Nach Boss nur +4 LP', 'Härtere Begegnungen', 'Entfernen kostet 4', 'Start mit −1 LP', 'Härtere Bosse', 'Härterer Akt 4', 'Noch stärkere Elites', 'Doppelter Akt-3-Boss'];
 const ASC_DESC = [
   'Das Grundspiel ohne Zusatzregeln – ideal zum Lernen.',
   'Elite-Kämpfe ziehen aus einem stärkeren Elite-Stapel.',
@@ -68,8 +68,10 @@ function startRunFull(S) {
     if (S.asc >= 5) p.deck.push('60_00');
     const bg = ['IC', 'SI', 'DE', 'WA'].includes(p.ch); // Grundspiel-Helden: Neows Segen · Downfall-Schurken: Gaben des Herzens
     const neow = bg ? drawFrom(S, 'neowBG', Object.keys(NEOW_BG), 1)[0] : drawFrom(S, 'neow', Object.keys(NEOW), 1)[0];
-    p.tasks.push({ k: 'option', title: bg ? 'Neows Segen' : 'Gabe des Herzens', src: neow, opts: bg ? NEOW_BG[neow] : NEOW[neow] }); // erst die Karte zeigen …
-    applyAll(S, p, NEOW_BASE); // … „Erhalte 3 Gold + Kartenbelohnung“ folgt danach
+    // Reihenfolge: erst die Kartenbelohnung, dann das Gold (mit Animation), danach die Wahl auf der Karte
+    applyAll(S, p, NEOW_BASE.filter(e => e.k !== 'gold'));
+    const g = NEOW_BASE.filter(e => e.k === 'gold'), last = p.tasks[p.tasks.length - 1]; if (last) last.after = (last.after || []).concat(g); else applyAll(S, p, g);
+    p.tasks.push({ k: 'option', title: bg ? 'Neows Segen' : 'Gabe des Herzens', src: neow, opts: bg ? NEOW_BG[neow] : NEOW[neow] });
   });
   S.phase = 'tasks'; S.after = 'map';
   log(S, 'Neow und das Herz warten mit ihren Gaben.');
@@ -122,7 +124,7 @@ function applyOOC(S, p, e) {
     case 'removeCurses': p.deck = p.deck.filter(id => CARDS[id].t !== 'C' || CARDS[id].noRemove); break;
     case 'mazalethOffer': { const js = shuffle(S, p.deck.map((_, j) => j)).slice(0, n).sort((a, b) => b - a); let ups = 0; js.forEach(j => { const id = p.deck[j]; if (!CARDS[id].noRemove) { if (!CARDS[id].up && Object.values(CARDS).some(c => c.up === id)) ups++; removeCardAt(S, p, j); } }); for (let i = 0; i < ups; i++) gainRelic(S, p, drawFrom(S, 'relic', RELIC_POOL, 1)[0]); break; }
     case 'mazalethEmpower': shuffle(S, p.deck.map((_, j) => j)).slice(0, n).forEach(j => { const id = p.deck[j]; if (CARDS[id].up) p.deck[j] = CARDS[id].up; else p.gold += 3; }); break;
-    case 'bonfire': p.tasks.push({ k: 'pickDeck', why: 'bonfire', title: 'Karte opfern (selten: volle Heilung · ungewöhnlich: +3 LP · Fluch: −1 LP)' }); break;
+    case 'bonfire': p.tasks.push({ k: 'pickDeck', why: 'bonfire', title: 'Karte opfern (selten: volle Heilung · ungewöhnlich: +3 LP · Curse: −1 LP)' }); break;
     case 'redMask': if (S.players.some(q => (q.relics || []).some(r => RELICS[r.id] && RELICS[r.id].redMask))) p.gold += n; break;
     case 'sellRelic': if (p.relics.length) { const k = Math.floor(rnd(S) * p.relics.length); const id = p.relics[k].id; p.relics.splice(k, 1); p.gold += (RELICS[id] && RELICS[id].p) || 6; } break;
     case 'portal': S.mapA.portal = true; break;
@@ -155,8 +157,9 @@ function transformAt(S, p, j, up) {
 }
 
 /* ---------- Räume ---------- */
+const PARTY_ONCE = new Set(['fight', 'goldAll', 'partyDie', 'potionOne', 'relicOne', 'portal']);
 function enterRoom(S, node) {
-  const m = S.mapA; m.pos = node.id; (m.path = m.path || []).push(node.id); S.roomCount = (S.roomCount || 0) + 1;
+  const m = S.mapA; m.votes = {}; m.pos = node.id; (m.path = m.path || []).push(node.id); S.roomCount = (S.roomCount || 0) + 1;
   S.treasureSkip = 0; S.players.forEach(p => { p.tasks = []; p.ready = false; p.restNothing = false; (p.relics || []).forEach(r => r.roomUsed = false); });
   const t = node.type;
   if (t === 'enc' || t === 'elite' || t === 'boss') { S.burning = !!node.burning; return startCombat(S, t === 'enc' && !S.firstDone && S.act === 1 ? 'first' : t); }
@@ -212,14 +215,14 @@ const SUMMON_IDS = new Set(Object.values(SUMMON).flat());
 /* ---------- Aufgaben beantworten ---------- */
 function taskAct(S, p, a) {
   const t = p.tasks[0]; if (!t) return;
-  const done = () => { p.tasks.shift(); };
+  const done = () => { const t = p.tasks.shift(); if (t && t.after) applyAll(S, p, t.after); }; // after: Belohnung, die erst nach dieser Aufgabe kommt
   switch (t.k) {
     case 'option': {
       if (a.t !== 'opt') return; const o = t.opts[a.i]; if (!o) return;
       if (t.diff) { S.eventTaken = S.eventTaken || {}; if (S.eventTaken[a.i] && S.players.length <= t.opts.length) return; S.eventTaken[a.i] = 1; }
       const need = o.find(e => e.need); if (need && p.gold < need.need) return;
       if (o.some(e => (e.needPot && p.potions.length < e.needPot) || (e.needRelic && p.relics.length < e.needRelic))) return; // Trank/Relikt nötig
-      done(); if (t.party) S.players.forEach(q => applyAll(S, q, o.filter(e => e.k !== 'fight' || q === p))); else applyAll(S, p, o); break; // Gruppenwahl: wirkt für alle
+      done(); if (t.party) S.players.forEach(q => applyAll(S, q, o.filter(e => !PARTY_ONCE.has(e.k) || q === p))); else applyAll(S, p, o); break; // Gruppenwahl: wirkt für alle (Gruppeneffekte nur einmal)
     }
     case 'pickCard': if (a.t === 'take' && t.opts.includes(a.id)) { addCardToDeck(S, p, a.id); done(); } else if (a.t === 'skip') { done(); } break;
     case 'pickRelic': if (a.t === 'take' && t.opts.includes(a.id)) { gainRelic(S, p, a.id); done(); } else if (a.t === 'skip') { if (!t.treasure) backTo(S, 'relic', t.opts); else { S.treasureSkip = (S.treasureSkip || 0) + 1; if (S.treasureSkip >= S.players.length) S.keys.sapphire = true; } done(); } break;

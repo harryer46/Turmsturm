@@ -147,7 +147,7 @@ const CARDS = {
   // Status-/Fluchkarten (neutral)
   'X_DAZE': { t: 'X', c: 0, unplayable: 1, ethereal: 1 },
   'X_HEX': { t: 'X', c: 0, unplayable: 1, hexLoss: 1 },
-  'X_SLIMED': { t: 'X', c: 1, exhaust: 1, e: [], endTurnInHand: [E('slimeHurt', 0)] }, // Schleim: für 1 Energie spielen, wird erschöpft
+  'X_SLIMED': { t: 'X', c: 1, exhaust: 1, e: [], endTurnInHand: [E('slimeHurt', 0)] }, // Schleim: für 1 Energie spielen, wird geexhaustet
   'X_BURN': { t: 'X', c: 0, unplayable: 1, endTurnInHand: [E('selfDmg', 1), E('exhaustIfFire', 0)] }, // Verbrennung: 1 Schaden am Zugende auf der Hand
 };
 // Kopien im Belohnungsstapel (wie im Mod)

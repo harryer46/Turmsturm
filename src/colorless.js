@@ -12,7 +12,7 @@
   add('04', { t: 'P', c: 2, pw: { noDebuff: 1 }, e: [E('block', 4), E('cleanse', 1)] }, { e: [E('block', 6), E('cleanse', 1)] });
   add('05', { t: 'S', c: 0, exhaust: 1, e: [E('scryTake', 3, { type: 'S' })] }, { exhaust: 0 });
   add('06', { t: 'S', c: 0, exhaust: 1, e: [E('scryTake', 3, { type: 'A' })] }, { exhaust: 0 });
-  add('07', { t: 'P', c: 0, pw: { noBlockTurns: 2 }, e: [E('block', 5)] }, { e: [E('block', 7)] });
+  add('07', { t: 'P', c: 0, pw: { noBlockTurns: 2 }, e: [E('panicBlock', 5)] }, { e: [E('panicBlock', 7)] }); // Panic Button
   add('08', { t: 'A', c: 0, exhaust: 1, e: [E('dmg', 3, { killEnergy: 2 })] }, { e: [E('dmg', 4, { killEnergy: 3 })] });
   add('09', { t: 'P', c: 2, pw: { shaper: 2 } }, { pw: { shaper: 3 } });
   add('10', { t: 'A', c: 3, rare: 1, e: [E('hits', [2, 2, 2])] }, { e: [E('hits', [2, 2, 2, 2])] });
@@ -26,7 +26,7 @@
   add('18', { t: 'A', c: 2, e: [E('dmgPerOtherInHand', 0)] }, { e: [E('dmgPerOtherInHand', 1)] });
   add('19', { t: 'S', c: 0, exhaust: 1, e: [E('block', 1), E('draw', 1)] }, { exhaust: 0 });
   add('20', { t: 'A', c: 0, exhaust: 1, e: [E('dmg', 1), E('draw', 1)] }, { exhaust: 0 });
-  add('21', { t: 'A', c: 0, e: [E('dmg', 1)] }, { e: [E('dmg', 2)] });
+  add('21', { t: 'A', c: 0, e: [E('dmg', 1), E('swapRow', 0)] }, { e: [E('dmg', 2), E('swapRow', 0)] }); // Swift Strike: danach darfst du die Reihe mit einem Mitspieler tauschen
   add('22', { t: 'S', c: 0, retain: 1, exhaust: 1, e: [E('cleanseAny', 1)] }, { e: [E('cleanseAll', 1)] });
   add('23', { t: 'S', c: 0, exhaust: 1, e: [E('exhaustHandOpt', 3)] }, { e: [E('exhaustHandOpt', 5)] });
   add('24', { t: 'S', c: 0, exhaust: 1, e: [E('weak', 1)] }, { e: [E('weak', 2)] });

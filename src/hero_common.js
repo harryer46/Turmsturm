@@ -19,15 +19,17 @@ function pickTarget(S, p, it, ctx, why, fresh) {
 }
 function pickPlayer(S, p, it, why) {
   const al = S.players.filter(x => x.hp > 0 && x.cb); if (al.length === 1) return al[0];
+  { const t = ctxPlayer(S, it.ctx); if (t) return t; } // Karte wurde direkt auf dieses Tableau gezogen
   if (it.ans != null) return S.players.find(x => x.id === it.ans) || p;
   ask(p, it, { kind: 'player', why }); return null;
 }
-function addPoison(S, p, t, n) { const tot = aliveEnemies(S).reduce((a, e) => a + (e.poison || 0), 0); t.poison = (t.poison || 0) + Math.max(0, Math.min(n, 30 - tot)); onDebuff(S, p); } // Regel: höchstens 30 Gift über alle Gegner
+function addPoison(S, p, t, n) { const tot = aliveEnemies(S).reduce((a, e) => a + (e.poison || 0), 0); t.poison = (t.poison || 0) + Math.max(0, Math.min(n, 30 - tot)); tokenPlaced(S, p, t); onDebuff(S, p); } // Regel: höchstens 30 Poison über alle Gegner
+function tokenPlaced(S, p, t) { const n = p && p.cb ? pwSum(p, 'tokenDmg') : 0; if (n && t && t.hp > 0 && !t.gone) damageEnemy(S, p, t, n); } // Sadistic Nature
 function onDebuff(S, p) { const n = pwSum(p, 'debuffBlock'); if (n && !p.cb.f.distracted) { p.cb.f.distracted = 1; addBlock(S, p, n); } }
 function blockFromCard(S, p, n) { addBlock(S, p, n + pwSum(p, 'blockBonus') + (hook('blockBonus', S, p, {}) || 0)); }
 // Allgemeine Zusatz-Effekte
 Object.assign(EXT, {
-  poison(S, p, it, e, b, ctx) { const t = pickTarget(S, p, it, ctx, 'Gift auf …', e.ask); if (!t) return false; if (!t.none) addPoison(S, p, t, e.n); return true; },
+  poison(S, p, it, e, b, ctx) { const t = pickTarget(S, p, it, ctx, 'Poison auf …', e.ask); if (!t) return false; if (!t.none) addPoison(S, p, t, e.n); return true; },
   aoePoison(S, p, it, e) { rowEnemies(S, rowOf(S, p)).forEach(t => addPoison(S, p, t, e.n)); return true; },
   drawAny(S, p, it, e) { const t = pickPlayer(S, p, it, `${e.n} Karten ziehen lassen`); if (!t) return false; drawCards(S, t, e.n); return true; },
   energyAny(S, p, it, e) { const t = pickPlayer(S, p, it, `+${e.n} Energie an`); if (!t) return false; t.cb.energy = Math.min(6, t.cb.energy + e.n); return true; },
@@ -36,7 +38,7 @@ Object.assign(EXT, {
     let n = e.n; const c = e.cond;
     if (c === 'poisoned' && t.poison) n += e.plus; if (c === 'fullHp' && t.hp >= t.maxHp) n += e.plus;
     if (c === 'choke') n += e.plus * ((t.weak || 0) + (t.poison || 0));
-    if (c === 'shiv' && b.hand.some(x => C(b.cards[x]).shiv)) n += e.plus;
+    if (c === 'shiv' && b.shivs > 0) n += e.plus;
     attack(S, p, t, [n], ctx); return true;
   },
   discardAnyFor(S, p, it, e, b, ctx) { // beliebig viele abwerfen, je Karte Effekte
@@ -49,7 +51,7 @@ Object.assign(EXT, {
     const n = it.cnt + (e.bonus || 0); for (let i = 0; i < n; i++) queue2front(p, e.per, ctx); return true;
   },
   hitsX(S, p, it, e, b, ctx) { const n = (ctx.x || 0) + (e.plus || 0); if (n <= 0) return true; it.e = { k: 'hits', n: Array(n).fill(e.n) }; return doEffect(S, p, it); },
-  blockIf(S, p, it, e, b) { const ok = e.cond === 'shiv' ? b.hand.some(x => C(b.cards[x]).shiv) : e.cond === 'discarded' ? b.f.discarded : e.cond === 'wrath' ? b.stance === 'wrath' : false; if (ok) blockFromCard(S, p, e.n); return true; },
+  blockIf(S, p, it, e, b) { const ok = e.cond === 'shiv' ? b.shivs > 0 : e.cond === 'discarded' ? b.f.discarded : e.cond === 'wrath' ? b.stance === 'wrath' : false; if (ok) blockFromCard(S, p, e.n); return true; },
   energyIf(S, p, it, e, b, ctx) { const ok = e.cond === 'discarded' ? b.f.discarded : e.cond === 'retained' ? (b.retainedU || []).includes(ctx.src) : e.cond === 'orbs3' ? (b.orbs || []).length >= 3 : false; if (ok) b.energy = Math.min(6, b.energy + e.n); return true; },
   retainPick(S, p, it, e, b) { it.left = it.left == null ? e.n : it.left; if (!b.hand.length || it.left <= 0 || it.ans === 'stop') return true;
     if (it.ans != null) { (b.f.keepU = b.f.keepU || []).push(it.ans); it.left--; it.ans = undefined; if (it.left <= 0) return true; }

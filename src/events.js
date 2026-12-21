@@ -66,7 +66,7 @@ const EVENTS = {
   '59_00': { asc: 3, opts: [[E('gold', 8), E('curse', 1)], [E('cardReward', 1), E('loseHp', 2)], [E('removeCard', 1), E('loseAllGold', 1)]] },
   '59_01': { asc: 3, opts: [[E('gold', 3), E('loseHp', 2)], [E('relic', 1), E('curse', 1)], [E('loseGold', 1)]] },
   '59_02': { asc: 3, approx: 1, opts: [[E('loseHp', 1), E('rollEach', 0, { r: { 3: [E('gold', 2)], 4: [E('gold', 2)], 5: [E('relic', 1)], 6: [E('relic', 1)] } })], []] },
-  '59_03': { asc: 3, firstRedraw: 1, opts: [[E('partyDie', 0, { r: { 1: [E('fight', 'elite')], 2: [E('fight', 'elite')], 3: [E('goldAll', 2)], 4: [E('goldAll', 2)], 5: [E('relicOne', 1)], 6: [E('relicOne', 1)] } })], []] },
+  '59_03': { asc: 3, party: 1, firstRedraw: 1, opts: [[E('partyDie', 0, { r: { 1: [E('fight', 'elite')], 2: [E('fight', 'elite')], 3: [E('goldAll', 2)], 4: [E('goldAll', 2)], 5: [E('relicOne', 1)], 6: [E('relicOne', 1)] } })], []] },
   '59_04': { asc: 3, firstRedraw: 1, special: 'shop' },
   '59_05': { asc: 3, firstRedraw: 1, special: 'fight' },
   '59_06': { asc: 3, firstRedraw: 1, special: 'fight' },
