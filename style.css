@@ -768,3 +768,14 @@ body.blocked::after{content:'';position:fixed;inset:0;pointer-events:none;z-inde
 .fxact b{font-family:Georgia,serif;font-size:56px;color:#f0c867;text-shadow:0 0 18px rgba(240,200,103,.6),0 3px 0 #000;letter-spacing:.08em}
 .fxact small{color:#e8dcc0;margin-top:6px;font-size:14px}
 @keyframes fxActIn{0%{opacity:0;transform:scale(1.15)}15%{opacity:1;transform:scale(1)}80%{opacity:1}100%{opacity:0}}
+
+/* Import-Fortschritt */
+.impbox { margin: 8px 0 4px; }
+.impbar { position: relative; height: 22px; border-radius: 11px; background: rgba(255,255,255,.08); border: 1px solid rgba(255,255,255,.15); overflow: hidden; }
+.impbar i { position: absolute; inset: 0 auto 0 0; background: linear-gradient(90deg, #b8862b, #e9c46a); transition: width .25s linear; }
+.impbox.on .impbar i { background-image: linear-gradient(90deg, #b8862b, #e9c46a), repeating-linear-gradient(45deg, rgba(255,255,255,.18) 0 8px, transparent 8px 16px); background-blend-mode: overlay; background-size: auto, 32px 32px; animation: impstripe 1s linear infinite; }
+@keyframes impstripe { to { background-position: 0 0, 32px 0; } }
+.impbox.done .impbar i { background: linear-gradient(90deg, #3c8d4f, #6cc27e); }
+.impbar b { position: relative; display: block; text-align: center; line-height: 22px; font-size: 12px; color: #fff; text-shadow: 0 1px 2px #000; font-variant-numeric: tabular-nums; }
+.impb, .impc { font-size: 12px; opacity: .85; margin-top: 3px; font-variant-numeric: tabular-nums; }
+.impc { opacity: .65; }

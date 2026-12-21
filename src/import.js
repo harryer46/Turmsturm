@@ -68,6 +68,24 @@ function parseModFile(buf) {
 /* ---------- Mod-Datei besorgen ---------- */
 function importCfg() { try { return JSON.parse(localStorage.getItem(IMPORT_CFG_KEY) || '{}'); } catch (e) { return {}; } }
 function cdnUrl(u) { return String(u).replace(/^http:/, 'https:').replace('steamusercontent-a.akamaihd.net', 'cdn.steamusercontent.com').replace('cloud-3.steamusercontent.com', 'cdn.steamusercontent.com'); }
+/* ---------- Fortschritt: Bytes zählen, Anteil schätzen ---------- */
+const IMPP = { on: false, bytes: 0, t0: 0, frac: 0, cur: 0, curTot: 0, mod: 0, mods: 1, dl: 0, jobs: 1, done: 0, step: '', imgs: 0 };
+let impTick = null; // wird von der Oberfläche gesetzt
+function impUpd() {
+  const m = 0.1 * IMPP.dl + 0.9 * Math.min(1, IMPP.done / Math.max(1, IMPP.jobs)); // Mod-Datei 10 %, Bilder 90 %
+  const W = IMPP.mods > 1 ? [0.65, 0.35] : [1]; // Erweiterung hat deutlich mehr Bögen als das Grundspiel
+  IMPP.frac = Math.min(1, W.slice(0, IMPP.mod).reduce((a, b) => a + b, 0) + (W[IMPP.mod] || 0) * m); if (impTick) impTick(IMPP);
+}
+async function fetchP(url, isMod) { // wie fetch, zählt aber übertragene Bytes mit
+  const r = await fetch(url); if (!r.ok || !r.body) return r;
+  const tot = +r.headers.get('content-length') || 0; IMPP.cur = 0; IMPP.curTot = tot;
+  const rd = r.body.getReader(), parts = [];
+  for (;;) { const { done, value } = await rd.read(); if (done) break; parts.push(value); IMPP.bytes += value.length; IMPP.cur += value.length; if (isMod) IMPP.dl = tot ? Math.min(1, IMPP.cur / tot) : 0.5; impUpd(); }
+  if (isMod) IMPP.dl = 1;
+  const blob = new Blob(parts, { type: r.headers.get('content-type') || '' });
+  return { ok: true, status: r.status, blob: async () => blob, arrayBuffer: async () => blob.arrayBuffer() };
+}
+function impStep(label, w) { if (label != null) IMPP.step = label; IMPP.done += w || 1; impUpd(); } // w: Gewicht (Bögen 1, kleine Bilder weniger)
 async function fetchModFile(status, M) {
   M = M || { id: MOD_ID, fallback: MOD_FILE_FALLBACK };
   const cfg = importCfg();
@@ -77,7 +95,7 @@ async function fetchModFile(status, M) {
   }
   url = url || M.fallback;
   status('Lade Mod-Datei von Steam …');
-  const r = await fetch(cdnUrl(url));
+  const r = await fetchP(cdnUrl(url), true);
   if (!r.ok) throw new Error('Steam antwortet mit ' + r.status + ' (Mod evtl. aktualisiert – Datei manuell wählen)');
   return r.arrayBuffer();
 }
@@ -139,12 +157,15 @@ async function runImport(status, fileBuf) {
   if (navigator.storage && navigator.storage.persist) { try { await navigator.storage.persist(); } catch (e) { } }
   const MODS = [{ key: 'df', id: MOD_ID, fallback: MOD_FILE_FALLBACK, map: IMGMAP }];
   if (typeof IMGMAP_BASE !== 'undefined') MODS.push({ key: 'base', id: MOD_BASE_ID, fallback: MOD_BASE_FALLBACK, map: IMGMAP_BASE });
-  let missAll = 0;
+  let missAll = 0; Object.assign(IMPP, { on: true, bytes: 0, t0: Date.now(), frac: 0, mod: 0, mods: MODS.length, dl: 0, jobs: 1, done: 0, step: 'Mod-Datei', imgs: 0 }); impUpd();
+  try {
   for (const M of MODS) {
-    let buf; try { buf = (M.key === 'df' && fileBuf) || await fetchModFile(status, M); } catch (e) { if (M.key === 'df') throw e; console.warn('Basis-Mod', e); status('Basis-Mod nicht erreichbar – überspringe'); continue; }
+    IMPP.dl = 0; IMPP.done = 0; IMPP.jobs = 1; IMPP.step = M.key === 'df' ? 'Mod-Datei Erweiterung' : 'Mod-Datei Grundspiel';
+    let buf; try { buf = (M.key === 'df' && fileBuf) || await fetchModFile(status, M); IMPP.dl = 1; } catch (e) { if (M.key === 'df') throw e; console.warn('Basis-Mod', e); status('Basis-Mod nicht erreichbar – überspringe'); continue; }
     status(`Lese Mod-Datei (${M.key === 'df' ? 'Erweiterung' : 'Grundspiel'}) …`);
-    missAll += await importMod(status, parseModFile(buf), M);
+    missAll += await importMod(status, parseModFile(buf), M); IMPP.mod++; IMPP.dl = 0; IMPP.done = 0; impUpd();
   }
+  } finally { IMPP.on = false; IMPP.frac = 1; impUpd(); }
   const total = await loadStoredImages();
   status(`Fertig: ${total} Bilder gespeichert` + (missAll ? ` · ${missAll} nicht gefunden (bleiben Platzhalter)` : ''));
   return total;
@@ -154,29 +175,33 @@ async function importMod(status, mod, M) {
   const bySheet = {};
   for (const id in faces) (bySheet[faces[id].url] = bySheet[faces[id].url] || []).push({ id, loc: faces[id] });
   const sheets = Object.keys(bySheet); let n = 0, done = 0;
+  const TOK_N = M.key === 'df' ? 7 : 4, EXTRA = M.key === 'df' ? 3 + 1 + Object.keys(MAP_TOKEN_GUIDS).length + 1 : 0;
+  IMPP.jobs = sheets.length + 0.15 * (TOK_N + EXTRA) + 0.4 * Object.keys(BOARDS).filter(ch => (BOARDS[ch].mod || 'df') === M.key).length; IMPP.done = 0; impUpd();
+  const part = M.key === 'df' ? 'Erweiterung' : 'Grundspiel';
   for (const url of sheets) {
     n++; status(`${M.key === 'df' ? 'Erweiterung' : 'Grundspiel'}: Kartenbogen ${n}/${sheets.length} …`);
-    const r = await fetch(url); if (!r.ok) { console.warn('Bogen fehlt', url); continue; }
-    await cutFaces(await r.blob(), bySheet[url]); done += bySheet[url].length;
+    IMPP.step = `${part}: Kartenbogen ${n}/${sheets.length}`; impUpd();
+    const r = await fetchP(url); if (!r.ok) { console.warn('Bogen fehlt', url); impStep(); continue; }
+    await cutFaces(await r.blob(), bySheet[url]); done += bySheet[url].length; IMPP.imgs += bySheet[url].length; impStep();
   }
   // Marker (Stärke, Schwäche, Verwundbar, Block, Gold) aus dem Mod
   { const TOKENS = M.key === 'df' ? { str: '3b822e', vuln: 'aa75dd', block: 'd73e70', block5: 'e196f4', weak: 'cccbf7', gold: '14c55c', gold5: '43a753' }
       : { poison: '57febf', poison5: '554af4', poison10: 'b1b715', shiv: 'b761a9' };
   { const byG = {}; (function walk(list) { for (const o of list || []) { if (o.GUID) byG[o.GUID] = o; walk(o.ContainedObjects); } })(mod.ObjectStates);
-    for (const k in TOKENS) { const o = byG[TOKENS[k]]; const u = o && o.CustomImage && o.CustomImage.ImageURL; if (!u) continue;
-      try { const r = await fetch(cdnUrl(u)); if (!r.ok) continue; const img = await loadImage(await r.blob()); const tw = Math.min(160, img.width), th = Math.round(tw * img.height / img.width);
+    for (const k in TOKENS) { const o = byG[TOKENS[k]]; const u = o && o.CustomImage && o.CustomImage.ImageURL; impStep(part + ': Marker', 0.15); if (!u) continue;
+      try { const r = await fetchP(cdnUrl(u)); if (!r.ok) continue; const img = await loadImage(await r.blob()); const tw = Math.min(160, img.width), th = Math.round(tw * img.height / img.width);
         const cv = document.createElement('canvas'); cv.width = tw; cv.height = th; const g = cv.getContext('2d'); g.drawImage(img, 0, 0, tw, th);
         if (/^poison/.test(k)) roundCut(g, tw, th); // Gift-Marker haben einen grauen Bildhintergrund → rund ausschneiden
-        const blob = await new Promise(res => cv.toBlob(res, 'image/png')); if (blob) await idbPut('T_' + k, blob); } catch (e) { } } }
+        const blob = await new Promise(res => cv.toBlob(res, 'image/png')); if (blob) { await idbPut('T_' + k, blob); IMPP.imgs++; } } catch (e) { } } }
   }
   // Akt-Plan, Plättchen der Kartenfelder und Kartenrückseite
   if (M.key === 'df') {
     const byG = {}, backs = {};
     (function walk(list) { for (const o of list || []) { if (o.GUID) byG[o.GUID] = o; for (const k in (o.CustomDeck || {})) { const u = o.CustomDeck[k].BackURL; if (u) backs[u] = (backs[u] || 0) + 1; } walk(o.ContainedObjects); } })(mod.ObjectStates);
-    const save = async (url, key, maxW, type) => { try { const r = await fetch(cdnUrl(url)); if (!r.ok) return; const img = await loadImage(await r.blob());
+    const save = async (url, key, maxW, type) => { impStep(null, 0.15); try { const r = await fetchP(cdnUrl(url)); if (!r.ok) return; const img = await loadImage(await r.blob());
       const tw = Math.min(maxW, img.width), th = Math.round(tw * img.height / img.width); const cv = document.createElement('canvas'); cv.width = tw; cv.height = th;
-      cv.getContext('2d').drawImage(img, 0, 0, tw, th); const blob = await new Promise(res => cv.toBlob(res, type || 'image/jpeg', 0.86)); if (blob) await idbPut(key, blob); cv.width = cv.height = 0; if (img.close) img.close(); } catch (e) { console.warn('Bild', key, e); } };
-    status('Lade Spielplan …');
+      cv.getContext('2d').drawImage(img, 0, 0, tw, th); const blob = await new Promise(res => cv.toBlob(res, type || 'image/jpeg', 0.86)); if (blob) { await idbPut(key, blob); IMPP.imgs++; } cv.width = cv.height = 0; if (img.close) img.close(); } catch (e) { console.warn('Bild', key, e); } };
+    status('Lade Spielplan …'); IMPP.step = 'Spielpläne, HP-Tafel, Kartenrückseite';
     for (const a of [1, 2, 3]) { const plan = byG[MAP_GUIDS[a]]; if (plan && plan.CustomImage) await save(plan.CustomImage.ImageURL, 'MAP' + a, 1200); }
     { const hb = byG['edb7f9']; if (hb && hb.CustomImage) await save(hb.CustomImage.ImageURL, 'HPBOARD', 400); } // HP-Tafel (Zehner/Einer)
     for (const t in MAP_TOKEN_GUIDS) { const o = byG[MAP_TOKEN_GUIDS[t]]; if (o && o.CustomImage) await save(o.CustomImage.ImageURL, 'MT_' + t, 128, 'image/png'); }
@@ -187,12 +212,12 @@ async function importMod(status, mod, M) {
   for (const ch in BOARDS) {
     if ((BOARDS[ch].mod || 'df') !== M.key) continue;
     const o = byGuid[BOARDS[ch].guid]; const u = o && o.CustomImage && o.CustomImage.ImageURL; if (!u) continue;
-    status('Lade Spielbrett …');
+    status('Lade Spielbrett …'); impStep(part + ': Heldentableaus', 0.4);
     try {
-      const r = await fetch(cdnUrl(u)); if (!r.ok) continue;
+      const r = await fetchP(cdnUrl(u)); if (!r.ok) continue;
       const img = await loadImage(await r.blob()); const tw = Math.min(1400, img.width), th = Math.round(tw * img.height / img.width);
       const cv = document.createElement('canvas'); cv.width = tw; cv.height = th; cv.getContext('2d').drawImage(img, 0, 0, tw, th);
-      const blob = await new Promise(res => cv.toBlob(res, 'image/jpeg', 0.88)); if (blob) await idbPut('B_' + ch, blob);
+      const blob = await new Promise(res => cv.toBlob(res, 'image/jpeg', 0.88)); if (blob) { await idbPut('B_' + ch, blob); IMPP.imgs++; }
     } catch (e) { console.warn('Brett', ch, e); }
   }
   return miss;

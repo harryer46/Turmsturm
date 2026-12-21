@@ -535,7 +535,8 @@ function viewOverlay() {
     const cfg = importCfg(); const net = LS.get('ts_net', {});
     return `<div class="ov scroll"><div class="panel"><h3>Menü</h3>
     <h4>Bilder aus dem TTS-Mod</h4><p class="hint">Lädt die Kartenbilder direkt von Steam auf dein Gerät (ca. 55 MB Download, WLAN empfohlen). Die App selbst enthält keine Bilder.</p>
-    ${IN_ARTIFACT ? '<p class="hint">Hier nicht verfügbar (Testversion in Claude).</p>' : ''}<button data-a="import" ${IN_ARTIFACT ? 'disabled' : ''}>Bilder importieren</button> <label class="file">Mod-Datei wählen<input type="file" id="modfile" accept=".bson,.json"></label> <button data-a="clearimg">Bilder löschen</button>
+    ${IN_ARTIFACT ? '<p class="hint">Hier nicht verfügbar (Testversion in Claude).</p>' : ''}<button data-a="import" ${IN_ARTIFACT || IMPP.on ? 'disabled' : ''}>${IMPP.on ? 'Import läuft …' : 'Bilder importieren'}</button> <label class="file">Mod-Datei wählen<input type="file" id="modfile" accept=".bson,.json"></label> <button data-a="clearimg">Bilder löschen</button>
+    ${impHTML()}
     <p class="status">${esc(u.importMsg || (Object.keys(IMG).length ? Object.keys(IMG).length + ' Bilder gespeichert' : 'Keine Bilder – Platzhalter aktiv'))}</p>
     <h4>Erweitert</h4><label>Steam-Worker-URL (optional)<input id="cfgworker" value="${esc(cfg.worker || '')}" placeholder="https://…workers.dev"></label>
     <label>TURN-API-URL (optional)<input id="cfgturn" value="${esc(net.api || '')}" placeholder="https://…/turn"></label><button data-a="savecfg">Speichern</button>
@@ -817,14 +818,35 @@ document.addEventListener('click', e => {
     case 'powers': u.deck = true; render(); break;
     case 'panel': u.panel = v; render(); break;
     case 'close': if (e.target.closest('.panel') && e.target !== t) return; u.zoom = null; u.zoomHint = null; u.deck = false; u.pile = null; u.panel = null; u.pview = null; render(); break;
-    case 'import': doImport(); break;
+    case 'import': if (!IMPP.on) doImport(); break;
     case 'clearimg': clearImages().then(() => { u.importMsg = 'Bilder gelöscht'; render(); }); break;
     case 'savecfg': { const c = importCfg(); c.worker = $('#cfgworker').value.trim(); localStorage.setItem(IMPORT_CFG_KEY, JSON.stringify(c)); const n = LS.get('ts_net', {}); n.api = $('#cfgturn').value.trim(); LS.set('ts_net', n); u.importMsg = 'Gespeichert'; render(); break; }
   }
 });
 function saveName() { const el = $('#nm'); if (el) { GAME.name = el.value.trim().slice(0, 16); LS.set('ts_name', GAME.name); } }
+const fmtKB = b => Math.round(b / 1024).toLocaleString('de-DE') + ' KB';
+function impText(P) {
+  const s = Math.max(0.5, (Date.now() - P.t0) / 1000), rate = P.bytes / s;
+  const now = Date.now(), H = impText.h = P.on ? (impText.h || []) : []; // Restzeit aus den letzten ~20 s schätzen
+  if (P.on && (!H.length || now - H[H.length - 1][0] > 1000)) { H.push([now, P.frac]); if (H.length > 20) H.shift(); }
+  const o = H[0], eta = P.on && o && now - o[0] > 3000 && P.frac > o[1] ? Math.round((now - o[0]) / 1000 * (1 - P.frac) / (P.frac - o[1])) : null;
+  const cur = P.on && P.curTot ? ` · Datei ${fmtKB(P.cur)} / ${fmtKB(P.curTot)}` : '';
+  return { a: `${Math.floor(P.frac * 100)} %`, b: `${fmtKB(P.bytes)} übertragen · ${fmtKB(rate)}/s` + (eta != null ? ` · noch ca. ${eta < 60 ? eta + ' s' : Math.ceil(eta / 60) + ' min'}` : ''),
+    c: P.on ? `${P.step}${cur} · ${P.imgs} Bilder` : `${P.imgs} Bilder in ${Math.round(s)} s` };
+}
+function impHTML() {
+  if (!IMPP.on && !IMPP.t0) return '';
+  const t = impText(IMPP);
+  return `<div class="impbox ${IMPP.on ? 'on' : 'done'}"><div class="impbar"><i style="width:${(IMPP.frac * 100).toFixed(1)}%"></i><b class="impa">${t.a}</b></div><div class="impb">${t.b}</div><div class="impc">${t.c}</div></div>`;
+}
+let impRaf = 0;
+impTick = P => { if (impRaf) return; impRaf = requestAnimationFrame(() => { impRaf = 0; const box = document.querySelector('.impbox');
+  if (!box) { if (GAME.ui.panel === 'menu') render(); return; }
+  const t = impText(P); box.className = 'impbox ' + (P.on ? 'on' : 'done'); box.querySelector('.impbar i').style.width = (P.frac * 100).toFixed(1) + '%';
+  box.querySelector('.impa').textContent = t.a; box.querySelector('.impb').textContent = t.b; box.querySelector('.impc').textContent = t.c; }); };
 async function doImport(buf) {
   const u = GAME.ui; const st = m => { u.importMsg = m; if (u.panel === 'menu') { const s = document.querySelector('.panel .status'); if (s) s.textContent = m; } };
+  if (u.panel === 'menu') render(); // Balken einblenden, Knopf sperren
   try { await runImport(st, buf); } catch (e) { st('Fehler: ' + e.message); console.error(e); }
   render();
 }
