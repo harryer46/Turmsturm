@@ -419,14 +419,16 @@ function attack(S, p, t, hits, ctx, aoe) {
   if (!s && ctx.basic === 'str') bonus += relicPas(p, 'strikeBonus') + (b.powers.some(id => C(id).pw.starterBonus) ? 1 : 0);
   if (!s && ctx.zeroCost) bonus += relicPas(p, 'zeroAttackBonus');
   if (!s) bonus += hook('attackBonus', S, p, ctx, t) || 0;
+  let tot = 0, why = '';
   for (const h of hits) {
     if (t.hp <= 0 || t.gone) break;
     // Regel: Schwäche −1 je Treffer, Verwundbar verdoppelt (Stärke zuerst). Schwach gegen Verwundbar: beides entfällt.
     const w = !s && b.weak > 0, v = t.vuln > 0; let d = h + bonus;
-    if (w && !v) d -= 1; else if (v && !w) d *= 2;
-    d = Math.max(0, d);
+    if (w && !v) { d -= 1; if (d <= 0) why = 'weak'; } else if (v && !w) d *= 2;
+    d = Math.max(0, d); tot += d;
     damageEnemy(S, p, t, d, true);
   }
+  if (tot === 0 && hits.length) evPush(S, { t: 'nodmg', uid: t.uid, pid: p.id, why: why || 'zero' }); // sichtbar machen, warum nichts passiert
   if (!s) hook('afterAttack', S, p, t, ctx);
   if (t.vuln) t.vuln--;
   if (!aoe) consumeAttackTokens(p, ctx);

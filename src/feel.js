@@ -161,6 +161,8 @@ function fxEvents() {
         document.body.classList.remove('hurt', 'blocked'); void document.body.offsetWidth; document.body.classList.add('hurt'); setTimeout(() => document.body.classList.remove('hurt'), 650); }
       else if (e.blk) { vib(25); document.body.classList.remove('hurt', 'blocked'); void document.body.offsetWidth; document.body.classList.add('blocked'); setTimeout(() => document.body.classList.remove('blocked'), 650); fxClass('cB', 'pulse', 500); }
     }, 520);
+    if (e.t === 'roll' && (e.pid === GAME.me || e.pid === '*')) fxDieRoll(e.d, e.pid === '*' ? 'Gruppe würfelt' : 'Ereigniswurf');
+    if (e.t === 'nodmg') fxq(() => { fxFloat('e' + e.uid, e.why === 'weak' ? '0 · Schwach' : '0', 'miss', e.why === 'weak' && IMG.T_weak); sfx('deny'); }, 450);
     if (e.t === 'undo') sfx('undo');
   });
 }
@@ -223,7 +225,9 @@ function fxDieRoll(n, banner) {
     setTimeout(() => { vib(20); wrap.classList.add('landed'); }, 1100 * FXS());
     // danach in die Kopfzeile fliegen
     setTimeout(() => {
-      const t = document.querySelector('#app [data-k="die"]'); const r = t ? t.getBoundingClientRect() : { left: 20, top: 10, width: 28, height: 28 };
+      const t = document.querySelector('#app [data-k="die"]');
+      if (!t) { wrap.animate([{ opacity: 1, transform: 'translate(-50%,-50%) scale(1)' }, { opacity: 0, transform: 'translate(-50%,-50%) scale(.6)' }], { duration: 420 * FXS(), fill: 'forwards' }); setTimeout(() => wrap.remove(), 430 * FXS()); return; } // kein Kampfwürfel: an Ort und Stelle ausblenden
+      const r = t.getBoundingClientRect();
       const dx = r.left + r.width / 2 - W / 2, dy = r.top + r.height / 2 - H / 2, sc = r.width / S;
       wrap.animate([{ transform: 'translate(-50%,-50%) scale(1)' }, { transform: `translate(calc(-50% + ${dx}px), calc(-50% + ${dy}px)) scale(${sc})`, opacity: .9 }], { duration: 480 * FXS(), easing: 'cubic-bezier(.6,0,.4,1)', fill: 'forwards' });
       setTimeout(() => { wrap.remove(); const t2 = document.querySelector('#app [data-k="die"]'); if (t2) { t2.style.visibility = ''; t2.classList.remove('roll'); void t2.getBoundingClientRect(); t2.classList.add('got'); setTimeout(() => t2.classList.remove('got'), 500); } }, 480 * FXS());

@@ -125,8 +125,8 @@ function applyOOC(S, p, e) {
     case 'removeStarter': { const j = p.deck.findIndex(id => CARDS[id].basic === e.kind); if (j >= 0) p.deck.splice(j, 1); break; }
     case 'removeStarterDef': for (let i = 0; i < n; i++) { const j = p.deck.findIndex(id => CARDS[id].basic === 'def'); if (j >= 0) p.deck.splice(j, 1); } break;
     case 'transform': for (let i = 0; i < n; i++) p.tasks.push({ k: 'pickDeck', why: e.upgrade ? 'transformUp' : 'transform', title: 'Karte verwandeln' }); break;
-    case 'rollEach': { const d = 1 + Math.floor(rnd(S) * 6); log(S, `${p.name} würfelt ${d}.`); applyAll(S, p, (e.r || {})[d]); break; }
-    case 'partyDie': { if (p !== S.players[0]) break; const d = 1 + Math.floor(rnd(S) * 6); log(S, `Gruppe würfelt ${d}.`); applyAll(S, p, (e.r || {})[d]); break; }
+    case 'rollEach': { const d = 1 + Math.floor(rnd(S) * 6); log(S, `${p.name} würfelt ${d}.`); evPush(S, { t: 'roll', pid: p.id, d }); applyAll(S, p, (e.r || {})[d]); break; }
+    case 'partyDie': { if (p !== S.players[0]) break; const d = 1 + Math.floor(rnd(S) * 6); log(S, `Gruppe würfelt ${d}.`); evPush(S, { t: 'roll', pid: '*', d }); applyAll(S, p, (e.r || {})[d]); break; }
     case 'fight': S.pendingFight = e.n; break;
   }
 }

@@ -954,13 +954,23 @@ function fxRemove(id) { // Karte kommt aus dem Deck hervor, wird kurz gezeigt un
 }
 
 /* ---------- Aufdecken: Karten drehen sich von der Rückseite auf ---------- */
-function fxReveal() {
+function fxReveal() { // Karten/Monster/Belohnungen drehen sich auf – auch über Neuzeichnen hinweg ohne Abbruch
   if (IMG.CARDBACK && FX.back !== IMG.CARDBACK) { FX.back = IMG.CARDBACK; document.documentElement.style.setProperty('--cardback', `url("${IMG.CARDBACK}")`); }
-  if (FX.reduce) return; FX.rv = FX.rv || new Set();
+  if (FX.reduce) return; if (!(FX.rv instanceof Map)) FX.rv = new Map();
   const t = me() && me().tasks && me().tasks[0], tk = t ? (t.k || '') + JSON.stringify(t.opts || t.src || '') : GAME.S && GAME.S.phase;
-  const els = document.querySelectorAll('#app .cslide .card, #app .ncard, #app .evimg, #app .prompt .choose .card, #app .buy .card, #app .buy .relic, #app .buy .potion');
-  const todo = []; els.forEach((el, i) => { const key = tk + '|' + i + '|' + (el.dataset.id || ''); if (FX.rv.has(key)) return; FX.rv.add(key); todo.push(el); el.classList.add('pre'); });
-  if (todo.length) fxqLater(() => todo.forEach((el, k) => { el.classList.remove('pre');
-    el.style.animationDelay = (k * 160) + 'ms'; const c = el.tagName === 'IMG' ? 'reveal-img' : 'reveal'; el.classList.add(c); setTimeout(() => sfx('flip'), k * 160 + 250); el.addEventListener('animationend', () => el.classList.remove(c), { once: true }); }), todo.length * 160 + 600);
-  if (FX.rv.size > 400) FX.rv = new Set([...FX.rv].slice(-200));
+  const els = [...document.querySelectorAll('#app .pickgrid .card, #app .ncard, #app .evimg, #app .prompt .choose .card, #app .choose .card, #app .choose .relic, #app .choose .potion, #app .buy .card, #app .buy .relic, #app .buy .potion, #app .cfield .enemy')];
+  const keyOf = (el, i) => tk + '|' + (el.dataset.k && /^e\d/.test(el.dataset.k) ? el.dataset.k : i + '|' + (el.dataset.id || ''));
+  const now = performance.now(), DUR = 700, fresh = [], freshEn = [];
+  const apply = (el, r, at) => { const left = r.start + r.delay - at; if (left + DUR <= 0) return; const c = el.tagName === 'IMG' ? 'reveal-img' : 'reveal';
+    el.classList.remove('pre'); el.style.animationDelay = left + 'ms'; el.classList.add(c); el.addEventListener('animationend', () => { el.classList.remove(c); el.style.animationDelay = ''; }, { once: true }); };
+  els.forEach((el, i) => { const k = keyOf(el, i), r = FX.rv.get(k);
+    if (!r) { const rec = { start: null, delay: 0 }; FX.rv.set(k, rec); if (el.classList.contains('enemy')) freshEn.push([k, rec]); else { fresh.push([k, rec]); el.classList.add('pre'); } }
+    else if (r.start == null) el.classList.add('pre'); // wartet noch in der Animations-Warteschlange
+    else apply(el, r, now); });
+  const run = list => { const at = performance.now(); list.forEach(([k, r], j) => { r.start = at; r.delay = j * 150; setTimeout(() => sfx('flip'), r.delay + 220); });
+    [...document.querySelectorAll('#app .pickgrid .card, #app .ncard, #app .evimg, #app .prompt .choose .card, #app .choose .card, #app .choose .relic, #app .choose .potion, #app .buy .card, #app .buy .relic, #app .buy .potion, #app .cfield .enemy')]
+      .forEach((el, i) => { const r = FX.rv.get(keyOf(el, i)); if (r && list.some(x => x[1] === r)) apply(el, r, at); }); };
+  if (freshEn.length) run(freshEn); // Monster sofort, nicht hinter dem Würfel
+  if (fresh.length) fxqLater(() => run(fresh), fresh.length * 150 + 600);
+  if (FX.rv.size > 400) FX.rv = new Map([...FX.rv].slice(-200));
 }
