@@ -248,6 +248,7 @@ const SUMMON = {
   grem: ['10_00', '10_01', '10_02', '10_05'], sentryA: ['10_12'], sentryB: ['10_13'],
   large: ['10_23', '10_24', '10_25', '10_26'], orb: ['10_35'],
 };
+const ACT_POOLS = {}; function actPool(S) { return ACT_POOLS[S.act] || ACT1; } // Akt ohne eigene Gegner: vorerst Akt 1
 const ACT1 = {
   first: ['74_00', '74_01', '74_02', '74_03'],
   enc: ['76_00', '76_01', '76_02', '76_03', '76_04', '76_05', '76_06', '76_07', '76_08', '76_09', '76_10', '76_11'],

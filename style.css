@@ -764,3 +764,7 @@ body.blocked::after{content:'';position:fixed;inset:0;pointer-events:none;z-inde
 /* Aktive Kräfte liegen über dem Tableau aus */
 .pwrow{display:flex;flex-wrap:wrap;gap:4px;padding:2px 2px 4px;justify-content:flex-start}
 .pwrow .card{width:calc(var(--coin) * 2.6);max-width:none;flex:0 0 auto;box-shadow:0 3px 8px rgba(0,0,0,.6);cursor:zoom-in}
+.fxact{position:fixed;inset:0;z-index:130;display:flex;flex-direction:column;align-items:center;justify-content:center;background:radial-gradient(ellipse at center,rgba(20,12,8,.85),rgba(0,0,0,.6));pointer-events:none;animation:fxActIn 2.4s ease forwards}
+.fxact b{font-family:Georgia,serif;font-size:56px;color:#f0c867;text-shadow:0 0 18px rgba(240,200,103,.6),0 3px 0 #000;letter-spacing:.08em}
+.fxact small{color:#e8dcc0;margin-top:6px;font-size:14px}
+@keyframes fxActIn{0%{opacity:0;transform:scale(1.15)}15%{opacity:1;transform:scale(1)}80%{opacity:1}100%{opacity:0}}

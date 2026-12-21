@@ -15,7 +15,7 @@ const ASC_DESC = [
   'Zusätzliche, gemeinere Ereigniskarten kommen in den Ereignisstapel.',
   'Jeder Held kann nur 2 statt 3 Tränke tragen.',
   'Jeder Held beginnt mit einer Fluchkarte im Deck.',
-  'Nach einem Boss heilt man nur 4 LP. (Greift erst ab Akt 2 – Turmsturm hat bisher nur Akt 1.)',
+  'Zu Beginn von Akt 2 und 3 heilt man nur 4 LP statt voll.',
   'Normale Kämpfe ziehen aus einem härteren Begegnungsstapel.',
   'Karte entfernen im Laden kostet 4 statt 3 Gold.',
   'Jeder Held startet mit 1 LP unter seinem Maximum.',
@@ -39,7 +39,7 @@ function backTo(S, key, ids) { S.piles = S.piles || {}; (S.piles[key] = S.piles[
 /* ---------- Spielplan (vorerst generiert; Original-Plan folgt) ---------- */
 function makeActMap(S) {
   // Fester Akt-1-Plan wie auf der Brett-Tafel; leere Kreise bekommen Plättchen aus schwarzem/weißem Beutel
-  const B = MAP_BOARD_1, bags = { dark: shuffle(S, B.bags.dark.slice()), light: shuffle(S, B.bags.light.slice()) };
+  const B = MAP_BOARDS[S.act] || MAP_BOARD_1, bags = { dark: shuffle(S, B.bags.dark.slice()), light: shuffle(S, B.bags.light.slice()) };
   const nodes = B.nodes.map(n => ({ id: n.id, x: n.x, y: n.y, slot: n.slot, token: n.slot === 'dark' || n.slot === 'light',
     type: n.slot === 'dark' || n.slot === 'light' ? bags[n.slot].pop() : n.slot, next: [] }));
   const byId = Object.fromEntries(nodes.map(n => [n.id, n]));
@@ -52,7 +52,7 @@ function makeActMap(S) {
   const elites = nodes.filter(n => n.type === 'elite'); if (elites.length) pick(S, elites).burning = true;
   nodes.push({ id: 'boss', f: F, x: B.boss[0], y: B.boss[1], type: 'boss', next: [] });
   B.top.forEach(id => byId[id].next = ['boss']);
-  return { nodes, pos: null, path: [], floors: F, board: 1 };
+  return { nodes, pos: null, path: [], floors: F, board: MAP_BOARDS[S.act] ? S.act : 1 };
 }
 function mapNext(S) { const m = S.mapA; if (!m.pos) return m.nodes.filter(n => n.f === 0).map(n => n.id); const cur = m.nodes.find(n => n.id === m.pos); return cur ? cur.next : []; }
 
@@ -143,7 +143,7 @@ function enterRoom(S, node) {
   const m = S.mapA; m.pos = node.id; (m.path = m.path || []).push(node.id); S.roomCount = (S.roomCount || 0) + 1;
   S.treasureSkip = 0; S.players.forEach(p => { p.tasks = []; p.ready = false; p.restNothing = false; (p.relics || []).forEach(r => r.roomUsed = false); });
   const t = node.type;
-  if (t === 'enc' || t === 'elite' || t === 'boss') { S.burning = !!node.burning; return startCombat(S, t === 'enc' && !S.firstDone ? 'first' : t); }
+  if (t === 'enc' || t === 'elite' || t === 'boss') { S.burning = !!node.burning; return startCombat(S, t === 'enc' && !S.firstDone && S.act === 1 ? 'first' : t); }
   if (t === 'rest') { S.players.forEach(p => p.tasks.push({ k: 'rest' })); S.phase = 'tasks'; S.after = 'map'; return; }
   if (t === 'treasure') { S.players.forEach(p => p.tasks.push({ k: 'pickRelic', opts: drawFrom(S, 'relic', RELIC_POOL, 1), back: 'relic', treasure: 1 })); S.phase = 'tasks'; S.after = 'map'; return; }
   if (t === 'shop') return openShop(S);
@@ -158,7 +158,7 @@ function relicPrice(S, i, id) { return Math.max(0, (RELICS[id].p || 6) - (i === 
 function openEvent(S) {
   let id;
   for (let g = 0; g < 6; g++) {
-    const pool = EVENT_DECKS[S.act].concat(S.asc >= 3 ? EVENT_ASC[S.act] : []);
+    let pool = (EVENT_DECKS[S.act] || []).concat(S.asc >= 3 ? EVENT_ASC[S.act] || [] : []); if (!pool.length) pool = EVENT_DECKS[1]; // Akt ohne eigene Ereignisse: vorerst Akt 1
     id = drawFrom(S, 'ev' + S.act, pool, 1)[0];
     if (!(EVENTS[id].firstRedraw && !S.eventSeen)) break;
   }
@@ -242,12 +242,24 @@ function shopAct(S, p, t, a) {
   if (a.t === 'buyPotion') { const i = S.shop.potions.indexOf(a.id); if (i >= 0 && p.gold >= POTIONS[a.id].p && p.potions.length < potionMax(S, p)) { p.gold -= POTIONS[a.id].p; S.shop.potions[i] = null; p.potions.push(a.id); } }
   if (a.t === 'remove' && !t.removed && p.gold >= remove) { const j = a.j; if (p.deck[j] != null && removeCardAt(S, p, j)) { p.gold -= remove; t.removed = true; } }
 }
+/* Aktwechsel (Regel „Setup for Acts II & III“): neue Akt-Stapel und Plan, alle heilen voll, Belohnungsstapel neu mischen */
+function nextAct(S) {
+  S.act++; S.bossId = null; S.mapA = makeActMap(S); S.floor = 0;
+  S.players.forEach(p => {
+    const cd = CHARS[p.ch];
+    p.hp = S.asc >= 6 ? Math.min(p.maxHp, p.hp + 4) : p.maxHp; // A6: statt voller Heilung nur +4
+    p.rewardPile = shuffle(S, cd.reward.slice()); // inkl. übersprungener Karten, seltene bleiben
+  });
+  evPush(S, { t: 'act', act: S.act });
+  log(S, `Akt ${S.act} beginnt.`); S.phase = 'map';
+}
 /* Nach allen Aufgaben weiter */
 function tasksDone(S) {
   if (S.phase !== 'tasks' || !S.players.every(p => !p.tasks.length)) return;
   if (S.pendingFight) { const k = S.pendingFight; S.pendingFight = null; return startCombat(S, k); }
   if (S.after === 'actEnd') {
-    S.phase = 'win'; log(S, 'Akt 1 geschafft!'); return;
+    if (S.act < 3) return nextAct(S);
+    S.phase = 'win'; log(S, 'Akt 3 geschafft – der Turm ist bezwungen!'); return;
   }
   S.phase = 'map';
 }

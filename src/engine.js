@@ -60,13 +60,13 @@ function startCombat(S, kind) {
   const n = S.players.length;
   const cb = S.combat = { kind, round: 0, die: 1, enemies: [], next: [], over: false };
   if (kind === 'first') S.firstDone = true;
-  if (kind === 'boss') { const id = S.bossId || (S.bossId = pick(S, S.asc >= 10 ? ACT1.bossA10 : ACT1.boss)); cb.enemies.push(mkEnemy(S, id, 0, true)); }
+  if (kind === 'boss') { const A = actPool(S), id = S.bossId || (S.bossId = pick(S, S.asc >= 10 && A.bossA10 ? A.bossA10 : A.boss)); cb.enemies.push(mkEnemy(S, id, 0, true)); }
   else if (kind === 'elite') {
-    const id = drawFrom(S, 'elite', S.asc >= 12 ? ACT1.eliteA12 : S.asc >= 1 ? ACT1.eliteA1 : ACT1.elite, 1)[0];
+    const A = actPool(S), id = drawFrom(S, 'elite' + S.act, S.asc >= 12 && A.eliteA12 ? A.eliteA12 : S.asc >= 1 && A.eliteA1 ? A.eliteA1 : A.elite, 1)[0];
     if (EN[id].perRow) for (let r = 0; r < n; r++) { cb.enemies.push(mkEnemy(S, id, r)); (EN[id].summon || []).forEach(s => summonInto(S, s, r)); }
     else cb.enemies.push(mkEnemy(S, id, 0, true));
   } else {
-    const deck = kind === 'first' ? shuffle(S, ACT1.first.slice()) : drawFrom(S, 'enc', S.asc >= 7 ? ACT1.encA7 : ACT1.enc, n);
+    const A = actPool(S), deck = kind === 'first' ? shuffle(S, ACT1.first.slice()) : drawFrom(S, 'enc' + S.act, S.asc >= 7 && A.encA7 ? A.encA7 : A.enc, n);
     for (let r = 0; r < n; r++) { const id = deck[r % deck.length]; cb.enemies.push(mkEnemy(S, id, r)); (EN[id].summon || []).forEach(s => summonInto(S, s, r)); }
   }
   S.players.forEach((p, i) => {

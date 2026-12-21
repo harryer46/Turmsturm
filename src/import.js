@@ -177,7 +177,7 @@ async function importMod(status, mod, M) {
       const tw = Math.min(maxW, img.width), th = Math.round(tw * img.height / img.width); const cv = document.createElement('canvas'); cv.width = tw; cv.height = th;
       cv.getContext('2d').drawImage(img, 0, 0, tw, th); const blob = await new Promise(res => cv.toBlob(res, type || 'image/jpeg', 0.86)); if (blob) await idbPut(key, blob); cv.width = cv.height = 0; if (img.close) img.close(); } catch (e) { console.warn('Bild', key, e); } };
     status('Lade Spielplan …');
-    const plan = byG[MAP_GUIDS[1]]; if (plan && plan.CustomImage) await save(plan.CustomImage.ImageURL, 'MAP1', 1200);
+    for (const a of [1, 2, 3]) { const plan = byG[MAP_GUIDS[a]]; if (plan && plan.CustomImage) await save(plan.CustomImage.ImageURL, 'MAP' + a, 1200); }
     { const hb = byG['edb7f9']; if (hb && hb.CustomImage) await save(hb.CustomImage.ImageURL, 'HPBOARD', 400); } // HP-Tafel (Zehner/Einer)
     for (const t in MAP_TOKEN_GUIDS) { const o = byG[MAP_TOKEN_GUIDS[t]]; if (o && o.CustomImage) await save(o.CustomImage.ImageURL, 'MT_' + t, 128, 'image/png'); }
     const back = Object.entries(backs).sort((a, b) => b[1] - a[1])[0]; if (back) await save(back[0], 'CARDBACK', 300);

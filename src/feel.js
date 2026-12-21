@@ -162,6 +162,7 @@ function fxEvents() {
       else if (e.blk) { vib(25); document.body.classList.remove('hurt', 'blocked'); void document.body.offsetWidth; document.body.classList.add('blocked'); setTimeout(() => document.body.classList.remove('blocked'), 650); fxClass('cB', 'pulse', 500); }
     }, 520);
     if (e.t === 'roll' && (e.pid === GAME.me || e.pid === '*')) fxDieRoll(e.d, e.pid === '*' ? 'Gruppe würfelt' : 'Ereigniswurf');
+    if (e.t === 'act') fxq(() => { const g = document.createElement('div'); g.className = 'fxact'; g.innerHTML = `<b>Akt ${['', 'I', 'II', 'III', 'IV'][e.act] || e.act}</b><small>Alle heilen · neuer Plan</small>`; document.body.appendChild(g); sfx('win'); setTimeout(() => g.remove(), 2400); }, 1800);
     if (e.t === 'nodmg') fxq(() => { fxFloat('e' + e.uid, e.why === 'weak' ? '0 · Schwach' : '0', 'miss', e.why === 'weak' && IMG.T_weak); sfx('deny'); }, 450);
     if (e.t === 'undo') sfx('undo');
   });

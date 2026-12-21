@@ -252,7 +252,7 @@ const BOOT_SVG = `<svg viewBox="0 0 64 64" aria-label="Standort"><defs><linearGr
 const MAP_ICON = { enc: '👹', elite: '😈', rest: '🔥', boss: '👑', event: '❓', shop: '💰', treasure: '🎁' };
 function viewMap() {
   const S = GAME.S, m = S.mapA; if (!m.board) return viewMapOld();
-  const nx = mapNext(S), bimg = IMG.MAP1, path = m.path || [];
+  const MB = MAP_BOARDS[m.board || 1] || MAP_BOARD_1, nx = mapNext(S), bimg = IMG['MAP' + (m.board || 1)], path = m.path || [];
   const byId = Object.fromEntries(m.nodes.map(n => [n.id, n]));
   // ohne Brett-Bild: Wege selbst zeichnen; mit Bild sind sie aufgedruckt – nur der gegangene Weg leuchtet
   const seg = (a, b, cls) => `<line x1="${a.x * 100}" y1="${a.y * 100}" x2="${b.x * 100}" y2="${b.y * 100}" class="${cls}"/>`;
@@ -264,11 +264,11 @@ function viewMap() {
     const face = tok ? (ti && n.type !== 'boss' ? `<img src="${ti}" alt="">` : `<span class="mic">${MAP_ICON[n.type]}</span>`) : '';
     return `<button class="mn ${tok ? 'tok' : 'printed'} ${can ? 'can' : ''} ${cur ? 'cur' : ''} ${done ? 'done' : ''} ${n.burning ? 'burn' : ''} t-${n.type}" style="left:${n.x * 100}%;top:${n.y * 100}%" ${can ? `data-a="node" data-v="${n.id}"` : 'disabled'} aria-label="${NODE[n.type][1]}" data-k="mn${n.id}">${face}</button>`;
   }).join('');
-  const st0 = MAP_BOARD_1.nodes.find(n => n.id === MAP_BOARD_1.start), at = m.pos ? byId[m.pos] : { x: st0.x, y: st0.y + 0.045 };
+  const st0 = MB.nodes.find(n => n.id === MB.start), at = m.pos ? byId[m.pos] : { x: st0.x, y: st0.y + 0.045 };
   const pawns = `<div class="pawns boot" style="left:${at.x * 100}%;top:${at.y * 100}%">${BOOT_SVG}</div>`;
   const keys = S.keys || {};
   return `${topBar()}<main class="map ${SET.mapUp ? 'upright' : ''}">
-  <div class="mapscroll" id="mapscroll"><div class="mrot"><div class="mboard ${bimg ? 'img' : 'drawn'}" style="aspect-ratio:${1 / MAP_BOARD_1.ratio}">${bimg ? `<img class="mbg" src="${bimg}" alt="">` : ''}
+  <div class="mapscroll" id="mapscroll"><div class="mrot"><div class="mboard ${bimg ? 'img' : 'drawn'}" style="aspect-ratio:${1 / MB.ratio}">${bimg ? `<img class="mbg" src="${bimg}" alt="">` : ''}
     <svg viewBox="0 0 100 100" preserveAspectRatio="none">${lines}${walked}</svg>${nodes}${pawns}</div></div></div>
   <aside class="mside"><div class="party">${partyChips()}</div><div class="mapinfo">${keyTokens(keys)}</div>${me() ? tableauOf(me(), 'mini') : ''}
   ${bimg ? '' : '<p class="hint">Spielplan-Bild fehlt – im Menü ☰ „Bilder importieren“ erneut ausführen.</p>'}
@@ -487,7 +487,7 @@ function ascUnlock(S) { // gibt die neu freigeschaltete Stufe zurück (oder 0)
 function viewEnd() {
   const S = GAME.S; const win = S.phase === 'win';
   const unl = win ? ascUnlock(S) : 0; if (unl) viewEnd.unl = unl;
-  return `${topBar()}<main class="start"><h1>${win ? '🏆 Akt 1 geschafft!' : '💀 Gefallen'}</h1><p>Räume: ${S.roomCount || 0} · Ascension ${S.asc}</p>${win && viewEnd.unl ? `<p class="ascnew">🔓 Ascension ${viewEnd.unl} freigeschaltet!</p>` : win && (S.act || 1) < FINAL_ACT ? `<p><small>Neue Ascension-Stufen gibt es für den Sieg über den Akt-3-Boss.</small></p>` : ''}<div class="party">${partyChips()}</div>
+  return `${topBar()}<main class="start"><h1>${win ? '🏆 Der Turm ist bezwungen!' : '💀 Gefallen'}</h1>${!win ? `<p>Akt ${S.act || 1}</p>` : ''}<p>Räume: ${S.roomCount || 0} · Ascension ${S.asc}</p>${win && viewEnd.unl ? `<p class="ascnew">🔓 Ascension ${viewEnd.unl} freigeschaltet!</p>` : win && (S.act || 1) < FINAL_ACT ? `<p><small>Neue Ascension-Stufen gibt es für den Sieg über den Akt-3-Boss.</small></p>` : ''}<div class="party">${partyChips()}</div>
   ${GAME.mode !== 'guest' ? '<button class="big" data-a="again">Neue Runde</button>' : ''}<button data-a="leave">Hauptmenü</button></main>`;
 }
 function viewOverlay() {
