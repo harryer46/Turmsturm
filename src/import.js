@@ -27,6 +27,36 @@ async function idbAll() {
 }
 async function idbPut(key, blob) { const db = await idb(); return new Promise((res, rej) => { const tx = db.transaction('img', 'readwrite'); tx.objectStore('img').put(blob, key); tx.oncomplete = res; tx.onerror = () => rej(tx.error); }); }
 async function idbClear() { const db = await idb(); return new Promise(res => { const tx = db.transaction('img', 'readwrite'); tx.objectStore('img').clear(); tx.oncomplete = res; }); }
+/* Marker gleich groß machen: Hintergrund vom Rand her freistellen, auf den Inhalt zuschneiden, quadratisch zentrieren */
+async function trimToken(img, size) {
+  const w = img.width, h = img.height, cv = document.createElement('canvas'); cv.width = w; cv.height = h;
+  const g = cv.getContext('2d', { willReadFrequently: true }); g.drawImage(img, 0, 0); const D = g.getImageData(0, 0, w, h), d = D.data;
+  const at = (x, y) => (y * w + x) * 4, cs = [at(1, 1), at(w - 2, 1), at(1, h - 2), at(w - 2, h - 2)];
+  if (cs.some(i => d[i + 3] > 200)) { // deckender Hintergrund → vom Rand aus flächig entfernen
+    const c = cs.find(i => d[i + 3] > 200), br = d[c], bg = d[c + 1], bb = d[c + 2], TOL = 54, seen = new Uint8Array(w * h), q = [];
+    const near = p => Math.abs(d[p * 4] - br) + Math.abs(d[p * 4 + 1] - bg) + Math.abs(d[p * 4 + 2] - bb) < TOL;
+    for (let x = 0; x < w; x++) q.push(x, (h - 1) * w + x); for (let y = 0; y < h; y++) q.push(y * w, y * w + w - 1);
+    while (q.length) { const p = q.pop(); if (seen[p] || !near(p)) continue; seen[p] = 1; d[p * 4 + 3] = 0; const x = p % w;
+      if (x > 0) q.push(p - 1); if (x < w - 1) q.push(p + 1); if (p >= w) q.push(p - w); if (p < w * (h - 1)) q.push(p + w); }
+    for (let p = 0; p < w * h; p++) if (!seen[p] && d[p * 4 + 3]) { const x = p % w; // Kante weich
+      if ((x > 0 && seen[p - 1]) || (x < w - 1 && seen[p + 1]) || (p >= w && seen[p - w]) || (p < w * (h - 1) && seen[p + w])) d[p * 4 + 3] = d[p * 4 + 3] >> 1; }
+    g.putImageData(D, 0, 0);
+  }
+  let x0 = w, y0 = h, x1 = -1, y1 = -1;
+  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) if (d[at(x, y) + 3] > 40) { if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y; }
+  if (x1 < 0) return null;
+  const bw = x1 - x0 + 1, bh = y1 - y0 + 1, side = Math.max(bw, bh), o = document.createElement('canvas'); o.width = o.height = size || 160;
+  const k = o.width / side; o.getContext('2d').drawImage(cv, x0, y0, bw, bh, (side - bw) / 2 * k, (side - bh) / 2 * k, bw * k, bh * k);
+  return new Promise(res => o.toBlob(res, 'image/png'));
+}
+async function retrimStoredTokens() { // einmalig: bereits importierte Marker nachbearbeiten
+  if (localStorage.getItem('ts_toktrim') === '1') return;
+  try { const all = await idbAll(); let n = 0;
+    for (const k in all) { if (!/^T_/.test(k)) continue; const img = await loadImage(all[k]); const b = await trimToken(img); if (img.close) img.close();
+      if (b) { await idbPut(k, b); if (IMG[k]) URL.revokeObjectURL(IMG[k]); IMG[k] = URL.createObjectURL(b); n++; } }
+    localStorage.setItem('ts_toktrim', '1'); return n;
+  } catch (e) { console.warn('Marker', e); }
+}
 async function loadStoredImages() {
   try { const all = await idbAll(); for (const k in all) { if (IMG[k]) URL.revokeObjectURL(IMG[k]); IMG[k] = URL.createObjectURL(all[k]); } } catch (e) { console.warn('Bilder nicht ladbar', e); }
   return Object.keys(IMG).length;
@@ -189,10 +219,8 @@ async function importMod(status, mod, M) {
       : { poison: '57febf', poison5: '554af4', poison10: 'b1b715', shiv: 'b761a9' };
   { const byG = {}; (function walk(list) { for (const o of list || []) { if (o.GUID) byG[o.GUID] = o; walk(o.ContainedObjects); } })(mod.ObjectStates);
     for (const k in TOKENS) { const o = byG[TOKENS[k]]; const u = o && o.CustomImage && o.CustomImage.ImageURL; impStep(part + ': Marker', 0.15); if (!u) continue;
-      try { const r = await fetchP(cdnUrl(u)); if (!r.ok) continue; const img = await loadImage(await r.blob()); const tw = Math.min(160, img.width), th = Math.round(tw * img.height / img.width);
-        const cv = document.createElement('canvas'); cv.width = tw; cv.height = th; const g = cv.getContext('2d'); g.drawImage(img, 0, 0, tw, th);
-        if (/^poison/.test(k)) roundCut(g, tw, th); // Gift-Marker haben einen grauen Bildhintergrund → rund ausschneiden
-        const blob = await new Promise(res => cv.toBlob(res, 'image/png')); if (blob) { await idbPut('T_' + k, blob); IMPP.imgs++; } } catch (e) { } } }
+      try { const r = await fetchP(cdnUrl(u)); if (!r.ok) continue; const img = await loadImage(await r.blob());
+        /* Hintergrund weg, Inhalt füllt das Bild → alle Marker gleich groß */ const blob = await trimToken(img); if (img.close) img.close(); if (blob) { await idbPut('T_' + k, blob); IMPP.imgs++; } } catch (e) { } } }
   }
   // Akt-Plan, Plättchen der Kartenfelder und Kartenrückseite
   if (M.key === 'df') {
