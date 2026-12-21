@@ -30,6 +30,9 @@ async function netJoin(code, pw, asHost) {
   he.onMessage = (m, info) => {
     const id = info && info.peerId; if (!m) return;
     if (m.host && !NET.host) { NET.hostPeer = id; NET.status = 'verbunden'; NET.onChange(); return; }
+    if (NET.host && m.pid && GAME.S && GAME.S.phase !== 'lobby' && !GAME.S.players.some(x => x.id === m.pid)) { // laufendes Spiel: freien Platz mit gleichem Namen übernehmen
+      const nm = String(m.name || '').trim().toLowerCase(), seat = GAME.S.players.find(x => x.id !== GAME.me && !x.online && x.name.trim().toLowerCase() === nm);
+      if (seat) GAME.S = replacePid(GAME.S, seat.id, m.pid); }
     if (NET.host && m.pid) { PEER_PID[id] = m.pid; act(GAME.S, m.pid, { t: 'join', name: m.name, ch: m.ch }); const p = GAME.S.players.find(x => x.id === m.pid); if (p) { p.online = true; if (m.name) p.name = String(m.name).slice(0, 16); } NET.sendHello({ host: true }); netBroadcast(); }
   };
   ac.onMessage = (m, info) => { if (!NET.host || !m || !m.a) return; const pid = PEER_PID[info.peerId] || m.pid; if (pid !== m.pid) return; act(GAME.S, pid, m.a); GAME.changed(); };

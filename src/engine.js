@@ -21,6 +21,8 @@ function log(S, msg) { S.log.push(msg); if (S.log.length > 40) S.log.shift(); }
 function newGame(seed) {
   return { v: VERSION, rng: seed | 0, phase: 'lobby', players: [], act: 1, floor: 0, map: [], log: [], combat: null, uid: 1, stamp: 0, asc: 0, keys: {} };
 }
+function replacePid(S, from, to) { // Spieler-Kennung austauschen (Platz übernehmen: anderes Gerät, geladener Spielstand)
+  if (!from || !to || from === to) return S; return JSON.parse(JSON.stringify(S).split('"' + from + '"').join('"' + to + '"')); }
 function addPlayer(S, id, name, ch) {
   if (S.players.find(p => p.id === id)) return;
   if (S.players.length >= 4 || S.phase !== 'lobby') return;

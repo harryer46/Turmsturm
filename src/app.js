@@ -14,7 +14,7 @@ const GAME = {
     if (this.mode === 'guest') { NET.sendAct({ pid: this.me, a }); this.ui.sel = null; return; }
     act(this.S, this.me, a); this.ui.sel = null; this.changed();
   },
-  changed() { if (this.mode !== 'guest') { LS.set('ts_save', { S: this.S, mode: this.mode, code: NET.code, pw: NET.pw }); netBroadcast(); } this.render(); },
+  changed() { if (this.mode !== 'guest') { if (this.S && this.S.phase !== 'lobby') LS.set('ts_save', { S: this.S, mode: this.mode, code: NET.code, pw: NET.pw, at: Date.now() }); netBroadcast(); } this.render(); }, // Autosave nach jeder Aktion
   render() { render(); },
 };
 if (!GAME.me) { GAME.me = 'p' + Math.random().toString(36).slice(2, 10); LS.set('ts_pid', GAME.me); }
@@ -28,6 +28,31 @@ function startSolo() { GAME.mode = 'solo'; GAME.S = newGame((Math.random() * 2 *
 function startHost(pw) { GAME.mode = 'host'; GAME.S = newGame((Math.random() * 2 ** 31) | 0); act(GAME.S, GAME.me, { t: 'join', name: GAME.name || 'Host', ch: GAME.ch }); netJoin(newCode(), pw, true); GAME.changed(); }
 function startGuest(code, pw) { GAME.mode = 'guest'; GAME.S = null; netJoin(code.toUpperCase().trim(), pw, false); render(); }
 function resume() { const sv = LS.get('ts_save', null); if (!sv) return; GAME.S = sv.S; const m0 = GAME.S.mapA; if (m0 && !m0.board && !m0.pos && sv.mode !== 'guest') GAME.S.mapA = makeActMap(GAME.S); GAME.mode = sv.mode; if (sv.mode === 'host') netJoin(sv.code, sv.pw, true); render(); }
+/* ---------- Spielstand: herunterladen / laden ---------- */
+function saveInfo(sv) { if (!sv || !sv.S) return ''; const S = sv.S; const when = sv.at ? new Date(sv.at).toLocaleString('de-DE', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' }) : '';
+  return `Akt ${S.act || 1} · ${S.players.map(p => esc(p.name)).join(', ')}${S.asc ? ' · A' + S.asc : ''}${when ? ' · ' + when : ''}`; }
+function downloadSave() {
+  const sv = GAME.S && GAME.mode !== 'guest' && GAME.S.phase !== 'lobby' ? { S: GAME.S, mode: GAME.mode, pw: NET.pw, at: Date.now() } : LS.get('ts_save', null);
+  if (!sv || !sv.S) { GAME.ui.saveMsg = 'Kein Spielstand vorhanden.'; render(); return; }
+  const d = new Date(), pad = n => String(n).padStart(2, '0');
+  const blob = new Blob([JSON.stringify(Object.assign({ app: 'turmsturm', v: 1 }, sv))], { type: 'application/json' });
+  const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = `Turmsturm Spielstand ${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())} ${pad(d.getHours())}-${pad(d.getMinutes())}.json`;
+  document.body.appendChild(a); a.click(); setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 500); GAME.ui.saveMsg = 'Spielstand heruntergeladen.'; render();
+}
+async function loadSaveFile(file) {
+  try { const sv = JSON.parse(await file.text()); if (!sv || sv.app !== 'turmsturm' || !sv.S || !Array.isArray(sv.S.players) || !sv.S.players.length) throw new Error('Keine Turmsturm-Spielstand-Datei');
+    if (GAME.mode === 'host' || GAME.mode === 'guest') netLeave();
+    if (!sv.S.players.some(p => p.id === GAME.me)) { // dieses Gerät war nicht dabei: Platz wählen
+      if (sv.S.players.length === 1) sv.S = replacePid(sv.S, sv.S.players[0].id, GAME.me);
+      else { GAME.ui.seatFrom = sv; GAME.ui.panel = 'seat'; render(); return; } }
+    startFromSave(sv);
+  } catch (e) { GAME.ui.saveMsg = 'Laden fehlgeschlagen: ' + e.message; render(); }
+}
+function startFromSave(sv) {
+  const multi = sv.S.players.length > 1; sv.mode = multi ? 'host' : 'solo'; sv.code = multi ? newCode() : ''; sv.pw = sv.pw || '';
+  LS.set('ts_save', { S: sv.S, mode: sv.mode, code: sv.code, pw: sv.pw, at: Date.now() }); GAME.ui.panel = null; GAME.ui.seatFrom = null; GAME.ui.saveMsg = '';
+  resume(); if (multi) GAME.ui.saveMsg = 'Geladen – Mitspieler treten mit Raum-Code und demselben Namen wieder bei.';
+}
 function leaveGame() { netLeave(); GAME.S = null; GAME.mode = null; NET.code = ''; render(); }
 
 /* ---------- Bausteine ---------- */
@@ -211,7 +236,8 @@ function viewStart() {
       ${inkPath()}
       <label class="ink">Dein Name<input id="nm" maxlength="16" value="${esc(GAME.name)}" placeholder="Name"></label>
       <button class="cardbtn" data-a="solo">Allein spielen</button>
-      ${resume ? `<button class="inkbtn" data-a="resume">Letztes Spiel fortsetzen</button>` : ''}
+      ${resume ? `<button class="inkbtn" data-a="resume">Letztes Spiel fortsetzen</button><p class="saveinfo">${saveInfo(sv)}</p>` : ''}
+      <label class="inkbtn file">Spielstand laden<input type="file" id="savefile" accept=".json,application/json" hidden></label>${GAME.ui.saveMsg ? `<p class="hint">${esc(GAME.ui.saveMsg)}</p>` : ''}
     </section>
     <section class="sright">
     ${IN_ARTIFACT ? '<p class="hint">Testversion in Claude: nur Allein-Modus mit Platzhaltern. Multiplayer und Bild-Import funktionieren erst in der veröffentlichten Version (GitHub Pages).</p>' : `
@@ -548,6 +574,10 @@ function viewOverlay() {
     const list = p.cb ? Object.values(p.cb.cards) : p.deck;
     return `<div class="ov scroll" data-a="close"><h3>Dein Deck (${p.deck.length})</h3><div class="choose decklist">${p.deck.map(id => cardHTML(id)).join('')}</div>${p.cb && p.cb.powers.length ? `<h3>Aktive Kräfte</h3><div class="choose decklist">${p.cb.powers.map(id => cardHTML(id)).join('')}</div>` : ''}</div>`;
   }
+  if (u.panel === 'seat' && u.seatFrom) {
+    return `<div class="ov scroll"><div class="panel"><h3>Welcher Held bist du?</h3><p class="hint">Dieser Spielstand stammt von einem anderen Gerät. Wähle deinen Platz; die anderen übernehmen ihre Plätze beim Beitreten mit demselben Namen.</p>
+      <div class="seats">${u.seatFrom.S.players.map(q => `<button class="opt" data-a="seat" data-v="${esc(q.id)}">${heroIcon(q)} ${esc(q.name)} <small>· ${CHARS[q.ch].label}</small></button>`).join('')}</div><button data-a="close">Abbrechen</button></div></div>`;
+  }
   if (u.panel === 'menu') {
     const cfg = importCfg(); const net = LS.get('ts_net', {});
     return `<div class="ov scroll"><div class="panel"><h3>Menü</h3>
@@ -555,6 +585,8 @@ function viewOverlay() {
     ${IN_ARTIFACT ? '<p class="hint">Hier nicht verfügbar (Testversion in Claude).</p>' : ''}<button data-a="import" ${IN_ARTIFACT || IMPP.on ? 'disabled' : ''}>${IMPP.on ? 'Import läuft …' : 'Bilder importieren'}</button> <button data-a="importmiss" ${IN_ARTIFACT || IMPP.on ? 'disabled' : ''}>Nur fehlende nachladen</button> <label class="file">Mod-Datei wählen<input type="file" id="modfile" accept=".bson,.json"></label> <button data-a="clearimg">Bilder löschen</button>
     ${impHTML()}
     <p class="status">${esc(u.importMsg || (Object.keys(IMG).length ? Object.keys(IMG).length + ' Bilder gespeichert' : 'Keine Bilder – Platzhalter aktiv'))}</p>
+    <h4>Spielstand</h4><p class="hint">Wird nach jeder Aktion automatisch gespeichert.${LS.get('ts_save', null) ? ' Zuletzt: ' + saveInfo(LS.get('ts_save', null)) : ''}</p>
+    <button data-a="savedl">Herunterladen</button> <label class="file btn">Laden …<input type="file" id="savefile" accept=".json,application/json" hidden></label>${GAME.ui.saveMsg ? `<p class="status">${esc(GAME.ui.saveMsg)}</p>` : ''}
     <h4>Erweitert</h4><label>Steam-Worker-URL (optional)<input id="cfgworker" value="${esc(cfg.worker || '')}" placeholder="https://…workers.dev"></label>
     <label>TURN-API-URL (optional)<input id="cfgturn" value="${esc(net.api || '')}" placeholder="https://…/turn"></label><button data-a="savecfg">Speichern</button>
     <h4>Einstellungen</h4><div class="toggles">${[['sound', 'Sound'], ['vib', 'Vibration'], ['full', 'Vollbild'], ['fast', 'Schnelle Animationen']].map(([k, l]) => `<button class="tog ${SET[k] ? 'on' : ''}" data-a="set" data-v="${k}"><i></i>${l}</button>`).join('')}<button data-a="coachreset">Einsteiger-Hinweise wieder zeigen</button></div>
@@ -759,6 +791,7 @@ document.addEventListener('pointerdown', e => {
 document.addEventListener('contextmenu', e => { if (e.target.closest('.card,.enemy')) e.preventDefault(); });
 document.addEventListener('change', async e => {
   if (e.target.id === 'ascr') { GAME.dispatch({ t: 'asc', v: +e.target.value }); return; }
+  if (e.target.id === 'savefile' && e.target.files[0]) { const f = e.target.files[0]; e.target.value = ''; loadSaveFile(f); return; }
   if (e.target.id === 'modfile' && e.target.files[0]) { const buf = await e.target.files[0].arrayBuffer(); doImport(buf); }
 });
 document.addEventListener('click', e => {
@@ -772,6 +805,8 @@ document.addEventListener('click', e => {
     case 'host': { saveName(); const pw = $('#hpw').value.trim(); if (pw.length < 4) return alert('Bitte ein Passwort mit mind. 4 Zeichen wählen.'); startHost(pw); break; }
     case 'join': { saveName(); const c = $('#jc').value.trim(), pw = $('#jpw').value.trim(); if (c.length !== 5) return alert('Code hat 5 Zeichen.'); startGuest(c, pw); break; }
     case 'resume': resume(); break;
+    case 'savedl': downloadSave(); break;
+    case 'seat': { const sv = u.seatFrom; if (!sv) break; sv.S = replacePid(sv.S, v, GAME.me); startFromSave(sv); break; }
     case 'copy': navigator.clipboard && navigator.clipboard.writeText(v); t.textContent = 'Kopiert ✓'; break;
     case 'start': if (GAME.S.asc > ascMax()) return; GAME.dispatch({ t: 'start' }); break;
     case 'node': { if (FX.walking) break; const n = GAME.S.mapA.nodes.find(x => x.id === v), pw = document.querySelector('#app .pawns');
