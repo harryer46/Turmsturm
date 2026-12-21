@@ -66,6 +66,8 @@ function sfx(kind) {
     case 'flip': sfxNoise(c, t, 0.07, 1500, 3000, 1.5, 0.15); break;
     case 'hit': sfxNoise(c, t, 0.18, 900, 120, 0.7, 0.5, 'lowpass'); sfxTone(c, t, 0.14, 160, 60, 0.35, 'triangle'); break;
     case 'hurt': sfxNoise(c, t, 0.3, 600, 80, 0.6, 0.6, 'lowpass'); sfxTone(c, t, 0.25, 110, 45, 0.45, 'sawtooth'); break;
+    case 'shield': // Treffer prallt am Schild ab: metallisches Klirren
+      sfxNoise(c, t, 0.06, 5200, 3000, 2.5, 0.35); sfxTone(c, t, 0.5, 940, 900, 0.16, 'square'); sfxTone(c, t, 0.42, 1330, 1290, 0.1, 'sine'); sfxTone(c, t, 0.32, 2210, 2150, 0.07, 'sine'); sfxTone(c, t, 0.12, 200, 120, 0.3, 'triangle'); break;
     case 'block': sfxTone(c, t, 0.22, 520, 380, 0.16, 'triangle'); sfxTone(c, t + 0.01, 0.2, 1040, 760, 0.07, 'sine'); break;
     case 'coin': sfxTone(c, t, 0.12, 1320, 0, 0.12, 'square'); sfxTone(c, t + 0.07, 0.25, 1760, 0, 0.1, 'square'); break;
     case 'end': sfxTone(c, t, 0.18, 330, 0, 0.12, 'triangle'); sfxTone(c, t + 0.12, 0.3, 247, 0, 0.12, 'triangle'); break;
@@ -154,8 +156,10 @@ function fxEvents() {
     }, e.atk ? 330 : 380);
     if (e.t === 'hurt' && e.pid === GAME.me) fxq(() => {
       if (e.blk) fxFloat('board', '−' + e.blk, 'blk');
-      if (e.n > 0) { fxFloat('board', '−' + e.n, 'dmg big'); vib([40, 30, 60]); sfx('hurt'); const m = document.querySelector('#app main'); if (m) { m.classList.remove('shake'); void m.offsetWidth; m.classList.add('shake'); }
-        document.body.classList.remove('hurt'); void document.body.offsetWidth; document.body.classList.add('hurt'); } else sfx('block');
+      if (e.blk) sfx('shield');
+      if (e.dmg > 0) { fxFloat('board', '−' + e.dmg, 'dmg big'); vib([40, 30, 60]); sfx('hurt'); const m = document.querySelector('#app main'); if (m) { m.classList.remove('shake'); void m.offsetWidth; m.classList.add('shake'); }
+        document.body.classList.remove('hurt', 'blocked'); void document.body.offsetWidth; document.body.classList.add('hurt'); setTimeout(() => document.body.classList.remove('hurt'), 650); }
+      else if (e.blk) { vib(25); document.body.classList.remove('hurt', 'blocked'); void document.body.offsetWidth; document.body.classList.add('blocked'); setTimeout(() => document.body.classList.remove('blocked'), 650); fxClass('cB', 'pulse', 500); }
     }, 520);
     if (e.t === 'undo') sfx('undo');
   });

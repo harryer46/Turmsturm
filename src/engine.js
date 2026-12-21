@@ -453,7 +453,7 @@ function hurtPlayer(S, p, d, unblockable) {
   if (d > 0 && p.cb && hook('preventLoss', S, p, d)) d = 0;
   if (p.cb && p.cb.capLoss) { const lost = p.cb.lostRound || 0; d = Math.max(0, Math.min(d, 1 - lost)); p.cb.lostRound = lost + d; }
   if (d > 0 && p.cb) p.cb.lostHp = true;
-  evPush(S, { t: 'hurt', pid: p.id, n: d, blk });
+  evPush(S, { t: 'hurt', pid: p.id, dmg: d, blk });
   p.hp = Math.max(0, p.hp - d);
   if (p.hp <= 0) { const fi = (p.potions || []).findIndex(id => POTIONS[id] && POTIONS[id].fairy); if (fi >= 0) { p.potions.splice(fi, 1); p.hp = POTIONS['33_35'].fairy; log(S, 'Eine Fee rettet ' + p.name + '!'); } }
   if (p.hp <= 0) checkLose(S);

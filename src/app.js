@@ -615,8 +615,12 @@ document.addEventListener('pointerdown', e => {
   const h = e.target.closest('#app .hand.fan');
   if (!h && HAND.keep != null && !e.target.closest('#hzoom')) { HAND.keep = null; HAND.peekFs = undefined; setPeek(null, true); }
   if (!h || !handCanAct() || !handSlots().length) return;
-  Object.assign(HAND, { on: true, mode: 'peek', pid: e.pointerId, x0: e.clientX, y0: e.clientY, peekFs: null, moved: 0, t0: Date.now() });
-  setPeek(slotAt(e.clientX)); e.preventDefault();
+  // liegt der Finger auf der bereits großen Karte, bleibt genau diese im Fokus
+  const prevPeek = HAND.peekFs && HAND.peekFs.isConnected && HAND.peekFs.classList.contains('peek') ? HAND.peekFs : null;
+  const onPeek = prevPeek && (() => { const r = prevPeek.querySelector('.card').getBoundingClientRect(); return e.clientX >= r.left && e.clientX <= r.right && e.clientY >= r.top && e.clientY <= r.bottom; })();
+  Object.assign(HAND, { on: true, mode: 'peek', pid: e.pointerId, x0: e.clientX, y0: e.clientY, moved: 0, t0: Date.now(), glide: false });
+  if (onPeek) { HAND.peekFs = prevPeek; HAND.focus = fsUid(prevPeek); } else { HAND.peekFs = null; setPeek(slotAt(e.clientX)); }
+  e.preventDefault();
 });
 function handStartDrag(e) {
   const fs = HAND.peekFs, uid = fsUid(fs), p = me(); if (uid == null || !canPlay(GAME.S, p, uid)) return false;
@@ -645,7 +649,12 @@ document.addEventListener('pointermove', e => {
   if (!HAND.on || e.pointerId !== HAND.pid) return; e.preventDefault();
   const h = handEl(); const top = h ? h.getBoundingClientRect().top : window.innerHeight * .75;
   HAND.ly = e.clientY; HAND.moved = Math.max(HAND.moved || 0, Math.abs(e.clientX - HAND.x0), Math.abs(e.clientY - HAND.y0));
-  if (HAND.mode === 'peek') { if (HAND.y0 - e.clientY > 18 && handStartDrag(e)) { } else { setPeek(slotAt(e.clientX)); return; } }
+  if (HAND.mode === 'peek') {
+    const up = HAND.y0 - e.clientY, side = Math.abs(e.clientX - HAND.x0);
+    if (up > 18 && handStartDrag(e)) { } // Hochziehen spielt die fokussierte Karte – kein Fokuswechsel
+    else { if (!HAND.glide && side > 14 && up < 10) HAND.glide = true; // nur klar waagerechtes Gleiten wechselt den Fokus
+      if (HAND.glide) setPeek(slotAt(e.clientX)); return; }
+  }
   const g = HAND.ghost; if (!g) return;
   const t = Math.max(0, Math.min(1, (HAND.gy0 - e.clientY) / 170)), sc = HAND.s0 + (1 - HAND.s0) * t; // beim Hochziehen gleichmäßig kleiner skalieren
   g.style.transform = `translate(${e.clientX - HAND.gx0}px, ${e.clientY - HAND.gy0}px) scale(${sc.toFixed(3)})`;
@@ -856,6 +865,7 @@ function fxPlay(snap) {
     if (b.hp < a.hp) { fxFloat(key, '−' + (a.hp - b.hp), 'dmg'); fxClass(key, 'hit', 450); sfx('hit'); vib(18); }
     if (b.hp > a.hp) fxFloat(key, '+' + (b.hp - a.hp), 'heal');
     if (b.block > a.block) { fxFloat(key, '+' + (b.block - a.block), 'blk'); sfx('block'); }
+    if (b.block < a.block && !b.dead && (b.hp === a.hp || b.hp < a.hp)) { sfx('shield'); if (b.hp === a.hp) { fxClass(key, 'blocked', 450); vib(10); } } // Schild hat (teilweise) abgefangen
     if (b.dead && !a.dead && old[key]) fxGhost(old[key], 'dying', 800);
   }
   // 4) Eigene Werte
