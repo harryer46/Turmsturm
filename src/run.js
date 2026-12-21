@@ -116,7 +116,15 @@ function applyOOC(S, p, e) {
     case 'rareColorless': p.tasks.push({ k: 'pickCard', opts: drawFrom(S, 'colR', COLORLESS_RARE, 3), back: 'colR', title: 'Seltene farblose Karte' }); break;
     case 'randomRare': { const r = drawRare(S, p, 1)[0]; if (r) addCardToDeck(S, p, r); break; }
     case 'randomColorless': for (let i = 0; i < n; i++) { const c = drawFrom(S, 'col', COLORLESS_POOL, 1)[0]; if (c) addCardToDeck(S, p, e.upgrade ? CARDS[c].up || c : c); } break;
-    case 'randomRewardCards': drawReward(S, p, n).forEach(c => addCardToDeck(S, p, c)); break;
+    case 'randomRewardCards': drawReward(S, p, n).forEach(c => addCardToDeck(S, p, e.upgrade ? CARDS[c].up || c : c)); break;
+    case 'losePotion': p.potions.splice(0, n); break;
+    case 'loseRelic': for (let i = 0; i < n && p.relics.length; i++) p.relics.splice(Math.floor(rnd(S) * p.relics.length), 1); break;
+    case 'removeRare': p.tasks.push({ k: 'pickDeck', why: 'remove', filter: 'nonBasic', title: 'Seltene/ungewöhnliche Karte entfernen' }); break;
+    case 'upgradeOne': for (let i = 0; i < n; i++) p.tasks.push({ k: 'pickDeck', why: 'upgrade', filter: e.type, title: 'Karte verbessern' }); break;
+    case 'starterToColorless': p.tasks.push({ k: 'pickDeck', why: 'remove', filter: 'basic', title: 'Startkarte abgeben' }); { const c = drawFrom(S, 'col', COLORLESS_POOL, 1)[0]; if (c) addCardToDeck(S, p, c); } break;
+    case 'removeStarterPick': for (let i = 0; i < n; i++) p.tasks.push({ k: 'pickDeck', why: 'remove', filter: 'basic', title: 'Startkarte entfernen', optional: 1 }); break;
+    case 'otherReward': { const others = Object.keys(CHARS).filter(c => c !== p.ch && CHARS[c].reward && CHARS[c].reward.length); const oc = others[Math.floor(rnd(S) * others.length)];
+      if (oc) p.tasks.push({ k: 'pickCard', opts: shuffle(S, CHARS[oc].reward.slice()).slice(0, 3), title: 'Karte eines anderen Helden' }); break; }
     case 'upgradeAny': for (let i = 0; i < n; i++) p.tasks.push({ k: 'pickDeck', why: 'upgrade', title: 'Karte verbessern' }); break;
     case 'upgradeRandom': for (let i = 0; i < n; i++) { const c = shuffle(S, p.deck.map((id, j) => j).filter(j => CARDS[p.deck[j]].up)); if (c.length) p.deck[c[0]] = CARDS[p.deck[c[0]]].up; } break;
     case 'upgradeStarter': { ['str', 'def'].forEach(kind => { for (let i = 0; i < (e[kind] || 0); i++) { const j = p.deck.findIndex(id => CARDS[id].basic === kind && CARDS[id].up); if (j >= 0) p.deck[j] = CARDS[p.deck[j]].up; } }); break; }
@@ -165,7 +173,7 @@ function openEvent(S) {
   S.eventSeen = true; const ev = EVENTS[id];
   if (ev.special === 'shop') return openShop(S);
   if (ev.special === 'fight') return startCombat(S, 'enc');
-  S.players.forEach(p => p.tasks.push({ k: 'option', title: 'Ereignis', src: id, opts: ev.opts, diff: ev.diff }));
+  (ev.party ? S.players.slice(0, 1) : S.players).forEach(p => p.tasks.push({ k: 'option', title: ev.party ? 'Ereignis – eine Wahl für die Gruppe' : 'Ereignis', src: id, opts: ev.opts, diff: ev.diff })); // party: eine Wahl für alle
   S.eventTaken = {}; S.phase = 'tasks'; S.after = 'map';
 }
 
@@ -202,6 +210,7 @@ function taskAct(S, p, a) {
       if (a.t !== 'opt') return; const o = t.opts[a.i]; if (!o) return;
       if (t.diff) { S.eventTaken = S.eventTaken || {}; if (S.eventTaken[a.i] && S.players.length <= t.opts.length) return; S.eventTaken[a.i] = 1; }
       const need = o.find(e => e.need); if (need && p.gold < need.need) return;
+      if (o.some(e => (e.needPot && p.potions.length < e.needPot) || (e.needRelic && p.relics.length < e.needRelic))) return; // Trank/Relikt nötig
       done(); applyAll(S, p, o); break;
     }
     case 'pickCard': if (a.t === 'take' && t.opts.includes(a.id)) { addCardToDeck(S, p, a.id); done(); } else if (a.t === 'skip') { done(); } break;
@@ -212,7 +221,8 @@ function taskAct(S, p, a) {
     case 'pickDeck': {
       if (a.t === 'skip') { done(); break; }
       if (a.t !== 'deck' || p.deck[a.j] == null) return; const id = p.deck[a.j];
-      if (t.filter && CARDS[id].t !== t.filter) return;
+      const starter = (CHARS[p.ch].starter || []).some(x => x === id || CARDS[x].up === id); // Karte aus dem Startdeck (auch verbessert)
+      if (t.filter && (t.filter === 'nonBasic' ? starter || CARDS[id].t === 'C' : t.filter === 'basic' ? !starter : CARDS[id].t !== t.filter)) return;
       if (t.why === 'upgrade') { if (!CARDS[id].up) return; p.deck[a.j] = CARDS[id].up; }
       else if (t.why === 'remove') { if (!removeCardAt(S, p, a.j)) return; }
       else if (!transformAt(S, p, a.j, t.why === 'transformUp')) return;
