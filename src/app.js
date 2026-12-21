@@ -468,7 +468,7 @@ function viewTasks() {
   const S = GAME.S, p = me();
   if (!p || !p.tasks.length) return `${topBar()}<main><div class="party">${partyChips()}</div><h2>Warte auf die anderen …</h2>${S.players.map(x => `<div class="hint">${esc(x.name)}: ${x.tasks.length ? x.tasks.length + ' offen' : 'fertig ✓'}</div>`).join('')}${myItems()}</main>`;
   const t = p.tasks[0], u = GAME.ui; let h = '';
-  const deckList = (filter, why) => `<div class="choose decklist ${why === 'upgrade' ? 'uplist' : ''}">${p.deck.map((id, j) => { const ok = (!filter || CARDS[id].t === filter) && (why !== 'upgrade' || CARDS[id].up) && !CARDS[id].noRemove; if (!ok) return '';
+  const deckList = (filter, why, only) => `<div class="choose decklist ${why === 'upgrade' ? 'uplist' : ''}">${p.deck.map((id, j) => { const ok = (!only || only.includes(j)) && (!filter || CARDS[id].t === filter) && (why !== 'upgrade' || CARDS[id].up) && !CARDS[id].noRemove; if (!ok) return '';
     if (why === 'upgrade') { const on = u.upSel === j; return `<div class="upwrap ${on ? 'on' : ''}" data-k="up${j}">${cardHTML(on ? CARDS[id].up : id, { cls: on ? 'psel upflip' : '', data: { a: 'uptoggle', v: j, id } })}${on ? '<span class="upbadge">+</span>' : ''}</div>`; } // Antippen: verbesserte Version zeigen
     return cardHTML(id, { data: { a: 'deckpick', v: j, id } }); }).join('')}</div>`;
   switch (t.k) {
@@ -478,7 +478,7 @@ function viewTasks() {
         const lock = t.pre && !t.preDone, sel = !lock && u.optSel && u.optSel.src === t.src ? u.optSel.i : null;
         const spots = t.opts.map((o, i) => { const taken = t.diff && S.eventTaken && S.eventTaken[i];
           return `<button class="nspot ${sel === i ? 'sel' : ''} ${taken ? 'taken' : ''} ${lock ? 'locked' : ''}" ${taken || lock ? 'disabled' : `data-a="optsel" data-v="${i}"`} style="top:${evY[i][0] * 100}%;height:${(evY[i][1] - evY[i][0]) * 100}%" aria-label="${esc(o.length ? o.map(oocText).join(' · ') : 'Nichts tun')}"></button>`; }).join('');
-        h = `<h2>${esc(t.title)}</h2><div class="ncard evcard"><img src="${IMG[t.src]}" alt="">${spots}${preSpot(t)}</div>
+        h = `<h2>${esc(t.title)}</h2><div class="ncard evcard"><img src="${IMG[t.src]}" alt="">${spots}${preSpot(t)}</div>${revealHTML(t)}
           ${lock ? preHint(t) : sel != null ? `<p class="nsel">${esc(t.opts[sel].length ? t.opts[sel].map(oocText).join(' · ') : 'Nichts tun')}</p>` : `<p class="hint">${t.opts.length > 1 ? 'Option auf der Karte antippen' : 'Karte antippen'}${t.diff ? ' – jeder Spieler wählt eine andere' : ''}</p>`}
           <button class="big" data-a="opt" data-v="${sel}" ${sel == null ? 'disabled' : ''}>Bestätigen</button>`;
         break;
@@ -493,7 +493,7 @@ function viewTasks() {
       }
       const src = t.src && (IMG[t.src] ? `<img class="evimg" src="${IMG[t.src]}">` : '');
       if (t.pre && !t.preDone) { h = `<h2>${esc(t.title)}</h2>${src}<button class="big" data-a="pre">Belohnung nehmen: ${esc(t.pre.map(oocText).join(' · '))}</button>`; break; }
-      h = `<h2>${esc(t.title)}</h2>${src}<div class="opts">${t.opts.map((o, i) => { const taken = t.diff && S.eventTaken && S.eventTaken[i]; return `<button class="opt" data-a="opt" data-v="${i}" ${taken ? 'disabled' : ''}>${o.length ? esc(o.map(oocText).join(' · ')) : 'Nichts tun'}${taken ? ' (vergeben)' : ''}</button>`; }).join('')}</div>${t.diff ? '<p class="hint">Jeder Spieler wählt eine andere Option.</p>' : ''}`;
+      h = `<h2>${esc(t.title)}</h2>${src}${revealHTML(t)}<div class="opts">${t.opts.map((o, i) => { const taken = t.diff && S.eventTaken && S.eventTaken[i]; return `<button class="opt" data-a="opt" data-v="${i}" ${taken ? 'disabled' : ''}>${o.length ? esc(o.map(oocText).join(' · ')) : 'Nichts tun'}${taken ? ' (vergeben)' : ''}</button>`; }).join('')}</div>${t.diff ? '<p class="hint">Jeder Spieler wählt eine andere Option.</p>' : ''}`;
       break;
     }
     case 'loot': { // Belohnungen fallen nacheinander herein, antippen zum Nehmen
@@ -508,14 +508,14 @@ function viewTasks() {
       const si = CAR.i0 >= 0 ? Math.min(CAR.i0, t.opts.length - 1) : -1; CAR.i = si;
       h = `<h2>${esc(t.title || 'Karte wählen')}</h2>${t.opts.length ? `<div class="pickgrid n${t.opts.length}">${t.opts.map((id, i) => cardHTML(id, { cls: i === si ? 'psel' : '', data: { a: 'carfocus', v: i, id } })).join('')}</div>
       ${si >= 0 ? `<div class="pickbig">${cardHTML(t.opts[si], { data: { a: 'cartake', id: t.opts[si] } })}${glossFor(cardLines(t.opts[si]).join(' ')) ? `<div class="pickgl">${glossFor(cardLines(t.opts[si]).join(' '))}</div>` : ''}</div>
-      <button class="big" data-a="cartake">Diese Karte nehmen</button>` : '<p class="hint">Karte antippen zum Auswählen</p>'}` : ''}<button data-a="skip">Überspringen</button>`; break;
+      <button class="big" data-a="cartake">Diese Karte nehmen</button>` : '<p class="hint">Karte antippen zum Auswählen</p>'}` : ''}${t.noSkip ? '' : '<button data-a="skip">Überspringen</button>'}`; break;
     }
-    case 'pickRelic': h = `<h2>${t.treasure ? 'Schatz' : 'Relikt'}</h2><div class="choose">${t.opts.map(id => relicHTML(id, `data-a="take" data-v="${id}"`, 'big')).join('')}</div><button data-a="skip">Nicht nehmen${t.treasure ? ' (Saphir-Schlüssel, wenn alle verzichten)' : ''}</button>`; break;
+    case 'pickRelic': h = `<h2>${t.treasure ? 'Schatz' : esc(t.title || 'Relikt')}</h2><div class="choose">${t.opts.map(id => relicHTML(id, `data-a="take" data-v="${id}"`, 'big')).join('')}</div><button data-a="skip">Nicht nehmen${t.treasure ? ' (Saphir-Schlüssel, wenn alle verzichten)' : ''}</button>`; break;
     case 'pickPotion': h = `<h2>Trank</h2><div class="choose">${t.opts.map(id => potionHTML(id, '', 'big')).join('')}</div><button class="big" data-a="take">Nehmen</button> <button data-a="skip">Überspringen</button>`; break;
     case 'potionFull': h = `<h2>Kein Platz für den Trank</h2><div class="choose">${potionHTML(t.id, '', 'big')}</div><p>Gegen welchen tauschen?</p><div class="choose">${p.potions.map((id, i) => potionHTML(id, `data-a="swap" data-v="${i}"`, 'big')).join('')}</div><button data-a="skip">Verwerfen</button>`; break;
     case 'pickBossRelic': h = `<h2>Boss-Relikt</h2><div class="choose">${S.bossOffer.map(id => relicHTML(id, `data-a="take" data-v="${id}"`, 'big')).join('')}</div><button data-a="skip">Keins</button>`; break;
     case 'pickDeck': { if (t.why !== 'upgrade' || (u.upSel != null && !(p.deck[u.upSel] && CARDS[p.deck[u.upSel]].up))) u.upSel = t.why === 'upgrade' ? null : u.upSel;
-      h = `<h2>${esc(t.title)}</h2>${t.why === 'upgrade' ? '<p class="hint">Karte antippen: verbesserte Version ansehen, nochmal antippen: zurück.</p>' : ''}${deckList(t.filter, t.why)}${t.why === 'upgrade' ? `<button class="big" data-a="upgo" ${u.upSel == null ? 'disabled' : ''}>Verbessern</button>` : ''}<button data-a="skip">Überspringen</button>`; break; }
+      h = `<h2>${esc(t.title)}</h2>${t.why === 'upgrade' ? '<p class="hint">Karte antippen: verbesserte Version ansehen, nochmal antippen: zurück.</p>' : ''}${deckList(t.filter, t.why, t.only)}${t.why === 'upgrade' ? `<button class="big" data-a="upgo" ${u.upSel == null ? 'disabled' : ''}>Verbessern</button>` : ''}<button data-a="skip">Überspringen</button>`; break; }
     case 'rest': h = `<h2>Rast</h2>${tableauOf(p, 'mini')}<button class="big" data-a="heal" ${relicPas(p, 'noRest') ? 'disabled' : ''}>Ausruhen <span class="hpgain">${Array.from({ length: 3 + relicPas(p, 'restHeal') }, () => `<img src="${CUBE('hp')}" alt="">`).join('')}</span></button><button data-a="smith" ${relicPas(p, 'noSmith') ? 'disabled' : ''}>Schmieden: Karte verbessern</button><button data-a="nothing">Nichts tun (Rubin-Schlüssel, wenn alle verzichten)</button>`; break;
     case 'shop': {
       const S2 = S.shop, rem = S.asc >= 8 ? REMOVE_PRICE_A8 : REMOVE_PRICE;
@@ -1035,6 +1035,11 @@ function preY(src) { return PRE_Y[src] || (/^3081_/.test(src) ? [0.632, 0.703] :
 function preSpot(t) { if (!t.pre || t.preDone) return ''; const y = preY(t.src); if (!y) return '';
   return `<button class="nspot npre" data-a="pre" style="top:${y[0] * 100}%;height:${(y[1] - y[0]) * 100}%" aria-label="${esc(t.pre.map(oocText).join(' · '))}">${IMG[t.src] ? '' : esc(t.pre.map(oocText).join(' · '))}</button>`; }
 function preHint(t) { return `<p class="hint">Zuerst die Belohnung antippen: ${esc(t.pre.map(oocText).join(' · '))}</p>${preY(t.src) ? '' : `<button class="big" data-a="pre">Belohnung nehmen</button>`}`; }
+function revealHTML(t) { // vom Ereignis sofort aufgedeckte Karten/Relikte
+  const p = me(); if (!p) return '';
+  if (t.rev && t.rev.length) return `<div class="evrev"><h4>Aufgedeckt</h4><div class="pickgrid n${Math.min(4, t.rev.length)}">${t.rev.map(j => p.deck[j] ? cardHTML(p.deck[j], { data: { id: p.deck[j] } }) : '').join('')}</div></div>`;
+  if (t.revRelics && GAME.S.evRelics) return `<div class="evrev"><h4>Aufgedeckt für die Gruppe</h4><div class="choose">${GAME.S.evRelics.map(id => relicHTML(id, '', 'big')).join('')}</div></div>`;
+  return ''; }
 function pickWrap(q, pr, html) { const ok = pr && pr.kind === 'player' && q.hp > 0 && !(pr.notSelf && q.id === GAME.me); return ok ? `<div class="ppick" data-a="pickp" data-v="${q.id}">${html}</div>` : html; }
 function edgeStrip(S, list) { // linker Rand einer Kampfreihe: Stück vom Spielplan-Rand mit dem Kreis des Helden
   const art = edgeArt(S.act || 1);

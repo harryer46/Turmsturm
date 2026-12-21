@@ -99,6 +99,11 @@ function applyOOC(S, p, e) {
     case 'loseGold': p.gold = Math.max(0, p.gold - n); break;
     case 'loseAllGold': p.gold = 0; break;
     case 'goldAll': S.players.forEach(x => x.gold += n); break;
+    case 'upgradeRevealed': (p.evRev || []).forEach(j => { const id = p.deck[j]; if (id && CARDS[id].up) p.deck[j] = CARDS[id].up; }); break;
+    case 'revealAgain': { const t2 = { k: 'option', title: 'Ereignis', src: '58_00', opts: EVENTS['58_00'].opts }; revealFor(S, p, t2, { k: 'deck', n: 1 }, p.evSeen); if (t2.rev.length) p.tasks.unshift(t2); break; } // nächste Karte aufdecken
+    case 'removeRevealed': if ((p.evRev || []).length) p.tasks.push({ k: 'pickDeck', why: 'remove', only: p.evRev.slice(), title: 'Eine der aufgedeckten Karten entfernen' }); break;
+    case 'cardRewardMatch': { const type = p.evRev && p.deck[p.evRev[0]] && CARDS[p.deck[p.evRev[0]]].t; const k = p.tasks.length; applyOOC(S, p, E('cardReward', 1)); const t2 = p.tasks[k]; if (t2) { t2.matchType = type; t2.matchGold = n; t2.noSkip = true; } break; }
+    case 'chooseRevealedRelic': if (S.evRelics && S.evRelics.length) p.tasks.push({ k: 'pickRelic', opts: S.evRelics.slice(), shared: true, title: 'Eines der aufgedeckten Relikte' }); break;
     case 'chanceGold': if (rnd(S) < .5) p.gold += n; break;
     case 'maxHp': if (n > 0) p.maxHpBase = (p.maxHpBase || p.maxHp) + n; p.maxHp = Math.max(1, p.maxHp + n); p.hp = Math.min(p.hp, p.maxHp); if (n > 0) p.hp += n; break;
     case 'loseHp': p.hp = Math.max(1, p.hp - n); break;
@@ -120,8 +125,8 @@ function applyOOC(S, p, e) {
     case 'losePotion': p.potions.splice(0, n); break;
     case 'restoreMaxHp': if (p.maxHpBase && p.maxHp < p.maxHpBase) p.maxHp = p.maxHpBase; break;
     case 'removeCurses': p.deck = p.deck.filter(id => CARDS[id].t !== 'C' || CARDS[id].noRemove); break;
-    case 'mazalethOffer': { const js = shuffle(S, p.deck.map((_, j) => j)).slice(0, n).sort((a, b) => b - a); let ups = 0; js.forEach(j => { const id = p.deck[j]; if (!CARDS[id].noRemove) { if (!CARDS[id].up && Object.values(CARDS).some(c => c.up === id)) ups++; removeCardAt(S, p, j); } }); for (let i = 0; i < ups; i++) gainRelic(S, p, drawFrom(S, 'relic', RELIC_POOL, 1)[0]); break; }
-    case 'mazalethEmpower': shuffle(S, p.deck.map((_, j) => j)).slice(0, n).forEach(j => { const id = p.deck[j]; if (CARDS[id].up) p.deck[j] = CARDS[id].up; else p.gold += 3; }); break;
+    case 'mazalethOffer': { const js = (p.evRev && p.evRev.length ? p.evRev.slice() : shuffle(S, p.deck.map((_, j) => j)).slice(0, n)).sort((a, b) => b - a); let ups = 0; js.forEach(j => { const id = p.deck[j]; if (!CARDS[id].noRemove) { if (!CARDS[id].up && Object.values(CARDS).some(c => c.up === id)) ups++; removeCardAt(S, p, j); } }); for (let i = 0; i < ups; i++) gainRelic(S, p, drawFrom(S, 'relic', RELIC_POOL, 1)[0]); break; }
+    case 'mazalethEmpower': (p.evRev && p.evRev.length ? p.evRev.slice() : shuffle(S, p.deck.map((_, j) => j)).slice(0, n)).forEach(j => { const id = p.deck[j]; if (CARDS[id].up) p.deck[j] = CARDS[id].up; else p.gold += 3; }); break;
     case 'bonfire': p.tasks.push({ k: 'pickDeck', why: 'bonfire', title: 'Karte opfern (selten: volle Heilung · ungewöhnlich: +3 LP · Curse: −1 LP)' }); break;
     case 'redMask': if (S.players.some(q => (q.relics || []).some(r => RELICS[r.id] && RELICS[r.id].redMask))) p.gold += n; break;
     case 'sellRelic': if (p.relics.length) { const k = Math.floor(rnd(S) * p.relics.length); const id = p.relics[k].id; p.relics.splice(k, 1); p.gold += (RELICS[id] && RELICS[id].p) || 6; } break;
@@ -172,6 +177,11 @@ function openShop(S) {
   S.phase = 'tasks'; S.after = 'map';
 }
 function relicPrice(S, i, id) { return Math.max(0, (RELICS[id].p || 6) - (i === 0 ? 1 : 0)); }
+function revealFor(S, p, t, r, exclude) { // Ereignis deckt sofort etwas auf (vor der Wahl)
+  if (r.k === 'relics') { t.revRelics = true; return; }
+  const pool = shuffle(S, p.deck.map((_, j) => j).filter(j => !(exclude || []).includes(p.deck[j] + '@' + j)));
+  t.rev = pool.slice(0, r.n); p.evRev = t.rev.slice(); p.evSeen = (exclude || []).concat(t.rev.map(j => p.deck[j] + '@' + j));
+}
 function openEvent(S) {
   let id;
   for (let g = 0; g < 6; g++) {
@@ -182,7 +192,9 @@ function openEvent(S) {
   S.eventSeen = true; const ev = EVENTS[id];
   if (ev.special === 'shop') return openShop(S);
   if (ev.special === 'fight') return startCombat(S, 'enc');
-  (ev.party ? S.players.slice(0, 1) : S.players).forEach(p => p.tasks.push({ k: 'option', title: ev.party ? 'Ereignis – eine Wahl für die Gruppe' : 'Ereignis', src: id, opts: ev.opts, diff: ev.diff, party: ev.party, pre: ev.pre })); // party: eine Wahl für alle
+  S.players.forEach(p => { p.evRev = null; p.evSeen = null; });
+  S.evRelics = ev.reveal && ev.reveal.k === 'relics' ? drawFrom(S, 'relic', RELIC_POOL, ev.reveal.n) : null; // für die Gruppe aufgedeckt
+  (ev.party ? S.players.slice(0, 1) : S.players).forEach(p => { const t = { k: 'option', title: ev.party ? 'Ereignis – eine Wahl für die Gruppe' : 'Ereignis', src: id, opts: ev.opts, diff: ev.diff, party: ev.party, pre: ev.pre }; if (ev.reveal) revealFor(S, p, t, ev.reveal); p.tasks.push(t); }); // party: eine Wahl für alle
   S.eventTaken = {}; S.phase = 'tasks'; S.after = 'map';
 }
 
@@ -237,14 +249,14 @@ function taskAct(S, p, a) {
       if (o.some(e => (e.needPot && p.potions.length < e.needPot) || (e.needRelic && p.relics.length < e.needRelic))) return; // Trank/Relikt nötig
       done(); if (t.party) S.players.forEach(q => applyAll(S, q, o.filter(e => !PARTY_ONCE.has(e.k) || q === p))); else applyAll(S, p, o); break; // Gruppenwahl: wirkt für alle (Gruppeneffekte nur einmal)
     }
-    case 'pickCard': if (a.t === 'take' && t.opts.includes(a.id)) { addCardToDeck(S, p, a.id); done(); } else if (a.t === 'skip') { done(); } break;
-    case 'pickRelic': if (a.t === 'take' && t.opts.includes(a.id)) { gainRelic(S, p, a.id); done(); } else if (a.t === 'skip') { if (!t.treasure) backTo(S, 'relic', t.opts); else { S.treasureSkip = (S.treasureSkip || 0) + 1; if (S.treasureSkip >= S.players.length) S.keys.sapphire = true; } done(); } break;
+    case 'pickCard': if (a.t === 'take' && t.opts.includes(a.id)) { addCardToDeck(S, p, a.id); if (t.matchType && CARDS[a.id].t === t.matchType) p.gold += t.matchGold || 0; done(); } else if (a.t === 'skip' && !t.noSkip) { done(); } break;
+    case 'pickRelic': if (a.t === 'take' && t.opts.includes(a.id) && (!t.shared || (S.evRelics || []).includes(a.id))) { gainRelic(S, p, a.id); if (t.shared) S.evRelics = S.evRelics.filter(x => x !== a.id); done(); } else if (a.t === 'skip') { if (!t.treasure && !t.shared) backTo(S, 'relic', t.opts); else { S.treasureSkip = (S.treasureSkip || 0) + 1; if (S.treasureSkip >= S.players.length) S.keys.sapphire = true; } done(); } break;
     case 'pickPotion': if (a.t === 'take') { gainPotion(S, p, 0); if (p.potions.length < potionMax(S, p)) p.potions.push(t.opts[0]); else p.tasks.splice(1, 0, { k: 'potionFull', id: t.opts[0] }); done(); } else if (a.t === 'skip') done(); break;
     case 'potionFull': if (a.t === 'swap' && p.potions[a.i] != null) { p.potions[a.i] = t.id; done(); } else if (a.t === 'skip') done(); break;
     case 'pickBossRelic': if (a.t === 'take' && S.bossOffer.includes(a.id)) { S.bossOffer = S.bossOffer.filter(x => x !== a.id); gainRelic(S, p, a.id); done(); } else if (a.t === 'skip') done(); break;
     case 'pickDeck': {
       if (a.t === 'skip') { done(); break; }
-      if (a.t !== 'deck' || p.deck[a.j] == null) return; const id = p.deck[a.j];
+      if (a.t !== 'deck' || p.deck[a.j] == null || (t.only && !t.only.includes(a.j))) return; const id = p.deck[a.j];
       const starter = (CHARS[p.ch].starter || []).some(x => x === id || CARDS[x].up === id); // Karte aus dem Startdeck (auch verbessert)
       if (t.filter && (t.filter === 'nonBasic' ? starter || CARDS[id].t === 'C' : t.filter === 'basic' ? !starter : CARDS[id].t !== t.filter)) return;
       if (t.why === 'upgrade') { if (!CARDS[id].up) return; p.deck[a.j] = CARDS[id].up; }
