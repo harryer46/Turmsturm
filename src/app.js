@@ -932,8 +932,9 @@ function fxPlay(snap) {
     const rel = ob ? Math.hypot(dx - (ob.rect.left - nb.left), dy - (ob.rect.top - nb.top)) : 99; // Bewegung auf dem Tableau/der Karte selbst (nicht nur Layout-Verschiebung)
     if (el.classList.contains('cube') && rel > 2) { // Würfel wird langsam Feld für Feld geschoben
       const step = Math.max(8, n.width * 0.95), dist = Math.hypot(dx, dy), d = Math.min(1800, Math.max(450, dist / step * 230)) * FXS();
-      el.animate([{ transform: `translate(${dx}px,${dy}px) ${base}` }, { transform: base || 'none' }], { duration: d, easing: 'cubic-bezier(.45,.05,.4,1)' }); slide = Math.max(slide, d);
-    } else el.animate([{ transform: `translate(${dx}px,${dy}px) ${base}` }, { transform: base || 'none' }], { duration: 380, easing: 'cubic-bezier(.3,1.4,.5,1)' });
+      el.animate([{ transform: `translate(${dx}px,${dy}px) ${base}` }, { transform: base || 'none' }], { duration: d, easing: 'cubic-bezier(.3,.4,.35,1)' }); slide = Math.max(slide, d);
+    } else if (el.classList.contains('cube')) el.animate([{ transform: `translate(${dx}px,${dy}px) ${base}` }, { transform: base || 'none' }], { duration: 300, easing: 'ease-out' }); // nur mitgeschoben, kein Federn
+    else el.animate([{ transform: `translate(${dx}px,${dy}px) ${base}` }, { transform: base || 'none' }], { duration: 380, easing: 'cubic-bezier(.3,1.4,.5,1)' });
   });
   if (slide > 60) sfxSlide(slide / 1000);
   // 2) Handkarten: neu gezogene fächern ein, ausgespielte fliegen weg
@@ -959,8 +960,7 @@ function fxPlay(snap) {
     const pendHurt = (GAME.S.ev || []).some(e => e.t === 'hurt' && e.pid === GAME.me && e.n > (FX.evSeen || 0));
     if (mine.hp < pm.hp && !pendHurt) { fxFloat('board', '−' + (pm.hp - mine.hp), 'dmg big'); document.body.classList.remove('hurt'); void document.body.offsetWidth; document.body.classList.add('hurt'); setTimeout(() => document.body.classList.remove('hurt'), 600); }
     if (mine.hp > pm.hp) fxFloat('board', '+' + (mine.hp - pm.hp), 'heal');
-    if (mine.block > pm.block) { fxFloat('cB', '+' + (mine.block - pm.block), 'blk'); fxClass('cB', 'pulse', 500); }
-    if (mine.energy > pm.energy) fxClass('cE', 'pulse', 500);
+    if (mine.block > pm.block) { fxFloat('cB', '+' + (mine.block - pm.block), 'blk'); }
   }
   
 }

@@ -151,7 +151,7 @@ button.big{font-size:18px;padding:12px 28px;border-radius:12px;background:#e3b04
 .enemy.hit{animation:hit .45s}
 @keyframes hit{0%,100%{transform:none}20%{transform:translateX(-7px) rotate(-1.5deg);filter:brightness(1.8) saturate(.4)}45%{transform:translateX(6px) rotate(1deg)}70%{transform:translateX(-3px)}}
 .cube.pulse{animation:cubePulse .5s}
-@keyframes cubePulse{50%{filter:brightness(1.7) drop-shadow(0 0 6px #fff);scale:1.25}}
+@keyframes cubePulse{50%{filter:brightness(1.5) drop-shadow(0 0 6px #fff)}}
 body.hurt::after{content:'';position:fixed;inset:0;pointer-events:none;z-index:49;box-shadow:inset 0 0 90px 30px rgba(220,30,30,.65);animation:hurt .6s ease-out forwards}
 @keyframes hurt{to{opacity:0}}
 .fxbanner{position:fixed;left:50%;top:38%;transform:translate(-50%,-50%);font-size:34px;font-weight:800;color:#f1d27a;text-shadow:0 3px 10px #000;animation:banner 1.25s ease-out forwards;letter-spacing:.04em}
