@@ -64,7 +64,7 @@ function startCombat(S, kind) {
   else if (kind === 'elite') {
     const A = actPool(S), id = drawFrom(S, 'elite' + S.act, S.asc >= 12 && A.eliteA12 ? A.eliteA12 : S.asc >= 1 && A.eliteA1 ? A.eliteA1 : A.elite, 1)[0];
     if (EN[id].perRow) for (let r = 0; r < n; r++) { cb.enemies.push(mkEnemy(S, id, r)); (EN[id].summon || []).forEach(s => summonInto(S, s, r)); }
-    else cb.enemies.push(mkEnemy(S, id, 0, true));
+    else { cb.enemies.push(mkEnemy(S, id, 0, true)); for (let r = 0; r < n; r++) (EN[id].summonPP || []).forEach(s => summonInto(S, s, r)); }
   } else {
     const A = actPool(S), deck = kind === 'first' ? shuffle(S, ACT1.first.slice()) : drawFrom(S, 'enc' + S.act, S.asc >= 7 && A.encA7 ? A.encA7 : A.enc, n);
     for (let r = 0; r < n; r++) { const id = deck[r % deck.length]; cb.enemies.push(mkEnemy(S, id, r)); (EN[id].summon || []).forEach(s => summonInto(S, s, r)); }
@@ -123,6 +123,7 @@ function drawCards(S, p, n) {
     if (!b.draw.length) { if (!b.disc.length) break; b.draw = shuffle(S, b.disc); b.disc = []; b.cf.shuffled = true; hook('onShuffle', S, p); b.powers.forEach(id => { if (C(id).pw.shuffleStr) b.str = Math.min(8, b.str + 1); }); }
     if (b.f.noDraw && b.f.drawLock) break;
     const u = b.draw.pop(); b.hand.push(u);
+    if (b.cards[u] === 'X_BURN' && S.combat && aliveEnemies(S).some(x => (EN[x.id].pas || {}).fireBreath)) n++; // Feueratem: weitere Karte ziehen
     const t = C(b.cards[u]).t;
     if (t === 'X' || t === 'C') { const n1 = pwSum(p, 'onStatusDraw'), n2 = pwSum(p, 'onStatusRow');
       if (t === 'X' && n1) drawCards(S, p, n1);
@@ -172,7 +173,7 @@ function doEffect(S, p, it) {
       if (tgt) attack(S, p, tgt, hits, Object.assign(ctx, { strMult: e.strMult, onKill: e.onKill }));
       return true;
     }
-    case 'aoe': case 'aoeHits': { const hits = e.k === 'aoeHits' ? e.n : [e.n]; rowEnemies(S, rowOf(S, p)).forEach(t => attack(S, p, t, hits, ctx, true)); consumeAttackTokens(p, ctx); return true; }
+    case 'aoe': case 'aoeHits': { const hits = e.k === 'aoeHits' ? e.n : [e.n]; rowEnemies(S, rowOf(S, p)).forEach(t => attack(S, p, t, hits, ctx, true)); consumeAttackTokens(S, p, ctx); return true; }
     case 'dmgPerSlime': it.e = { k: 'dmg', n: e.n * b.slimes.length }; return doEffect(S, p, it);
     case 'block': addBlock(S, p, e.n + (ctx.src != null ? pwSum(p, 'blockBonus') + (hook('blockBonus', S, p, ctx) || 0) : 0)); return true;
     case 'blockPerSlime': addBlock(S, p, e.n * b.slimes.length); return true;
@@ -188,9 +189,9 @@ function doEffect(S, p, it) {
     case 'weak': case 'vuln': {
       let tgt = ctx.target != null ? aliveEnemies(S).find(x => x.uid === ctx.target) : null;
       if (!tgt) { const al = aliveEnemies(S); if (al.length === 1) tgt = al[0]; else if (al.length) { if (ask(p, it, { kind: 'enemy', why: e.k === 'weak' ? 'Schwächen: Ziel' : 'Verwundbar: Ziel' })) return false; tgt = al.find(x => x.uid === it.ans); ctx.target = it.ans; } }
-      if (tgt) tgt[e.k] = Math.min(3, tgt[e.k] + e.n); return true;
+      if (tgt && !(e.k === 'weak' && (EN[tgt.id].pas || {}).illusory)) tgt[e.k] = Math.min(3, tgt[e.k] + e.n); return true;
     }
-    case 'aoeWeak': rowEnemies(S, rowOf(S, p)).forEach(t => t.weak = Math.min(3, t.weak + e.n)); return true;
+    case 'aoeWeak': rowEnemies(S, rowOf(S, p)).forEach(t => { if (!(EN[t.id].pas || {}).illusory) t.weak = Math.min(3, t.weak + e.n); }); return true;
     case 'grow': case 'growCmd': {
       if (!b.slimes.length) return true;
       it.left = it.left == null ? (e.k === 'grow' ? e.n : 1) : it.left;
@@ -341,6 +342,7 @@ function doEffect(S, p, it) {
     case 'potion': gainPotion(S, p, e.n); return true;
     case 'discardPotion': p.potions.pop(); return true;
     case 'hpFloor': return true;
+    case 'noop': return true;
     case 'exhaustCard': if (b.hand.includes(e.n)) { b.hand = b.hand.filter(x => x !== e.n); exhaust(S, p, e.n); } else if (b.disc.includes(e.n)) { b.disc = b.disc.filter(x => x !== e.n); exhaust(S, p, e.n); } return true;
     case 'topCard': if (b.hand.includes(e.n)) { b.hand = b.hand.filter(x => x !== e.n); b.draw.push(e.n); } return true;
     case 'exhaustPick': { it.left = it.left == null ? e.n : it.left; const opts = b.hand.filter(u => u !== ctx.src);
@@ -431,12 +433,17 @@ function attack(S, p, t, hits, ctx, aoe) {
   if (tot === 0 && hits.length) evPush(S, { t: 'nodmg', uid: t.uid, pid: p.id, why: why || 'zero' }); // sichtbar machen, warum nichts passiert
   if (!s) hook('afterAttack', S, p, t, ctx);
   if (t.vuln) t.vuln--;
-  if (!aoe) consumeAttackTokens(p, ctx);
+  if ((EN[t.id].pas || {}).burnOnAttack && t.cube === 0 && !t.gone && !ctx.burnGiven) { ctx.burnGiven = 1; addStatus(S, p, 'X_BURN', 1, 'disc'); }
+  if (!aoe) consumeAttackTokens(S, p, ctx);
   if (ctx.onKill && (t.hp <= 0 || t.gone)) queue2front(p, ctx.onKill, ctx);
 }
-function consumeAttackTokens(p, ctx) { if (ctx.slime == null && p.cb.weak && !ctx.weakUsed) { p.cb.weak--; ctx.weakUsed = 1; } }
+function consumeAttackTokens(S, p, ctx) { if (ctx.slime == null && p.cb.weak && !ctx.weakUsed && !(S && aliveEnemies(S).some(x => (EN[x.id].pas || {}).malaise))) { p.cb.weak--; ctx.weakUsed = 1; } }
 function damageEnemy(S, p, t, d, isAttack, ignoreBlock) {
+  const P = EN[t.id].pas || {};
+  if (P.flying && isAttack) d = Math.min(d, 1); // Fliegen: höchstens 1 Schaden je Treffer
   if (!ignoreBlock) { const blk = Math.min(t.block, d); t.block -= blk; d -= blk; }
+  if (d > 0 && t.buffer > 0) { t.buffer--; d = 0; } // Puffer: Schaden verhindern, 1 Würfel weg
+  if (d > 0 && P.barricadedBy && aliveEnemies(S).some(x => x.id === P.barricadedBy)) d = 0; // kann keine LP verlieren, solange die Barriere steht
   t.hp = Math.max(0, t.hp - d);
   const pas = EN[t.id].pas || {};
   if (d > 0 && pas.curl && !t.curl && t.hp > 0) { t.curl = true; t.block += pas.curl; }
@@ -447,6 +454,9 @@ function killEnemy(S, t) {
   t.gone = true; t.dead = true;
   const pas = EN[t.id].pas || {};
   if (pas.spore) { const p = S.players[t.row]; if (p && p.cb) p.cb.vuln = Math.min(3, p.cb.vuln + 1); }
+  if (pas.mystic) S.combat.enemies.forEach(x => { const f = (EN[x.id].pas || {}).fury; if (f && !x.gone && x.row === t.row && !x.furyLock) { x.furyLock = f; x.str = Math.min(8, x.str + 1); } }); // Furie
+  if (pas.terror) S.players.forEach(p => { if (p.cb) p.cb.vuln = 0; });
+  if (pas.malaise) S.players.forEach(p => { if (p.cb) p.cb.weak = 0; });
   log(S, `Gegner besiegt.`);
 }
 function hurtPlayer(S, p, d, unblockable) {
@@ -466,6 +476,8 @@ function hurtPlayer(S, p, d, unblockable) {
 function cardCost(S, p, u) {
   const b = p.cb, d = C(b.cards[u]);
   if (d.c === 'X') return b.energy;
+  if (!b.f.nPlayed && S.combat) { const i = S.players.indexOf(p), sn = aliveEnemies(S).find(x => x.row === i && !x.all && (EN[x.id].pas || {}).snecko);
+    if (sn) { const c = currentIntent(S, sn).find(x => x.k === 'confused'); if (c) return c.n; } } // Verwirrt: erste Karte kostet den Wert
   if (b.f.free || (b.free0 || []).includes(u)) return 0;
   if (d.t === 'A' && b.f.freeA) return 0;
   if (b.f.costOne) return 1;
@@ -494,7 +506,7 @@ function canPlay(S, p, u) {
 }
 function playCard(S, p, u, target, opt) {
   opt = opt || {}; const b = p.cb, id = b.cards[u], d = C(id);
-  const cost = opt.free ? 0 : cardCost(S, p, u); logCard(S, p, id);
+  const cost = opt.free ? 0 : cardCost(S, p, u); logCard(S, p, id); b.f.nPlayed = (b.f.nPlayed || 0) + 1;
   if (!opt.free) {
     b.energy -= cost;
     if (d.t === 'A' && S.combat.freeAttack && d.c !== 0) S.combat.freeAttack = false;
@@ -538,7 +550,7 @@ function endTurn(S, p) {
   const b = p.cb; if (!b || p.ready || b.endPending || b.prompt || b.queue.length) return;
   b.endPending = true;
   (p.relics || []).forEach(r => { if (RELICS[r.id].endTurn) queue(S, p, RELICS[r.id].endTurn, {}); });
-  b.hand.forEach(u => { const d = C(b.cards[u]); if (d.endTurnInHand) queue(S, p, d.endTurnInHand.map(x => x.k === 'exhaustSelf' ? { k: 'exhaustCard', n: u } : x.k === 'topOfDraw' ? { k: 'topCard', n: u } : x), {}); });
+  b.hand.forEach(u => { const d = C(b.cards[u]); if (d.endTurnInHand) queue(S, p, d.endTurnInHand.map(x => x.k === 'exhaustSelf' ? { k: 'exhaustCard', n: u } : x.k === 'topOfDraw' ? { k: 'topCard', n: u } : x.k === 'exhaustIfFire' ? (aliveEnemies(S).some(e => (EN[e.id].pas || {}).fireBreath) ? { k: 'exhaustCard', n: u } : { k: 'noop' }) : x), {}); });
   b.slimes.forEach(s => { const pas = C(s.id).pas; if (pas && pas.endTurnCmd) queue(S, p, [{ k: 'cmdThis', n: s.uid }], {}); });
   { const eb = pwSum(p, 'endBlock'), er = pwSum(p, 'endRow'); if (eb) queue(S, p, [{ k: 'block', n: eb }], {}); if (er) queue(S, p, [{ k: 'aoeRow', n: er }], {}); }
   hook('endTurn', S, p);
@@ -564,14 +576,16 @@ function enemyTurn(S) {
   // Ende des Spielerzugs: Gift wirkt (ignoriert Block, Marker bleiben liegen)
   aliveEnemies(S).forEach(e => { if (e.poison) damageEnemy(S, null, e, e.poison, false, true); });
   if (checkEnd(S)) return;
-  aliveEnemies(S).forEach(e => e.block = 0);
+  aliveEnemies(S).forEach(e => { if (!(EN[e.id].pas || {}).barricade) e.block = 0; }); // Barrikade: verliert Block nicht
   const order = aliveEnemies(S).slice().sort((a, b) => (a.all - b.all) || ((EN[a.id].pas || {}).last ? 1 : 0) - ((EN[b.id].pas || {}).last ? 1 : 0) || a.row - b.row);
   for (const e of order) {
     if (e.gone || e.hp <= 0) continue;
     const acts = currentIntent(S, e);
     e.lastDrain = 0;
     evPush(S, { t: 'eact', uid: e.uid, atk: acts.some(ef => /dmg|aoe|hits/i.test(ef.k)) });
+    const hp0 = S.players.map(p => p.hp);
     acts.forEach(ef => enemyEffect(S, e, ef));
+    if ((EN[e.id].pas || {}).painful) S.players.forEach((p, i) => { if (p.cb && p.hp > 0 && p.hp < hp0[i]) addStatus(S, p, 'X_DAZE', 1, 'top'); }); // Schmerzhafte Stiche
     advanceCube(e);
     if (checkLose(S) || checkEnd(S)) return;
   }
@@ -583,7 +597,7 @@ function currentIntent(S, e) {
   const it = EN[e.id].intent; const d = S.combat.die;
   if (it.t === 'one') return it.a;
   if (it.t === 'die') return it.r[d <= 2 ? 12 : d <= 4 ? 34 : 56];
-  if (it.t === 'die3') return it.r[d <= 3 ? 123 : 456];
+  if (it.t === 'die3') return it.r[e.furyLock ? (e.furyLock === 'top' ? 123 : 456) : d <= 3 ? 123 : 456];
   if (it.t === 'cube') return it.rows[Math.min(e.cube, it.rows.length - 1)].a;
   return [];
 }
@@ -595,18 +609,37 @@ function advanceCube(e) {
 function targetsOf(S, e) { const al = S.players.filter(p => p.hp > 0); if (e.all) return al; const p = S.players[e.row]; return p && p.hp > 0 ? [p] : al.slice(0, 1); }
 function enemyEffect(S, e, ef) {
   const all = S.players.filter(p => p.hp > 0 && p.cb);
-  const hit = (p, n) => { const w = e.weak > 0, v = p.cb.vuln > 0; let d = n + e.str; if (w && !v) d -= 1; else if (v && !w) d *= 2; d = Math.max(0, d); const real = hurtPlayer(S, p, d); e.lastDrain += real; };
-  const after = ps => { ps.forEach(p => { if (p.cb.vuln) p.cb.vuln--; }); if (e.weak) e.weak--; }; // je Angriff: ein Verwundbar je Ziel, ein Schwäche-Marker
+  const master = (EN[e.id].pas || {}).focus ? aliveEnemies(S).find(x => (EN[x.id].pas || {}).buffer) : null; // Fokus: Stärke des Kugelmeisters
+  const hit = (p, n) => { const w = e.weak > 0, v = p.cb.vuln > 0; let d = n + e.str + (master ? master.str : 0); if (w && !v) d -= 1; else if (v && !w) d *= 2; d = Math.max(0, d); const real = hurtPlayer(S, p, d); e.lastDrain += real; };
+  const terror = aliveEnemies(S).some(x => (EN[x.id].pas || {}).terror); // Schrecken: Verwundbar bleibt liegen
+  const after = ps => { if (!terror) ps.forEach(p => { if (p.cb.vuln) p.cb.vuln--; }); if (e.weak) e.weak--; }; // je Angriff: ein Verwundbar je Ziel, ein Schwäche-Marker
   switch (ef.k) {
     case 'dmg': { const ps = targetsOf(S, e); ps.forEach(p => hit(p, ef.n)); after(ps); break; }
     case 'aoe': all.forEach(p => hit(p, ef.n)); after(all); break;
     case 'aoeHits': all.forEach(p => ef.n.forEach(n => hit(p, n))); after(all); break;
+    case 'hits': { const ps = targetsOf(S, e); ps.forEach(p => ef.n.forEach(n => hit(p, n))); after(ps); break; }
+    case 'confused': break; // wirkt über die Kartenkosten (Snecko)
+    case 'healAll': aliveEnemies(S).forEach(x => x.hp = Math.min(x.maxHp, x.hp + ef.n)); break;
+    case 'strAll': aliveEnemies(S).forEach(x => x.str = Math.min(8, x.str + ef.n)); break;
+    case 'blockAll': aliveEnemies(S).forEach(x => x.block += ef.n); break;
+    case 'blockTo': { const m = aliveEnemies(S).find(x => x.row === e.row && x !== e && (EN[x.id].pas || {}).mystic) || aliveEnemies(S).find(x => x !== e && /^11_0[7-9]|^11_10/.test(e.id) && (EN[x.id].boss)) || e; m.block += ef.n; break; }
+    case 'reviveGrem': S.combat.enemies.forEach(x => { if (x.gone && !x.left && SUMMON.grem.includes(x.id)) { x.gone = false; x.dead = false; x.hp = x.maxHp; x.block = 0; } }); break;
+    case 'reviveOrbs': S.combat.enemies.forEach(x => { if (x.gone && !x.left && (EN[x.id].pas || {}).orb) { x.gone = false; x.dead = false; x.hp = x.maxHp; x.block = 0; x.cube = 0; } }); break;
+    case 'aoeVuln': all.forEach(p => p.cb.vuln = Math.min(3, p.cb.vuln + ef.n)); break;
+    case 'aoeDaze': all.forEach(p => addStatus(S, p, 'X_DAZE', ef.n, 'top')); break;
+    case 'aoeSlimed': all.forEach(p => addStatus(S, p, 'X_SLIMED', ef.n, 'disc')); break;
+    case 'aoeBurn': all.forEach(p => addStatus(S, p, 'X_BURN', ef.n, 'disc')); break;
+    case 'bufferPP': e.buffer = Math.min(5, (e.buffer || 0) + ef.n * S.players.length); break;
+    case 'bufferMaster': { const m = aliveEnemies(S).find(x => (EN[x.id].pas || {}).buffer); if (m) m.buffer = Math.min(5, (m.buffer || 0) + ef.n); break; }
+    case 'orbsPP': S.players.forEach((p, i) => { for (let k = 0; k < ef.n; k++) S.combat.enemies.push(mkEnemy(S, pick(S, SUMMON.orb2), i)); }); break;
+    case 'summonAll': S.combat.enemies.push(mkEnemy(S, ef.n, 0, true)); break;
+    case 'doubleBarrier': aliveEnemies(S).forEach(x => { if ((EN[x.id].pas || {}).burnOnAttack) { x.hp = Math.min(199, x.hp * 2); x.maxHp = Math.max(x.maxHp, x.hp); } /* max. 199: mehr zeigt die HP-Tafel nicht */ }); break;
     case 'block': e.block += ef.n; break;
     case 'str': e.str = Math.min(8, e.str + ef.n); break;
     case 'weak': targetsOf(S, e).forEach(p => p.cb.weak = Math.min(3, p.cb.weak + ef.n)); break;
     case 'vuln': targetsOf(S, e).forEach(p => p.cb.vuln = Math.min(3, p.cb.vuln + ef.n)); break;
     case 'aoeWeak': all.forEach(p => p.cb.weak = Math.min(3, p.cb.weak + ef.n)); break;
-    case 'daze': targetsOf(S, e).forEach(p => addStatus(S, p, 'X_DAZE', ef.n, 'disc')); break;
+    case 'daze': targetsOf(S, e).forEach(p => addStatus(S, p, 'X_DAZE', ef.n, 'top')); break; // Karte: oben auf den Nachziehstapel
     case 'hexAll': all.forEach(p => addStatus(S, p, 'X_HEX', ef.n, S.combat.round ? 'disc' : 'draw')); break;
     case 'summonNext': S.combat.next.push({ name: ef.n, row: e.row }); break;
     case 'loseGold': targetsOf(S, e).forEach(p => p.gold = Math.max(0, p.gold - ef.n)); break;
@@ -619,7 +652,7 @@ function enemyEffect(S, e, ef) {
   }
 }
 function addStatus(S, p, id, n, where) {
-  for (let i = 0; i < n; i++) { const u = S.uid++; p.cb.cards[u] = id; if (where === 'draw') { p.cb.draw.push(u); shuffle(S, p.cb.draw); } else p.cb.disc.push(u); }
+  for (let i = 0; i < n; i++) { const u = S.uid++; p.cb.cards[u] = id; if (where === 'top') p.cb.draw.push(u); else if (where === 'draw') { p.cb.draw.push(u); shuffle(S, p.cb.draw); } else p.cb.disc.push(u); }
 }
 
 /* ---------- Kampfende ---------- */

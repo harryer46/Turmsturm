@@ -147,6 +147,8 @@ const CARDS = {
   // Status-/Fluchkarten (neutral)
   'X_DAZE': { t: 'X', c: 0, unplayable: 1, ethereal: 1 },
   'X_HEX': { t: 'X', c: 0, unplayable: 1, hexLoss: 1 },
+  'X_SLIMED': { t: 'X', c: 1, exhaust: 1, e: [] }, // Schleim: für 1 Energie spielen, wird erschöpft
+  'X_BURN': { t: 'X', c: 0, unplayable: 1, endTurnInHand: [E('selfDmg', 1), E('exhaustIfFire', 0)] }, // Verbrennung: 1 Schaden am Zugende auf der Hand
 };
 // Kopien im Belohnungsstapel (wie im Mod)
 const DUP = { '43_02': 2, '43_07': 2, '43_12': 2, '43_14': 2, '43_16': 2, '43_22': 2, '43_24': 2, '43_26': 2, '43_28': 2, '43_33': 2, '43_37': 2, '43_39': 2, '43_47': 2, '43_53': 2 };

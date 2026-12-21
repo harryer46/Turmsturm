@@ -115,12 +115,17 @@ function intentMark(S, e) { // aktive Würfelzeile leuchtet bzw. Acrylwürfel li
   if (R[0] === 'c' && it.t === 'cube') { const r = R[1][Math.min(e.cube, R[1].length - 1)]; return cubeAt('tens', r[0], r[1], (r[2] * 92).toFixed(1) + '%', 'ic' + e.uid); }
   return '';
 }
+const BUFFER_POS = [0.1, 0.176, 0.253, 0.329, 0.407].map(x => [x, 0.924]);
 function enemyCubes(e) {
+  let bh = ''; if (e.buffer) for (let i = 0; i < Math.min(5, e.buffer); i++) bh += cubeAt('tens', BUFFER_POS[i][0], BUFFER_POS[i][1], '5%', 'bf' + i + e.uid);
+  return bh + enemyCubesHP(e);
+}
+function enemyCubesHP(e) {
   const t = HPTRACK[e.id];
   if (t && !EN[e.id].hpPP) {
     const [y0, dy, base] = t; let h = '';
     let ones = e.hp;
-    if (base === 0 && e.hp >= 10) { h += cubeAt('tens', HPTENS.x, HPTENS.y, '30%', 'ct' + e.uid); ones = e.hp - 10; }
+    if (base === 0 && e.hp >= 10) { const ty = t[3] && t[3].length ? t[3][Math.min(t[3].length, Math.floor(e.hp / 10)) - 1] : HPTENS.y; h += cubeAt('tens', HPTENS.x, ty, '30%', 'ct' + e.uid); ones = e.hp - 10 * (t[3] && t[3].length ? Math.min(t[3].length, Math.floor(e.hp / 10)) : 1); }
     h += cubeAt('enemy', HPTRACK_X, y0 + (ones - base) * dy, '30%', 'ce' + e.uid);
     return h;
   }
@@ -137,7 +142,7 @@ function hpBoard(e) {
   return `<div class="hpboard" title="${hp} LP"><img src="${IMG.HPBOARD}" alt="">${h}</div>`;
 }
 function hpppMark(e, S) { // welche Zeile der LP-Tabelle gilt (Spielerzahl)
-  const d = EN[e.id]; if (!d.hpPP) return ''; const L = HPPP_BOX[d.boss ? 'boss' : 'elite'], r = L[Math.min(3, S.players.length - 1)]; if (!r) return '';
+  const d = EN[e.id]; if (!d.hpPP) return ''; const L = (typeof HPPP_ID !== 'undefined' && HPPP_ID[e.id]) || HPPP_BOX[d.boss ? 'boss' : 'elite'], r = L[Math.min(3, S.players.length - 1)]; if (!r) return '';
   return `<span class="hppp" style="left:${(r[0] * 100).toFixed(2)}%;top:${(r[1] * 100).toFixed(2)}%;width:${((r[2] - r[0]) * 100).toFixed(2)}%;height:${((r[3] - r[1]) * 100).toFixed(2)}%"></span>`;
 }
 function hpDial(e) { // Ersatz-Anzeige, solange die HP-Tafel nicht importiert ist
@@ -914,7 +919,8 @@ function fitField() {
     ens.forEach(e => { const im = e.querySelector('.eimg img'), ar = im && im.naturalWidth ? im.naturalHeight / im.naturalWidth : (e.classList.contains('boss') ? 0.69 : 1.4);
       if (!e.classList.contains('hpb')) { e.style.width = w.toFixed(1) + 'px'; e.style.removeProperty('--cw'); return; }
       const k = ar * 402 / 1323; // Breite der HP-Tafel je Kartenbreite (gleiche Höhe wie die Karte)
-      const cw = e.classList.contains('boss') ? Math.min(2 * w + gap, (avail - 4) / (1 + k)) : Math.min(w, (avail - 4) / (1 + k));
+      const wide = e.classList.contains('boss') || ar < 1; // Querformat-Karten (Bosse, Boss-Beschwörungen) doppelt breit
+      const cw = wide ? Math.min(2 * w + gap, (avail - 4) / (1 + k)) : Math.min(w, (avail - 4) / (1 + k));
       e.style.setProperty('--cw', cw.toFixed(1) + 'px'); e.style.width = (cw * (1 + k) + 3).toFixed(1) + 'px';
       if (im && !im.naturalWidth) im.addEventListener('load', () => requestAnimationFrame(fitField), { once: true }); });
   });

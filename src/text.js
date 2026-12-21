@@ -48,12 +48,14 @@ const PW_TEXT = {
   retainCmdBuddy: () => 'Spielst du eine Behalten-Karte: Befehl an deinen Begleiter',
 };
 const PAS_TEXT = { endTurnCmd: 'Zugende: Befehl an diesen Schleim', onGrowCmd: 'Wächst ein Schleim: Befehl an diesen', onSpend2Cmd: 'Gibst du 2+ ⚡ für eine Karte aus: Befehl an diesen', onStrCmd: '1× pro Zug: bekommt er 💪 → Befehl an ihn' };
-function cardTitle(id) { const d = CARDS[id]; if (!d) return id; if (id === 'X_DAZE') return 'Benommen'; if (id === 'X_HEX') return 'Fluch'; return `${TYPE_LABEL[d.t] || ''} ${id.replace('_', '-')}${id.endsWith('+') ? '' : ''}`; }
+function cardTitle(id) { const d = CARDS[id]; if (!d) return id; if (id === 'X_DAZE') return 'Benommen'; if (id === 'X_HEX') return 'Fluch'; if (id === 'X_SLIMED') return 'Schleim'; if (id === 'X_BURN') return 'Verbrennung'; return `${TYPE_LABEL[d.t] || ''} ${id.replace('_', '-')}${id.endsWith('+') ? '' : ''}`; }
 function cardLines(id) {
   const d = CARDS[id]; if (!d) return [];
   const L = [];
   if (d.ticket) return ['Zeigt beim Aufdecken eine seltene Karte'];
   if (id === 'X_DAZE') return ['Unspielbar', 'Flüchtig'];
+  if (id === 'X_SLIMED') return ['Kosten 1', 'Erschöpfen'];
+  if (id === 'X_BURN') return ['Unspielbar', 'Zugende auf der Hand: 1 Schaden'];
   if (id === 'X_HEX') return ['Unspielbar', 'Zugende (Boss im Kampf): 1 LP Verlust'];
   if (d.tackle) L.push('〔Rempler〕');
   if (d.retain) L.push('Behalten');
@@ -78,6 +80,10 @@ function intentText(effs) {
       case 'block': return `${ICON.block}${e.n}`; case 'str': return `${ICON.str}+${e.n}`; case 'weak': return `${ICON.weak}${e.n}`; case 'aoeWeak': return `${ICON.aoe}${ICON.weak}${e.n}`;
       case 'vuln': return `${ICON.vuln}${e.n}`; case 'daze': return `${ICON.daze}${e.n}`; case 'hexAll': return `${ICON.hex}${e.n}`; case 'sleep': return '💤';
       case 'summonNext': return '➕ Beschwörung'; case 'channel': return '➕ Kugeln'; case 'leave': return '🏃 flieht'; case 'loseGold': return `−${e.n}💰`;
+      case 'hits': return `${ICON.dmg}${e.n.join('+')}`; case 'confused': return `🌀Kosten ${e.n}`; case 'healAll': return `💚+${e.n} alle`; case 'strAll': return `${ICON.str}+${e.n} alle`;
+      case 'blockAll': return `${ICON.block}${e.n} alle`; case 'blockTo': return `${ICON.block}${e.n}→`; case 'reviveGrem': case 'reviveOrbs': return '♻ belebt';
+      case 'aoeVuln': return `${ICON.aoe}${ICON.vuln}${e.n}`; case 'aoeDaze': return `${ICON.aoe}${ICON.daze}${e.n}`; case 'aoeSlimed': return `${ICON.aoe}🟢${e.n}`; case 'aoeBurn': return `${ICON.aoe}🔥${e.n}`;
+      case 'bufferPP': case 'bufferMaster': return `🔷+${e.n}`; case 'orbsPP': return '➕ Kugeln'; case 'summonAll': return '➕ Beschwörung'; case 'doubleBarrier': return '🔥×2';
       case 'enrage': return '😡 Wut'; case 'wrath': return '🔥 Zorn'; case 'drain': return '🛡=Schaden'; case 'die': return '✖ vergeht';
     }
     return e.k;
