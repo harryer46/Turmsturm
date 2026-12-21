@@ -48,7 +48,7 @@ const PW_TEXT = {
   retainCmdBuddy: () => 'Spielst du eine Retain-Karte: Command an deinen Begleiter',
 };
 const PAS_TEXT = { endTurnCmd: 'Zugende: Command an diesen Schleim', onGrowCmd: 'Wächst ein Schleim: Command an diesen', onSpend2Cmd: 'Gibst du 2+ ⚡ für eine Karte aus: Command an diesen', onStrCmd: '1× pro Zug: bekommt er 💪 → Command an ihn' };
-function cardTitle(id) { const d = CARDS[id]; if (!d) return id; if (id === 'X_DAZE') return 'Benommen'; if (id === 'X_HEX') return 'Curse'; if (id === 'X_SLIMED') return 'Schleim'; if (id === 'X_BURN') return 'Verbrennung'; return `${TYPE_LABEL[d.t] || ''} ${id.replace('_', '-')}${id.endsWith('+') ? '' : ''}`; }
+function cardTitle(id) { const d = CARDS[id]; if (!d) return id; if (id === 'X_DAZE') return 'Dazed'; if (id === 'X_HEX') return 'Curse'; if (id === 'X_SLIMED') return 'Slimed'; if (id === 'X_BURN') return 'Burn'; return `${TYPE_LABEL[d.t] || ''} ${id.replace('_', '-')}${id.endsWith('+') ? '' : ''}`; }
 function cardLines(id) {
   const d = CARDS[id]; if (!d) return [];
   const L = [];

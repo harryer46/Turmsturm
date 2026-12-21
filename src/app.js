@@ -467,7 +467,9 @@ function viewTasks() {
   const S = GAME.S, p = me();
   if (!p || !p.tasks.length) return `${topBar()}<main><div class="party">${partyChips()}</div><h2>Warte auf die anderen …</h2>${S.players.map(x => `<div class="hint">${esc(x.name)}: ${x.tasks.length ? x.tasks.length + ' offen' : 'fertig ✓'}</div>`).join('')}${myItems()}</main>`;
   const t = p.tasks[0], u = GAME.ui; let h = '';
-  const deckList = (filter, why) => `<div class="choose decklist">${p.deck.map((id, j) => { const ok = (!filter || CARDS[id].t === filter) && (why !== 'upgrade' || CARDS[id].up) && !CARDS[id].noRemove; return ok ? cardHTML(id, { data: { a: 'deckpick', v: j, id } }) : ''; }).join('')}</div>`;
+  const deckList = (filter, why) => `<div class="choose decklist ${why === 'upgrade' ? 'uplist' : ''}">${p.deck.map((id, j) => { const ok = (!filter || CARDS[id].t === filter) && (why !== 'upgrade' || CARDS[id].up) && !CARDS[id].noRemove; if (!ok) return '';
+    if (why === 'upgrade') { const on = u.upSel === j; return `<div class="upwrap ${on ? 'on' : ''}" data-k="up${j}">${cardHTML(on ? CARDS[id].up : id, { cls: on ? 'psel upflip' : '', data: { a: 'uptoggle', v: j, id } })}${on ? '<span class="upbadge">+</span>' : ''}</div>`; } // Antippen: verbesserte Version zeigen
+    return cardHTML(id, { data: { a: 'deckpick', v: j, id } }); }).join('')}</div>`;
   switch (t.k) {
     case 'option': {
       const evY = t.src && EVENT_Y[t.src] && IMG[t.src] && EVENT_Y[t.src].length === t.opts.length ? EVENT_Y[t.src] : null;
@@ -511,7 +513,8 @@ function viewTasks() {
     case 'pickPotion': h = `<h2>Trank</h2><div class="choose">${t.opts.map(id => potionHTML(id, '', 'big')).join('')}</div><button class="big" data-a="take">Nehmen</button> <button data-a="skip">Überspringen</button>`; break;
     case 'potionFull': h = `<h2>Kein Platz für den Trank</h2><div class="choose">${potionHTML(t.id, '', 'big')}</div><p>Gegen welchen tauschen?</p><div class="choose">${p.potions.map((id, i) => potionHTML(id, `data-a="swap" data-v="${i}"`, 'big')).join('')}</div><button data-a="skip">Verwerfen</button>`; break;
     case 'pickBossRelic': h = `<h2>Boss-Relikt</h2><div class="choose">${S.bossOffer.map(id => relicHTML(id, `data-a="take" data-v="${id}"`, 'big')).join('')}</div><button data-a="skip">Keins</button>`; break;
-    case 'pickDeck': h = `<h2>${esc(t.title)}</h2>${deckList(t.filter, t.why)}<button data-a="skip">Überspringen</button>`; break;
+    case 'pickDeck': { if (t.why !== 'upgrade' || (u.upSel != null && !(p.deck[u.upSel] && CARDS[p.deck[u.upSel]].up))) u.upSel = t.why === 'upgrade' ? null : u.upSel;
+      h = `<h2>${esc(t.title)}</h2>${t.why === 'upgrade' ? '<p class="hint">Karte antippen: verbesserte Version ansehen, nochmal antippen: zurück.</p>' : ''}${deckList(t.filter, t.why)}${t.why === 'upgrade' ? `<button class="big" data-a="upgo" ${u.upSel == null ? 'disabled' : ''}>Verbessern</button>` : ''}<button data-a="skip">Überspringen</button>`; break; }
     case 'rest': h = `<h2>Rast</h2>${tableauOf(p, 'mini')}<button class="big" data-a="heal" ${relicPas(p, 'noRest') ? 'disabled' : ''}>Ausruhen <span class="hpgain">${Array.from({ length: 3 + relicPas(p, 'restHeal') }, () => `<img src="${CUBE('hp')}" alt="">`).join('')}</span></button><button data-a="smith" ${relicPas(p, 'noSmith') ? 'disabled' : ''}>Schmieden: Karte verbessern</button><button data-a="nothing">Nichts tun (Rubin-Schlüssel, wenn alle verzichten)</button>`; break;
     case 'shop': {
       const S2 = S.shop, rem = S.asc >= 8 ? REMOVE_PRICE_A8 : REMOVE_PRICE;
@@ -822,6 +825,8 @@ document.addEventListener('click', e => {
     case 'opt': u.optSel = null; GAME.dispatch({ t: 'opt', i: +v }); break;
     case 'optsel': { const tk = me().tasks[0]; u.optSel = { src: tk && tk.src, i: +v }; render(); break; }
     case 'deckpick': GAME.dispatch({ t: 'deck', j: +v }); break;
+    case 'uptoggle': u.upSel = u.upSel === +v ? null : +v; sfx('flip'); render(); break;
+    case 'upgo': if (u.upSel != null) { const j = u.upSel; u.upSel = null; sfx('gain'); GAME.dispatch({ t: 'deck', j }); } break;
     case 'swap': GAME.dispatch({ t: 'swap', i: +v }); break;
     case 'smith': GAME.dispatch({ t: 'smith' }); break;
     case 'nothing': GAME.dispatch({ t: 'nothing' }); break;
