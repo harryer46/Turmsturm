@@ -54,7 +54,7 @@ function makeActMap(S) {
   B.top.forEach(id => byId[id].next = ['boss']);
   return { nodes, pos: null, path: [], floors: F, board: MAP_BOARDS[S.act] ? S.act : 1 };
 }
-function mapNext(S) { const m = S.mapA; if (!m.pos) return m.nodes.filter(n => n.f === 0).map(n => n.id); const cur = m.nodes.find(n => n.id === m.pos); return cur ? cur.next : []; }
+function mapNext(S) { const m = S.mapA; if (!m.pos) return m.nodes.filter(n => n.f === 0).map(n => n.id); const cur = m.nodes.find(n => n.id === m.pos); if (cur && m.portal) return m.nodes.filter(n => n.f > cur.f && n.id !== 'boss').map(n => n.id); return cur ? cur.next : []; }
 
 /* ---------- Lauf starten ---------- */
 function startRunFull(S) {
@@ -64,7 +64,7 @@ function startRunFull(S) {
     const cd = CHARS[p.ch];
     p.rewardPile = shuffle(S, cd.reward.slice()); p.rarePile = shuffle(S, cd.rare.slice());
     p.relics = []; p.potions = []; p.gold = 0; p.tasks = []; p.ready = false; // Regel: kein Startgold, Neows rote Gabe gibt +3
-    p.maxHp = cd.hp - (S.asc >= 2 ? 1 : 0); p.hp = p.maxHp - (S.asc >= 9 ? 1 : 0);
+    p.maxHp = cd.hp - (S.asc >= 2 ? 1 : 0); p.maxHpBase = p.maxHp; p.hp = p.maxHp - (S.asc >= 9 ? 1 : 0);
     if (S.asc >= 5) p.deck.push('60_00');
     const bg = ['IC', 'SI', 'DE', 'WA'].includes(p.ch); // Grundspiel-Helden: Neows Segen · Downfall-Schurken: Gaben des Herzens
     const neow = bg ? drawFrom(S, 'neowBG', Object.keys(NEOW_BG), 1)[0] : drawFrom(S, 'neow', Object.keys(NEOW), 1)[0];
@@ -100,7 +100,7 @@ function applyOOC(S, p, e) {
     case 'loseAllGold': p.gold = 0; break;
     case 'goldAll': S.players.forEach(x => x.gold += n); break;
     case 'chanceGold': if (rnd(S) < .5) p.gold += n; break;
-    case 'maxHp': p.maxHp = Math.max(1, p.maxHp + n); p.hp = Math.min(p.hp, p.maxHp); if (n > 0) p.hp += n; break;
+    case 'maxHp': if (n > 0) p.maxHpBase = (p.maxHpBase || p.maxHp) + n; p.maxHp = Math.max(1, p.maxHp + n); p.hp = Math.min(p.hp, p.maxHp); if (n > 0) p.hp += n; break;
     case 'loseHp': p.hp = Math.max(1, p.hp - n); break;
     case 'loseHpQueue': p.hp = Math.max(1, p.hp - n - (S.templeCount = (S.templeCount || 0) + 1) + 1); break;
     case 'heal': p.hp = Math.min(p.maxHp, p.hp + n); break;
@@ -111,13 +111,21 @@ function applyOOC(S, p, e) {
     case 'chooseRelic': p.tasks.push({ k: 'pickRelic', opts: drawFrom(S, 'relic', RELIC_POOL, n), back: 'relic' }); break;
     case 'curse': for (let i = 0; i < n; i++) { const id = drawFrom(S, 'curse', CURSE_POOL, 1)[0]; if (id) addCardToDeck(S, p, id); if (relicPas(p, 'curseStr')) { } } break;
     case 'cardReward': for (let i = 0; i < n; i++) { const cs = drawReward(S, p, e.look || 3); p.tasks.push({ k: 'pickCard', opts: e.upgrade ? cs.map(x => CARDS[x].up || x) : cs, back: 'reward', title: 'Kartenbelohnung' }); } break;
-    case 'rareReward': p.tasks.push({ k: 'pickCard', opts: drawRare(S, p, e.look || 3), back: 'rare', title: 'Seltene Karte' }); break;
+    case 'rareReward': { const o = drawRare(S, p, e.look || 3); p.tasks.push({ k: 'pickCard', opts: e.upgrade ? o.map(x => CARDS[x].up || x) : o, back: 'rare', title: e.upgrade ? 'Seltene Karte (verbessert)' : 'Seltene Karte' }); break; }
     case 'colorlessReward': for (let i = 0; i < n; i++) { const cs = drawFrom(S, 'col', COLORLESS_POOL.concat(COLORLESS_RARE), 3); p.tasks.push({ k: 'pickCard', opts: e.upgrade ? cs.map(x => CARDS[x].up || x) : cs, back: 'col', title: 'Farblose Karte' }); } break;
     case 'rareColorless': p.tasks.push({ k: 'pickCard', opts: drawFrom(S, 'colR', COLORLESS_RARE, 3), back: 'colR', title: 'Seltene farblose Karte' }); break;
     case 'randomRare': { const r = drawRare(S, p, 1)[0]; if (r) addCardToDeck(S, p, r); break; }
     case 'randomColorless': for (let i = 0; i < n; i++) { const c = drawFrom(S, 'col', COLORLESS_POOL, 1)[0]; if (c) addCardToDeck(S, p, e.upgrade ? CARDS[c].up || c : c); } break;
     case 'randomRewardCards': drawReward(S, p, n).forEach(c => addCardToDeck(S, p, e.upgrade ? CARDS[c].up || c : c)); break;
     case 'losePotion': p.potions.splice(0, n); break;
+    case 'restoreMaxHp': if (p.maxHpBase && p.maxHp < p.maxHpBase) p.maxHp = p.maxHpBase; break;
+    case 'removeCurses': p.deck = p.deck.filter(id => CARDS[id].t !== 'C' || CARDS[id].noRemove); break;
+    case 'mazalethOffer': { const js = shuffle(S, p.deck.map((_, j) => j)).slice(0, n).sort((a, b) => b - a); let ups = 0; js.forEach(j => { const id = p.deck[j]; if (!CARDS[id].noRemove) { if (!CARDS[id].up && Object.values(CARDS).some(c => c.up === id)) ups++; removeCardAt(S, p, j); } }); for (let i = 0; i < ups; i++) gainRelic(S, p, drawFrom(S, 'relic', RELIC_POOL, 1)[0]); break; }
+    case 'mazalethEmpower': shuffle(S, p.deck.map((_, j) => j)).slice(0, n).forEach(j => { const id = p.deck[j]; if (CARDS[id].up) p.deck[j] = CARDS[id].up; else p.gold += 3; }); break;
+    case 'bonfire': p.tasks.push({ k: 'pickDeck', why: 'bonfire', title: 'Karte opfern (selten: volle Heilung · ungewöhnlich: +3 LP · Fluch: −1 LP)' }); break;
+    case 'redMask': if (S.players.some(q => (q.relics || []).some(r => RELICS[r.id] && RELICS[r.id].redMask))) p.gold += n; break;
+    case 'sellRelic': if (p.relics.length) { const k = Math.floor(rnd(S) * p.relics.length); const id = p.relics[k].id; p.relics.splice(k, 1); p.gold += (RELICS[id] && RELICS[id].p) || 6; } break;
+    case 'portal': S.mapA.portal = true; break;
     case 'loseRelic': for (let i = 0; i < n && p.relics.length; i++) p.relics.splice(Math.floor(rnd(S) * p.relics.length), 1); break;
     case 'removeRare': p.tasks.push({ k: 'pickDeck', why: 'remove', filter: 'nonBasic', title: 'Seltene/ungewöhnliche Karte entfernen' }); break;
     case 'upgradeOne': for (let i = 0; i < n; i++) p.tasks.push({ k: 'pickDeck', why: 'upgrade', filter: e.type, title: 'Karte verbessern' }); break;
@@ -173,7 +181,7 @@ function openEvent(S) {
   S.eventSeen = true; const ev = EVENTS[id];
   if (ev.special === 'shop') return openShop(S);
   if (ev.special === 'fight') return startCombat(S, 'enc');
-  (ev.party ? S.players.slice(0, 1) : S.players).forEach(p => p.tasks.push({ k: 'option', title: ev.party ? 'Ereignis – eine Wahl für die Gruppe' : 'Ereignis', src: id, opts: ev.opts, diff: ev.diff })); // party: eine Wahl für alle
+  (ev.party ? S.players.slice(0, 1) : S.players).forEach(p => p.tasks.push({ k: 'option', title: ev.party ? 'Ereignis – eine Wahl für die Gruppe' : 'Ereignis', src: id, opts: ev.opts, diff: ev.diff, party: ev.party })); // party: eine Wahl für alle
   S.eventTaken = {}; S.phase = 'tasks'; S.after = 'map';
 }
 
@@ -182,7 +190,7 @@ function combatRewards(S, kind) {
   const cb = S.combat;
   S.players.forEach((p, i) => {
     const main = kind === 'boss' || kind === 'elite' ? cb.enemies[0] : cb.enemies.find(e => e.row === i && !SUMMON_IDS.has(e.id)) || cb.enemies[0];
-    const rw = EN[main.id].rw || {};
+    const rw = kind === 'bossA1' ? { relic: 1, card: 1 } : EN[main.id].rw || {};
     p.tasks = [];
     if (rw.g) applyOOC(S, p, E('gold', rw.g));
     if (rw.pot && !relicPas(p, 'noPotions')) p.tasks.push({ k: 'pickPotion', opts: drawFrom(S, 'pot', POTION_POOL, 1) });
@@ -211,7 +219,7 @@ function taskAct(S, p, a) {
       if (t.diff) { S.eventTaken = S.eventTaken || {}; if (S.eventTaken[a.i] && S.players.length <= t.opts.length) return; S.eventTaken[a.i] = 1; }
       const need = o.find(e => e.need); if (need && p.gold < need.need) return;
       if (o.some(e => (e.needPot && p.potions.length < e.needPot) || (e.needRelic && p.relics.length < e.needRelic))) return; // Trank/Relikt nötig
-      done(); applyAll(S, p, o); break;
+      done(); if (t.party) S.players.forEach(q => applyAll(S, q, o.filter(e => e.k !== 'fight' || q === p))); else applyAll(S, p, o); break; // Gruppenwahl: wirkt für alle
     }
     case 'pickCard': if (a.t === 'take' && t.opts.includes(a.id)) { addCardToDeck(S, p, a.id); done(); } else if (a.t === 'skip') { done(); } break;
     case 'pickRelic': if (a.t === 'take' && t.opts.includes(a.id)) { gainRelic(S, p, a.id); done(); } else if (a.t === 'skip') { if (!t.treasure) backTo(S, 'relic', t.opts); else { S.treasureSkip = (S.treasureSkip || 0) + 1; if (S.treasureSkip >= S.players.length) S.keys.sapphire = true; } done(); } break;
@@ -225,6 +233,7 @@ function taskAct(S, p, a) {
       if (t.filter && (t.filter === 'nonBasic' ? starter || CARDS[id].t === 'C' : t.filter === 'basic' ? !starter : CARDS[id].t !== t.filter)) return;
       if (t.why === 'upgrade') { if (!CARDS[id].up) return; p.deck[a.j] = CARDS[id].up; }
       else if (t.why === 'remove') { if (!removeCardAt(S, p, a.j)) return; }
+      else if (t.why === 'bonfire') { const c = CARDS[id]; if (!removeCardAt(S, p, a.j)) return; if (c.t === 'C') p.hp = Math.max(1, p.hp - 1); else if (c.rare) p.hp = p.maxHp; else if (!starter) p.hp = Math.min(p.maxHp, p.hp + 3); }
       else if (!transformAt(S, p, a.j, t.why === 'transformUp')) return;
       done(); break;
     }

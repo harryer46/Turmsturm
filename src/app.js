@@ -112,12 +112,15 @@ function intentMark(S, e) { // aktive Würfelzeile leuchtet bzw. Acrylwürfel li
   const R = ENEMY_ROWS[e.id], it = EN[e.id].intent; if (!R || !it || !S.combat) return '';
   if (R[0] === 'd' && (it.t === 'die' || it.t === 'die3')) { const d = S.combat.die; const i = it.t === 'die' ? (d <= 2 ? 0 : d <= 4 ? 1 : 2) : (d <= 3 ? 0 : 1); const r = R[1][i]; if (!r) return '';
     return `<span class="iband" data-k="ib${e.uid}" style="top:${(r[0] * 100).toFixed(2)}%;height:${((r[1] - r[0]) * 100).toFixed(2)}%;left:${(Math.max(0.03, r[2]) * 100).toFixed(2)}%"></span>`; }
+  if (R[0] === 'd6' && it.t === 'die6') { const r = R[1][(S.combat.die || 1) - 1]; if (!r) return '';
+    return `<span class="iband" data-k="ib${e.uid}" style="top:${(r[0] * 100).toFixed(2)}%;height:${((r[1] - r[0]) * 100).toFixed(2)}%;left:${(r[2] * 100).toFixed(2)}%;right:${((1 - r[3]) * 100).toFixed(2)}%"></span>`; }
   if (R[0] === 'c' && it.t === 'cube') { const r = R[1][Math.min(e.cube, R[1].length - 1)]; return cubeAt('tens', r[0], r[1], (r[2] * 92).toFixed(1) + '%', 'ic' + e.uid); }
   return '';
 }
 const BUFFER_POS = [0.1, 0.176, 0.253, 0.329, 0.407].map(x => [x, 0.924]);
 function enemyCubes(e) {
   let bh = ''; if (e.buffer) for (let i = 0; i < Math.min(5, e.buffer); i++) bh += cubeAt('tens', BUFFER_POS[i][0], BUFFER_POS[i][1], '5%', 'bf' + i + e.uid);
+  if (e.spikes) for (let i = 0; i < Math.min(5, e.spikes); i++) bh += cubeAt('tens', [0.15, 0.3, 0.455, 0.61, 0.765][i], 0.922, '11%', 'sp' + i + e.uid); // Stacheln
   return bh + enemyCubesHP(e);
 }
 function enemyCubesHP(e) {
@@ -137,8 +140,9 @@ const HPPP_BOX = { elite: [[0.8441, 0.1309, 0.961, 0.2069], [0.8441, 0.2146, 0.9
 function hpBoard(e) {
   if (!IMG.HPBOARD) return hpDial(e);
   const hp = Math.max(0, e.hp), tens = Math.floor(hp / 10) * 10, ones = hp % 10, cs = [];
-  if (tens > 100) { cs.push(['tens', 9]); cs.push(['tens', tens / 10 - 11]); } else if (tens >= 10) cs.push(['tens', tens / 10 - 1]);
-  let h = cs.map(([k, i], j) => cubeAt(k, HPB.x10, HPB.y0 + i * HPB.dy, '62%', 'ht' + j + e.uid)).join('') + cubeAt('enemy', HPB.x1, HPB.y0 + ones * HPB.dy, '62%', 'ho' + e.uid);
+  const hund = Math.floor(hp / 100), rest = tens - hund * 100; // je 100 LP ein Würfel auf „100“ (gestapelt)
+  for (let k = 0; k < hund; k++) cs.push(['tens', 9, k]); if (rest >= 10) cs.push(['tens', rest / 10 - 1, 0]);
+  let h = cs.map(([k, i, st], j) => cubeAt(k, HPB.x10 + (st || 0) * 0.09, HPB.y0 + i * HPB.dy - (st || 0) * 0.012, '62%', 'ht' + j + e.uid)).join('') + cubeAt('enemy', HPB.x1, HPB.y0 + ones * HPB.dy, '62%', 'ho' + e.uid);
   return `<div class="hpboard" title="${hp} LP"><img src="${IMG.HPBOARD}" alt="">${h}</div>`;
 }
 function hpppMark(e, S) { // welche Zeile der LP-Tabelle gilt (Spielerzahl)

@@ -45,6 +45,23 @@ const EVENTS = {
   '53_16': { opts: [[E('loseRelic', 1, { needRelic: 1 }), E('rareReward', 1)], [E('losePotion', 1, { needPot: 1 }), E('randomRare', 1)], []] },
   '53_17': { opts: [[E('gold', 2)], [E('gold', 7), E('curse', 1)]] },
   '53_18': { opts: [[E('loseGold', 2, { need: 2 }), E('removeCard', 1)], []] },
+  // Akt 3
+  '35_00': { opts: [[E('curse', 1), E('loseHp', 2), E('removeCard', 2)], [E('curse', 1), E('restoreMaxHp', 0), E('heal', 99)], [E('curse', 1), E('chooseRelic', 3)]] },
+  '35_01': { opts: [[E('transform', 1)], [E('transform', 1, { upgrade: 1 })], [E('removeRare', 1), E('randomRare', 1), E('relic', 1)]] },
+  '35_02': { opts: [[E('mazalethOffer', 2)], [E('loseHp', 2), E('mazalethEmpower', 2)]] },
+  '35_03': { diff: 1, opts: [[E('upgradeOne', 1, { type: 'A' }), E('upgradeOne', 1, { type: 'S' })], [E('potion', 3)], [E('loseRelic', 1, { needRelic: 1 }), E('relic', 1)], [E('curse', 1), E('rareReward', 1, { upgrade: 1 })]] },
+  '35_04': { opts: [[E('bonfire', 1)]] },
+  '35_05': { opts: [[E('rollEach', 0, { r: { 1: [E('heal', 99)], 2: [E('curse', 1)], 3: [E('removeCard', 1)], 4: [E('relic', 1)], 5: [E('gold', 4)], 6: [E('loseHp', 2)] } })]] },
+  '35_06': { opts: [[E('removeCard', 1)], [E('removeCurses', 0)]] },
+  '35_07': { approx: 1, opts: [[E('removeCard', 1)]] }, // oberste 3 Karten aufdecken, eine entfernen – vereinfacht
+  '35_08': { approx: 1, opts: [[E('transform', 1)], [E('otherReward', 1)]] },
+  '35_09': { opts: [[E('colorlessReward', 1)], [E('colorlessReward', 2), E('loseHp', 2)]] },
+  '35_10': { opts: [[E('relic', 1), E('loseRelic', 1)], [E('loseRelic', 1, { needRelic: 1 }), E('relic', 1)]] },
+  '35_11': { party: 1, opts: [[E('loseAllGold', 1), E('relic', 1)], [E('redMask', 6)], []] },
+  '35_12': { opts: [[E('sellRelic', 1, { needRelic: 1 })], [E('heal', 99), E('loseHp', 2)]] },
+  '35_13': { party: 1, opts: [[E('gold', 5)], [E('heal', 99), E('curse', 1)], [E('upgradeAny', 2), E('loseHp', 3)], [E('fight', 'bossA1')]] },
+  '35_14': { opts: [[E('randomRewardCards', 2)], [E('heal', 3), E('curse', 1)], [E('loseHp', 2)]] },
+  '35_15': { party: 1, opts: [[E('portal', 0)]] },
   // Akt 1 – ab Ascension 3
   '59_00': { asc: 3, opts: [[E('gold', 8), E('curse', 1)], [E('cardReward', 1), E('loseHp', 2)], [E('removeCard', 1), E('loseAllGold', 1)]] },
   '59_01': { asc: 3, opts: [[E('gold', 3), E('loseHp', 2)], [E('relic', 1), E('curse', 1)], [E('loseGold', 1)]] },
@@ -54,5 +71,5 @@ const EVENTS = {
   '59_05': { asc: 3, firstRedraw: 1, special: 'fight' },
   '59_06': { asc: 3, firstRedraw: 1, special: 'fight' },
 };
-const EVENT_DECKS = { 1: Object.keys(EVENTS).filter(k => k.startsWith('58_')), 2: Object.keys(EVENTS).filter(k => k.startsWith('53_')), 3: [] };
+const EVENT_DECKS = { 1: Object.keys(EVENTS).filter(k => k.startsWith('58_')), 2: Object.keys(EVENTS).filter(k => k.startsWith('53_')), 3: Object.keys(EVENTS).filter(k => k.startsWith('35_')) };
 const EVENT_ASC = { 1: Object.keys(EVENTS).filter(k => k.startsWith('59_')), 2: [], 3: [] };

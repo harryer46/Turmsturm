@@ -99,6 +99,8 @@ function enemyPassives(id) {
 
 /* ---------- Relikte, Tränke, Effekte außerhalb des Kampfes ---------- */
 const OOC_TEXT = {
+  restoreMaxHp: () => 'max. LP wiederherstellen', removeCurses: () => 'alle Flüche entfernen', mazalethOffer: e => `${e.n} Zufallskarten entfernen (Relikt je verbesserte)`, mazalethEmpower: e => `${e.n} Zufallskarten verbessern (sonst +3 Gold)`,
+  bonfire: () => 'Karte opfern', redMask: e => `+${e.n} Gold, falls jemand die Rote Maske hat`, sellRelic: () => 'Relikt gegen seinen Preis abgeben', portal: () => 'Sprung zu beliebigem Raum weiter oben',
   gold: e => `+${e.n} Gold`, loseGold: e => `−${e.n} Gold`, loseAllGold: () => 'Alles Gold verlieren', goldAll: e => `Alle +${e.n} Gold`, chanceGold: e => `vielleicht +${e.n} Gold`,
   maxHp: e => e.n > 0 ? `+${e.n} max. LP` : `${e.n} max. LP`, loseHp: e => `−${e.n} LP`, loseHpQueue: () => '−1 LP (+1 je Spieler vor dir)', heal: e => e.n >= 99 ? 'Voll heilen' : `+${e.n} LP`,
   potion: e => `${e.n} ${e.n === 1 ? 'Trank' : 'Tränke'}`, potionOne: () => 'ein Spieler +1 Trank', relic: e => `${e.n} Relikt`, relicOne: () => 'ein Spieler +1 Relikt', chooseRelic: e => `1 von ${e.n} Relikten wählen`,
