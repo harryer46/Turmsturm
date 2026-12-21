@@ -68,10 +68,8 @@ function startRunFull(S) {
     if (S.asc >= 5) p.deck.push('60_00');
     const bg = ['IC', 'SI', 'DE', 'WA'].includes(p.ch); // Grundspiel-Helden: Neows Segen · Downfall-Schurken: Gaben des Herzens
     const neow = bg ? drawFrom(S, 'neowBG', Object.keys(NEOW_BG), 1)[0] : drawFrom(S, 'neow', Object.keys(NEOW), 1)[0];
-    // Reihenfolge: erst die Kartenbelohnung, dann das Gold (mit Animation), danach die Wahl auf der Karte
-    applyAll(S, p, NEOW_BASE.filter(e => e.k !== 'gold'));
-    const g = NEOW_BASE.filter(e => e.k === 'gold'), last = p.tasks[p.tasks.length - 1]; if (last) last.after = (last.after || []).concat(g); else applyAll(S, p, g);
-    p.tasks.push({ k: 'option', title: bg ? 'Neows Segen' : 'Gabe des Herzens', src: neow, opts: bg ? NEOW_BG[neow] : NEOW[neow] });
+    // erst die Belohnung oben auf der Karte antippen (Gold + Kartenbelohnung), danach die Wahl
+    p.tasks.push({ k: 'option', title: bg ? 'Neows Segen' : 'Gabe des Herzens', src: neow, opts: bg ? NEOW_BG[neow] : NEOW[neow], pre: NEOW_BASE });
   });
   S.phase = 'tasks'; S.after = 'map';
   log(S, 'Neow und das Herz warten mit ihren Gaben.');
@@ -184,7 +182,7 @@ function openEvent(S) {
   S.eventSeen = true; const ev = EVENTS[id];
   if (ev.special === 'shop') return openShop(S);
   if (ev.special === 'fight') return startCombat(S, 'enc');
-  (ev.party ? S.players.slice(0, 1) : S.players).forEach(p => p.tasks.push({ k: 'option', title: ev.party ? 'Ereignis – eine Wahl für die Gruppe' : 'Ereignis', src: id, opts: ev.opts, diff: ev.diff, party: ev.party })); // party: eine Wahl für alle
+  (ev.party ? S.players.slice(0, 1) : S.players).forEach(p => p.tasks.push({ k: 'option', title: ev.party ? 'Ereignis – eine Wahl für die Gruppe' : 'Ereignis', src: id, opts: ev.opts, diff: ev.diff, party: ev.party, pre: ev.pre })); // party: eine Wahl für alle
   S.eventTaken = {}; S.phase = 'tasks'; S.after = 'map';
 }
 
@@ -215,10 +213,12 @@ const SUMMON_IDS = new Set(Object.values(SUMMON).flat());
 /* ---------- Aufgaben beantworten ---------- */
 function taskAct(S, p, a) {
   const t = p.tasks[0]; if (!t) return;
+  if (a.t === 'pre') { if (t.k !== 'option' || !t.pre || t.preDone) return; t.preDone = true; // Vorab-Belohnung: kommt vor der Wahl
+    const rest = p.tasks.splice(0); const before = p.tasks.length; applyAll(S, p, t.pre); const got = p.tasks.splice(before); p.tasks.push(...got, ...rest); return; }
   const done = () => { const t = p.tasks.shift(); if (t && t.after) applyAll(S, p, t.after); }; // after: Belohnung, die erst nach dieser Aufgabe kommt
   switch (t.k) {
     case 'option': {
-      if (a.t !== 'opt') return; const o = t.opts[a.i]; if (!o) return;
+      if (a.t !== 'opt' || (t.pre && !t.preDone)) return; const o = t.opts[a.i]; if (!o) return; /* erst die Vorab-Belohnung */
       if (t.diff) { S.eventTaken = S.eventTaken || {}; if (S.eventTaken[a.i] && S.players.length <= t.opts.length) return; S.eventTaken[a.i] = 1; }
       const need = o.find(e => e.need); if (need && p.gold < need.need) return;
       if (o.some(e => (e.needPot && p.potions.length < e.needPot) || (e.needRelic && p.relics.length < e.needRelic))) return; // Trank/Relikt nötig

@@ -20,7 +20,7 @@ const EVENTS = {
   '58_10': { opts: [[E('rollEach', 0, { r: { 1: [E('heal', 99)], 2: [E('curse', 1)], 3: [E('removeCard', 1)], 4: [E('relic', 1)], 5: [E('gold', 4)], 6: [E('loseHp', 2)] } })]] },
   '58_11': { opts: [[E('transform', 1)], [E('transform', 2), E('curse', 1)]] },
   '58_12': { opts: [[E('loseGold', 1, { need: 1 }), E('heal', 3)], [E('loseGold', 2, { need: 2 }), E('upgradeAny', 1)], [E('loseGold', 3, { need: 3 }), E('removeCard', 1)], []] },
-  '58_13': { opts: [[E('potion', 1), E('partyDie', 0, { r: { 4: [E('potionOne', 1)], 5: [E('potionOne', 1)], 6: [E('potionOne', 1)] } })]] },
+  '58_13': { pre: [E('potion', 1)], opts: [[E('partyDie', 0, { r: { 4: [E('potionOne', 1)], 5: [E('potionOne', 1)], 6: [E('potionOne', 1)] } })]] },
   '58_14': { opts: [[E('upgradeAny', 1)], [E('upgradeRandom', 2), E('loseHp', 2)]] },
   '58_15': { opts: [[E('removeCard', 1), E('loseHp', 2)], [E('gold', 2)]] },
   '58_16': { opts: [[E('relic', 1), E('rollEach', 0, { r: { 1: [E('curse', 1)], 2: [E('curse', 1)], 3: [E('curse', 1)] } })], [E('upgradeAny', 1), E('loseHp', 2)]] },

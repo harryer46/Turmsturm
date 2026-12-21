@@ -441,37 +441,38 @@ function viewTasks() {
   const S = GAME.S, p = me();
   if (!p || !p.tasks.length) return `${topBar()}<main><div class="party">${partyChips()}</div><h2>Warte auf die anderen …</h2>${S.players.map(x => `<div class="hint">${esc(x.name)}: ${x.tasks.length ? x.tasks.length + ' offen' : 'fertig ✓'}</div>`).join('')}${myItems()}</main>`;
   const t = p.tasks[0], u = GAME.ui; let h = '';
-  const deckList = (filter, why) => `<div class="choose">${p.deck.map((id, j) => { const ok = (!filter || CARDS[id].t === filter) && (why !== 'upgrade' || CARDS[id].up) && !CARDS[id].noRemove; return ok ? cardHTML(id, { data: { a: 'deckpick', v: j, id } }) : ''; }).join('')}</div>`;
+  const deckList = (filter, why) => `<div class="choose decklist">${p.deck.map((id, j) => { const ok = (!filter || CARDS[id].t === filter) && (why !== 'upgrade' || CARDS[id].up) && !CARDS[id].noRemove; return ok ? cardHTML(id, { data: { a: 'deckpick', v: j, id } }) : ''; }).join('')}</div>`;
   switch (t.k) {
     case 'option': {
       const evY = t.src && EVENT_Y[t.src] && IMG[t.src] && EVENT_Y[t.src].length === t.opts.length ? EVENT_Y[t.src] : null;
       if (evY) { // Ereigniskarte: Optionen direkt auf der Karte antippen, darunter bestätigen
-        const sel = u.optSel && u.optSel.src === t.src ? u.optSel.i : null;
+        const lock = t.pre && !t.preDone, sel = !lock && u.optSel && u.optSel.src === t.src ? u.optSel.i : null;
         const spots = t.opts.map((o, i) => { const taken = t.diff && S.eventTaken && S.eventTaken[i];
-          return `<button class="nspot ${sel === i ? 'sel' : ''} ${taken ? 'taken' : ''}" ${taken ? 'disabled' : `data-a="optsel" data-v="${i}"`} style="top:${evY[i][0] * 100}%;height:${(evY[i][1] - evY[i][0]) * 100}%" aria-label="${esc(o.length ? o.map(oocText).join(' · ') : 'Nichts tun')}"></button>`; }).join('');
-        h = `<h2>${esc(t.title)}</h2><div class="ncard evcard"><img src="${IMG[t.src]}" alt="">${spots}</div>
-          ${sel != null ? `<p class="nsel">${esc(t.opts[sel].length ? t.opts[sel].map(oocText).join(' · ') : 'Nichts tun')}</p>` : `<p class="hint">${t.opts.length > 1 ? 'Option auf der Karte antippen' : 'Karte antippen'}${t.diff ? ' – jeder Spieler wählt eine andere' : ''}</p>`}
+          return `<button class="nspot ${sel === i ? 'sel' : ''} ${taken ? 'taken' : ''} ${lock ? 'locked' : ''}" ${taken || lock ? 'disabled' : `data-a="optsel" data-v="${i}"`} style="top:${evY[i][0] * 100}%;height:${(evY[i][1] - evY[i][0]) * 100}%" aria-label="${esc(o.length ? o.map(oocText).join(' · ') : 'Nichts tun')}"></button>`; }).join('');
+        h = `<h2>${esc(t.title)}</h2><div class="ncard evcard"><img src="${IMG[t.src]}" alt="">${spots}${preSpot(t)}</div>
+          ${lock ? preHint(t) : sel != null ? `<p class="nsel">${esc(t.opts[sel].length ? t.opts[sel].map(oocText).join(' · ') : 'Nichts tun')}</p>` : `<p class="hint">${t.opts.length > 1 ? 'Option auf der Karte antippen' : 'Karte antippen'}${t.diff ? ' – jeder Spieler wählt eine andere' : ''}</p>`}
           <button class="big" data-a="opt" data-v="${sel}" ${sel == null ? 'disabled' : ''}>Bestätigen</button>`;
         break;
       }
       if (t.src && NEOW_Y[t.src]) { // Neow-Karte: Optionen direkt auf der Karte antippen, darunter bestätigen
-        const sel = u.optSel && u.optSel.src === t.src ? u.optSel.i : null, ys = NEOW_Y[t.src];
-        const spots = t.opts.map((o, i) => ys[i] ? `<button class="nspot ${sel === i ? 'sel' : ''}" data-a="optsel" data-v="${i}" style="top:${ys[i][0] * 100}%;height:${(ys[i][1] - ys[i][0]) * 100}%" aria-label="${esc(o.map(oocText).join(' · '))}">${IMG[t.src] ? '' : esc(o.map(oocText).join(' · '))}</button>` : '').join('');
-        h = `<h2>${esc(t.title)}</h2><div class="ncard ${IMG[t.src] ? '' : 'noimg'}">${IMG[t.src] ? `<img src="${IMG[t.src]}" alt="">` : `<div class="nph">Gabe des Herzens<small>${esc(oocText(NEOW_BASE[0]))} · ${esc(oocText(NEOW_BASE[1]))}</small></div>`}${spots}</div>
-          ${sel != null ? `<p class="nsel">${esc(t.opts[sel].map(oocText).join(' · '))}</p>` : '<p class="hint">Option auf der Karte antippen</p>'}
+        const lock = t.pre && !t.preDone, sel = !lock && u.optSel && u.optSel.src === t.src ? u.optSel.i : null, ys = NEOW_Y[t.src];
+        const spots = t.opts.map((o, i) => ys[i] ? `<button class="nspot ${sel === i ? 'sel' : ''} ${lock ? 'locked' : ''}" ${lock ? 'disabled' : `data-a="optsel" data-v="${i}"`} style="top:${ys[i][0] * 100}%;height:${(ys[i][1] - ys[i][0]) * 100}%" aria-label="${esc(o.map(oocText).join(' · '))}">${IMG[t.src] ? '' : esc(o.map(oocText).join(' · '))}</button>` : '').join('');
+        h = `<h2>${esc(t.title)}</h2><div class="ncard ${IMG[t.src] ? '' : 'noimg'}">${IMG[t.src] ? `<img src="${IMG[t.src]}" alt="">` : `<div class="nph">Gabe des Herzens<small>${esc(oocText(NEOW_BASE[0]))} · ${esc(oocText(NEOW_BASE[1]))}</small></div>`}${spots}${preSpot(t)}</div>
+          ${lock ? preHint(t) : sel != null ? `<p class="nsel">${esc(t.opts[sel].map(oocText).join(' · '))}</p>` : '<p class="hint">Option auf der Karte antippen</p>'}
           <button class="big" data-a="opt" data-v="${sel}" ${sel == null ? 'disabled' : ''}>Bestätigen</button>`;
         break;
       }
       const src = t.src && (IMG[t.src] ? `<img class="evimg" src="${IMG[t.src]}">` : '');
+      if (t.pre && !t.preDone) { h = `<h2>${esc(t.title)}</h2>${src}<button class="big" data-a="pre">Belohnung nehmen: ${esc(t.pre.map(oocText).join(' · '))}</button>`; break; }
       h = `<h2>${esc(t.title)}</h2>${src}<div class="opts">${t.opts.map((o, i) => { const taken = t.diff && S.eventTaken && S.eventTaken[i]; return `<button class="opt" data-a="opt" data-v="${i}" ${taken ? 'disabled' : ''}>${o.length ? esc(o.map(oocText).join(' · ')) : 'Nichts tun'}${taken ? ' (vergeben)' : ''}</button>`; }).join('')}</div>${t.diff ? '<p class="hint">Jeder Spieler wählt eine andere Option.</p>' : ''}`;
       break;
     }
     case 'pickCard': { // alle Karten vollständig nebeneinander, die gewählte zusätzlich groß darunter
-      const key = JSON.stringify(t.opts); if (CAR.key !== key) { CAR.key = key; CAR.i0 = Math.floor((t.opts.length - 1) / 2); }
-      const si = Math.min(CAR.i0, t.opts.length - 1); CAR.i = si;
+      const key = JSON.stringify(t.opts) + (p.tasks.length); if (CAR.key !== key) { CAR.key = key; CAR.i0 = -1; } // anfangs ist keine Karte gewählt
+      const si = CAR.i0 >= 0 ? Math.min(CAR.i0, t.opts.length - 1) : -1; CAR.i = si;
       h = `<h2>${esc(t.title || 'Karte wählen')}</h2>${t.opts.length ? `<div class="pickgrid n${t.opts.length}">${t.opts.map((id, i) => cardHTML(id, { cls: i === si ? 'psel' : '', data: { a: 'carfocus', v: i, id } })).join('')}</div>
-      <div class="pickbig">${cardHTML(t.opts[si], { data: { a: 'cartake', id: t.opts[si] } })}${glossFor(cardLines(t.opts[si]).join(' ')) ? `<div class="pickgl">${glossFor(cardLines(t.opts[si]).join(' '))}</div>` : ''}</div>
-      <button class="big" data-a="cartake">Diese Karte nehmen</button>` : ''}<button data-a="skip">Überspringen</button>`; break;
+      ${si >= 0 ? `<div class="pickbig">${cardHTML(t.opts[si], { data: { a: 'cartake', id: t.opts[si] } })}${glossFor(cardLines(t.opts[si]).join(' ')) ? `<div class="pickgl">${glossFor(cardLines(t.opts[si]).join(' '))}</div>` : ''}</div>
+      <button class="big" data-a="cartake">Diese Karte nehmen</button>` : '<p class="hint">Karte antippen zum Auswählen</p>'}` : ''}<button data-a="skip">Überspringen</button>`; break;
     }
     case 'pickRelic': h = `<h2>${t.treasure ? 'Schatz' : 'Relikt'}</h2><div class="choose">${t.opts.map(id => relicHTML(id, `data-a="take" data-v="${id}"`, 'big')).join('')}</div><button data-a="skip">Nicht nehmen${t.treasure ? ' (Saphir-Schlüssel, wenn alle verzichten)' : ''}</button>`; break;
     case 'pickPotion': h = `<h2>Trank</h2><div class="choose">${t.opts.map(id => potionHTML(id, '', 'big')).join('')}</div><button class="big" data-a="take">Nehmen</button> <button data-a="skip">Überspringen</button>`; break;
@@ -538,7 +539,7 @@ function viewOverlay() {
   if (u.deck) {
     const p = me(); if (!p) return '';
     const list = p.cb ? Object.values(p.cb.cards) : p.deck;
-    return `<div class="ov scroll" data-a="close"><h3>Dein Deck (${p.deck.length})</h3><div class="choose">${p.deck.map(id => cardHTML(id)).join('')}</div>${p.cb && p.cb.powers.length ? `<h3>Aktive Kräfte</h3><div class="choose">${p.cb.powers.map(id => cardHTML(id)).join('')}</div>` : ''}</div>`;
+    return `<div class="ov scroll" data-a="close"><h3>Dein Deck (${p.deck.length})</h3><div class="choose decklist">${p.deck.map(id => cardHTML(id)).join('')}</div>${p.cb && p.cb.powers.length ? `<h3>Aktive Kräfte</h3><div class="choose decklist">${p.cb.powers.map(id => cardHTML(id)).join('')}</div>` : ''}</div>`;
   }
   if (u.panel === 'menu') {
     const cfg = importCfg(); const net = LS.get('ts_net', {});
@@ -826,7 +827,8 @@ document.addEventListener('click', e => {
     case 'take': GAME.dispatch({ t: 'take', id: v }); break;
     case 'carfocus': { CAR.i0 = +v; sfx('flip'); render(); break; }
     case 'carfocusOLD': { const car = document.getElementById('car'); const sl = car && car.children[+v]; if (sl && +v !== CAR.i) sl.scrollIntoView({ behavior: 'smooth', inline: 'center', block: 'nearest' }); break; }
-    case 'cartake': { const t = me().tasks[0]; if (t && t.opts[CAR.i] != null) { CAR.i = null; GAME.dispatch({ t: 'take', id: t.opts[CAR.i0] }); } break; }
+    case 'pre': sfx('coin'); GAME.dispatch({ t: 'pre' }); break;
+    case 'cartake': { const t = me().tasks[0]; if (t && CAR.i0 >= 0 && t.opts[CAR.i] != null) { CAR.i = null; GAME.dispatch({ t: 'take', id: t.opts[CAR.i0] }); } break; }
     case 'skip': GAME.dispatch({ t: 'skip' }); break;
     case 'heal': GAME.dispatch({ t: 'heal' }); break;
     case 'again': GAME.dispatch({ t: 'again' }); break;
@@ -910,12 +912,19 @@ function fxPlay(snap) {
   if (prev && (now.round !== prev.round || now.die !== prev.die)) { const nr = now.round !== prev.round; setTimeout(() => fxDieRoll(now.die, nr ? 'Neue Runde' : null), 0); } // Würfel vor dem Nachziehen einreihen
   const old = snap.rects;
   // 1) Würfel & Karten gleiten von alter zu neuer Position (FLIP)
+  let slide = 0;
   document.querySelectorAll('#app [data-flip]').forEach(el => {
     const o = old[el.dataset.k]; if (!o) return; const n = el.getBoundingClientRect();
     const dx = o.rect.left - n.left, dy = o.rect.top - n.top; if (Math.abs(dx) + Math.abs(dy) < 1) return;
     let base = getComputedStyle(el).transform; if (base === 'none') base = '';
-    el.animate([{ transform: `translate(${dx}px,${dy}px) ${base}` }, { transform: base || 'none' }], { duration: 380, easing: 'cubic-bezier(.3,1.4,.5,1)' });
+    const box = el.parentElement && el.parentElement.closest('[data-k]'), ob = box && old[box.dataset.k], nb = box && box.getBoundingClientRect();
+    const rel = ob ? Math.hypot(dx - (ob.rect.left - nb.left), dy - (ob.rect.top - nb.top)) : 99; // Bewegung auf dem Tableau/der Karte selbst (nicht nur Layout-Verschiebung)
+    if (el.classList.contains('cube') && rel > 2) { // Würfel wird langsam Feld für Feld geschoben
+      const step = Math.max(8, n.width * 0.95), dist = Math.hypot(dx, dy), d = Math.min(1800, Math.max(450, dist / step * 230)) * FXS();
+      el.animate([{ transform: `translate(${dx}px,${dy}px) ${base}` }, { transform: base || 'none' }], { duration: d, easing: 'cubic-bezier(.45,.05,.4,1)' }); slide = Math.max(slide, d);
+    } else el.animate([{ transform: `translate(${dx}px,${dy}px) ${base}` }, { transform: base || 'none' }], { duration: 380, easing: 'cubic-bezier(.3,1.4,.5,1)' });
   });
+  if (slide > 60) sfxSlide(slide / 1000);
   // 2) Handkarten: neu gezogene fächern ein, ausgespielte fliegen weg
   const handNow = [...document.querySelectorAll('#app .hand [data-k^="h"]')];
   const drawnNow = handNow.filter(el => !old[el.dataset.k]);
@@ -969,6 +978,11 @@ function edgeArt(act) { // Ausschnitte aus dem Spielplan: Steinstreifen (kachelb
   } catch (e) { console.warn('Rand', e); } };
   im.src = src; return null;
 }
+const PRE_Y = { '58_13': [0.655, 0.73] }; // Vorab-Belohnung auf der Karte (Neow: Band über den Optionen)
+function preY(src) { return PRE_Y[src] || (/^3081_/.test(src) ? [0.632, 0.703] : /^39_/.test(src) ? [0.59, 0.668] : null); }
+function preSpot(t) { if (!t.pre || t.preDone) return ''; const y = preY(t.src); if (!y) return '';
+  return `<button class="nspot npre" data-a="pre" style="top:${y[0] * 100}%;height:${(y[1] - y[0]) * 100}%" aria-label="${esc(t.pre.map(oocText).join(' · '))}">${IMG[t.src] ? '' : esc(t.pre.map(oocText).join(' · '))}</button>`; }
+function preHint(t) { return `<p class="hint">Zuerst die Belohnung antippen: ${esc(t.pre.map(oocText).join(' · '))}</p>${preY(t.src) ? '' : `<button class="big" data-a="pre">Belohnung nehmen</button>`}`; }
 function pickWrap(q, pr, html) { const ok = pr && pr.kind === 'player' && q.hp > 0 && !(pr.notSelf && q.id === GAME.me); return ok ? `<div class="ppick" data-a="pickp" data-v="${q.id}">${html}</div>` : html; }
 function edgeStrip(S, list) { // linker Rand einer Kampfreihe: Stück vom Spielplan-Rand mit dem Kreis des Helden
   const art = edgeArt(S.act || 1);
@@ -1055,7 +1069,7 @@ function fxReveal() { // Karten/Monster/Belohnungen drehen sich auf – auch üb
   if (IMG.CARDBACK && FX.back !== IMG.CARDBACK) { FX.back = IMG.CARDBACK; document.documentElement.style.setProperty('--cardback', `url("${IMG.CARDBACK}")`); }
   if (FX.reduce) return; if (!(FX.rv instanceof Map)) FX.rv = new Map();
   const t = me() && me().tasks && me().tasks[0], tk = t ? (t.k || '') + JSON.stringify(t.opts || t.src || '') : GAME.S && GAME.S.phase;
-  const els = [...document.querySelectorAll('#app .pickgrid .card, #app .ncard, #app .evimg, #app .prompt .choose .card, #app .choose .card, #app .choose .relic, #app .choose .potion, #app .buy .card, #app .buy .relic, #app .buy .potion, #app .cfield .enemy')];
+  const els = [...document.querySelectorAll('#app .pickgrid .card, #app .ncard, #app .evimg, #app .prompt .choose .card, #app .choose:not(.decklist) .card, #app .choose .relic, #app .choose .potion, #app .buy .card, #app .buy .relic, #app .buy .potion, #app .cfield .enemy')];
   const keyOf = (el, i) => tk + '|' + (el.dataset.k && /^e\d/.test(el.dataset.k) ? el.dataset.k : i + '|' + (el.dataset.id || ''));
   const now = performance.now(), DUR = 700, fresh = [], freshEn = [];
   const apply = (el, r, at) => { const left = r.start + r.delay - at; if (left + DUR <= 0) return; const c = el.tagName === 'IMG' ? 'reveal-img' : 'reveal';
@@ -1065,7 +1079,7 @@ function fxReveal() { // Karten/Monster/Belohnungen drehen sich auf – auch üb
     else if (r.start == null) el.classList.add('pre'); // wartet noch in der Animations-Warteschlange
     else apply(el, r, now); });
   const run = list => { const at = performance.now(); list.forEach(([k, r], j) => { r.start = at; r.delay = j * 150; setTimeout(() => sfx('flip'), r.delay + 220); });
-    [...document.querySelectorAll('#app .pickgrid .card, #app .ncard, #app .evimg, #app .prompt .choose .card, #app .choose .card, #app .choose .relic, #app .choose .potion, #app .buy .card, #app .buy .relic, #app .buy .potion, #app .cfield .enemy')]
+    [...document.querySelectorAll('#app .pickgrid .card, #app .ncard, #app .evimg, #app .prompt .choose .card, #app .choose:not(.decklist) .card, #app .choose .relic, #app .choose .potion, #app .buy .card, #app .buy .relic, #app .buy .potion, #app .cfield .enemy')]
       .forEach((el, i) => { const r = FX.rv.get(keyOf(el, i)); if (r && list.some(x => x[1] === r)) apply(el, r, at); }); };
   if (freshEn.length) run(freshEn); // Monster sofort, nicht hinter dem Würfel
   if (fresh.length) fxqLater(() => run(fresh), fresh.length * 150 + 600);

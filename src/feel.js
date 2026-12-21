@@ -58,6 +58,15 @@ function sfxTone(c, t, dur, f0, f1, vol, type) {
   const g = c.createGain(); g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(vol, t + 0.008); g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
   o.connect(g); g.connect(c.destination); o.start(t); o.stop(t + dur + 0.02);
 }
+function sfxSlide(dur) { // schweres Schieben eines Acrylwürfels über das Tableau
+  const c = sfxCtx(); if (!c) return; const t = c.currentTime + 0.005; dur = Math.max(0.25, dur);
+  const mk = (type, f, q, vol) => { const s = c.createBufferSource(); s.buffer = SFX.noise; s.loop = true; const fl = c.createBiquadFilter(); fl.type = type; fl.frequency.value = f; fl.Q.value = q;
+    const g = c.createGain(); g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(vol, t + 0.06); g.gain.setValueAtTime(vol, t + dur - 0.08); g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+    const lfo = c.createOscillator(), lg = c.createGain(); lfo.frequency.value = 13 + Math.random() * 6; lg.gain.value = vol * 0.45; lfo.connect(lg); lg.connect(g.gain); // ruckelige Reibung
+    s.connect(fl); fl.connect(g); g.connect(c.destination); s.start(t); s.stop(t + dur + 0.05); lfo.start(t); lfo.stop(t + dur + 0.05); };
+  mk('lowpass', 240, 0.8, 0.5); mk('bandpass', 700, 1.6, 0.12);
+  sfxTone(c, t + dur - 0.02, 0.18, 85, 50, 0.32, 'triangle'); sfxNoise(c, t + dur - 0.02, 0.08, 500, 150, 0.8, 0.25, 'lowpass'); // anschlagen
+}
 function sfx(kind) {
   const c = sfxCtx(); if (!c) return; const t = c.currentTime + 0.005;
   switch (kind) {
