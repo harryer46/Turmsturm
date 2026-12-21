@@ -11,6 +11,7 @@ const GAME = {
   S: null, me: LS.get('ts_pid', null), name: LS.get('ts_name', ''), ch: LS.get('ts_ch', 'SB'), mode: null, // 'solo' | 'host' | 'guest'
   ui: { sel: null, zoom: null, panel: null, deck: false, importMsg: '' },
   dispatch(a) {
+    if (this.S && this.S.phase === 'combat') FX.cbActed = true; // ab der ersten Aktion im Kampf: Schiebegeräusche
     if (this.mode === 'guest') { NET.sendAct({ pid: this.me, a }); this.ui.sel = null; return; }
     act(this.S, this.me, a); this.ui.sel = null; this.changed();
   },
@@ -958,7 +959,7 @@ function fxClass(key, cls, ms) { const el = document.querySelector(`#app [data-k
 function fxBanner(text) { const b = document.createElement('div'); b.className = 'fxbanner'; b.textContent = text; fxLayer().appendChild(b); setTimeout(() => b.remove(), 1300); }
 function fxPlay(snap) {
   const had = FX.prev, now = fxVals(); const prev = snap && snap.vals; FX.prev = now;
-  if (now && !had) fxDieRoll(now.die); // Kampfbeginn: erster Wurf
+  if (now && !had) { fxDieRoll(now.die); FX.cbStart = performance.now(); FX.cbActed = false; } // Kampfbeginn: erster Wurf
   if (!snap || !now) return;
   if (prev && (now.round !== prev.round || now.die !== prev.die)) { const nr = now.round !== prev.round; setTimeout(() => fxDieRoll(now.die, nr ? 'Neue Runde' : null), 0); } // Würfel vor dem Nachziehen einreihen
   const old = snap.rects;
@@ -976,7 +977,7 @@ function fxPlay(snap) {
     } else if (el.classList.contains('cube')) el.animate([{ transform: `translate(${dx}px,${dy}px) ${base}` }, { transform: base || 'none' }], { duration: 300, easing: 'ease-out' }); // nur mitgeschoben, kein Federn
     else el.animate([{ transform: `translate(${dx}px,${dy}px) ${base}` }, { transform: base || 'none' }], { duration: 380, easing: 'cubic-bezier(.3,1.4,.5,1)' });
   });
-  if (slide > 60) sfxSlide(slide / 1000);
+  if (slide > 60 && prev && now && GAME.S && GAME.S.phase === 'combat' && FX.cbActed) sfxSlide(slide / 1000); // Geräusch nur bei Wertänderungen im Kampf, nicht beim Aufbau
   // 2) Handkarten: neu gezogene fächern ein, ausgespielte fliegen weg
   const handNow = [...document.querySelectorAll('#app .hand [data-k^="h"]')];
   const drawnNow = handNow.filter(el => !old[el.dataset.k]);
