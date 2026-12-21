@@ -193,11 +193,14 @@ function combatRewards(S, kind) {
     const main = kind === 'boss' || kind === 'elite' ? cb.enemies[0] : cb.enemies.find(e => e.row === i && !SUMMON_IDS.has(e.id)) || cb.enemies[0];
     const rw = kind === 'bossA1' ? { relic: 1, card: 1 } : EN[main.id].rw || {};
     p.tasks = [];
-    if (rw.g) applyOOC(S, p, E('gold', rw.g));
-    if (rw.pot && !relicPas(p, 'noPotions')) p.tasks.push({ k: 'pickPotion', opts: drawFrom(S, 'pot', POTION_POOL, 1) });
-    if (rw.card) applyOOC(S, p, E('cardReward', 1));
-    if (rw.relic) p.tasks.push({ k: 'pickRelic', opts: drawFrom(S, 'relic', RELIC_POOL, 1), back: 'relic' });
-    if (rw.rare) applyOOC(S, p, E('rareReward', 1));
+    // Belohnungen liegen aus und werden einzeln angetippt (wie im Spiel)
+    const items = [];
+    if (rw.g) items.push({ k: 'gold', n: rw.g });
+    if (rw.pot && !relicPas(p, 'noPotions')) items.push({ k: 'pot' });
+    if (rw.card) items.push({ k: 'card' });
+    if (rw.relic) items.push({ k: 'relic' });
+    if (rw.rare) items.push({ k: 'rare' });
+    if (items.length) p.tasks.push({ k: 'loot', items, title: kind === 'boss' ? 'Boss besiegt!' : kind === 'elite' ? 'Elite besiegt!' : 'Belohnung' });
     (p.relics || []).forEach(r => applyAll(S, p, (RELICS[r.id].endCombat || []).filter(x => x.k !== 'hpFloor')));
     p.ready = false; p.cb = null;
   });
@@ -215,6 +218,16 @@ function taskAct(S, p, a) {
   const t = p.tasks[0]; if (!t) return;
   if (a.t === 'pre') { if (t.k !== 'option' || !t.pre || t.preDone) return; t.preDone = true; // Vorab-Belohnung: kommt vor der Wahl
     const rest = p.tasks.splice(0); const before = p.tasks.length; applyAll(S, p, t.pre); const got = p.tasks.splice(before); p.tasks.push(...got, ...rest); return; }
+  if (t.k === 'loot') { // Belohnung antippen → erhalten; Karten/Tränke/Relikte als eigene Auswahl davor
+    if (a.t === 'lootdone') { p.tasks.shift(); return; }
+    if (a.t !== 'claim') return; const it = t.items[a.i]; if (!it) return; t.items.splice(a.i, 1);
+    const rest = p.tasks.splice(0);
+    if (it.k === 'gold') applyOOC(S, p, E('gold', it.n));
+    else if (it.k === 'pot') p.tasks.push({ k: 'pickPotion', opts: drawFrom(S, 'pot', POTION_POOL, 1) });
+    else if (it.k === 'card') applyOOC(S, p, E('cardReward', 1));
+    else if (it.k === 'relic') p.tasks.push({ k: 'pickRelic', opts: drawFrom(S, 'relic', RELIC_POOL, 1), back: 'relic' });
+    else if (it.k === 'rare') applyOOC(S, p, E('rareReward', 1));
+    const got = p.tasks.splice(0); p.tasks.push(...got, ...(t.items.length ? rest : rest.slice(1))); return; }
   const done = () => { const t = p.tasks.shift(); if (t && t.after) applyAll(S, p, t.after); }; // after: Belohnung, die erst nach dieser Aufgabe kommt
   switch (t.k) {
     case 'option': {

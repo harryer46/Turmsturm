@@ -152,7 +152,7 @@ function locateFaces(mod, MAP) {
   for (const id in MAP) {
     const m = MAP[id];
     const loc = m.g.map(g => byGuid[g]).find(Boolean) || byUgc[m.u + ':' + m.i];
-    if (loc) out[id] = loc; else miss++;
+    if (loc) out[id] = m.rot ? Object.assign({}, loc, { rot: m.rot }) : loc; else miss++;
   }
   return { faces: out, miss };
 }
@@ -168,8 +168,9 @@ async function cutFaces(sheetBlob, list) {
   for (const f of list) {
     const cw = W / f.loc.w, ch = H / f.loc.h, r = Math.floor(f.loc.i / f.loc.w), c = f.loc.i % f.loc.w;
     const tw = Math.round(Math.min(cw, cw > ch ? 720 : 380)), th = Math.round(tw * ch / cw);
-    const cv = document.createElement('canvas'); cv.width = tw; cv.height = th;
-    cv.getContext('2d').drawImage(img, c * cw, r * ch, cw, ch, 0, 0, tw, th);
+    const cv = document.createElement('canvas'); cv.width = tw; cv.height = th; const g = cv.getContext('2d');
+    if (f.loc.rot === 180) { g.translate(tw, th); g.rotate(Math.PI); } // geteilte Statuskarte andersherum
+    g.drawImage(img, c * cw, r * ch, cw, ch, 0, 0, tw, th);
     const blob = await new Promise(res => cv.toBlob(res, 'image/jpeg', 0.85));
     if (blob) await idbPut(f.id, blob);
     cv.width = cv.height = 0;
@@ -203,7 +204,7 @@ async function runImport(status, fileBuf) {
 async function importMod(status, mod, M) {
   const { faces, miss } = locateFaces(mod, M.map);
   const bySheet = {};
-  for (const id in faces) (bySheet[faces[id].url] = bySheet[faces[id].url] || []).push({ id, loc: faces[id] });
+  for (const id in faces) { if (IMPP.onlyMissing && IMG[id]) continue; (bySheet[faces[id].url] = bySheet[faces[id].url] || []).push({ id, loc: faces[id] }); } // nur fehlende: vorhandene Bögen überspringen
   const sheets = Object.keys(bySheet); let n = 0, done = 0;
   const TOK_N = M.key === 'df' ? 7 : 4, EXTRA = M.key === 'df' ? 3 + 1 + Object.keys(MAP_TOKEN_GUIDS).length + 1 : 0;
   IMPP.jobs = sheets.length + 0.15 * (TOK_N + EXTRA) + 0.4 * Object.keys(BOARDS).filter(ch => (BOARDS[ch].mod || 'df') === M.key).length; IMPP.done = 0; impUpd();

@@ -467,6 +467,13 @@ function viewTasks() {
       h = `<h2>${esc(t.title)}</h2>${src}<div class="opts">${t.opts.map((o, i) => { const taken = t.diff && S.eventTaken && S.eventTaken[i]; return `<button class="opt" data-a="opt" data-v="${i}" ${taken ? 'disabled' : ''}>${o.length ? esc(o.map(oocText).join(' · ')) : 'Nichts tun'}${taken ? ' (vergeben)' : ''}</button>`; }).join('')}</div>${t.diff ? '<p class="hint">Jeder Spieler wählt eine andere Option.</p>' : ''}`;
       break;
     }
+    case 'loot': { // Belohnungen fallen nacheinander herein, antippen zum Nehmen
+      const L = { gold: it => [IMG.T_gold ? `<img src="${IMG.T_gold}" alt="">` : '🪙', `${it.n} Gold`], pot: () => ['<span class="lpot">🧪</span>', 'Trank'], card: () => [pileBack(), 'Kartenbelohnung'], relic: () => ['<span class="lrel">🏺</span>', 'Relikt'], rare: () => [pileBack(), 'Seltene Karte'] };
+      const fresh = !FX.lootSeen || FX.lootSeen !== t; FX.lootSeen = t; const ld = FX.vicAt ? Math.max(0, 1650 - (performance.now() - FX.vicAt)) : 0; // erst nach dem Sieg-Banner hereinfallen
+      h = `<h2 class="loottitle" style="--ld:${fresh ? Math.round(ld) : 0}ms">${esc(t.title || 'Belohnung')}</h2><div class="loot ${fresh ? 'fresh' : ''}" style="--ld:${Math.round(ld)}ms">${t.items.map((it, i) => { const [ic, lab] = L[it.k](it);
+        return `<button class="lootit k-${it.k}" data-a="claim" data-v="${i}" style="--d:${i * 180}ms"><span class="lic">${ic}</span><span class="llab">${esc(lab)}</span></button>`; }).join('')}</div>
+        <button data-a="lootdone">${t.items.length ? 'Rest liegen lassen' : 'Weiter'}</button>`; break;
+    }
     case 'pickCard': { // alle Karten vollständig nebeneinander, die gewählte zusätzlich groß darunter
       const key = JSON.stringify(t.opts) + (p.tasks.length); if (CAR.key !== key) { CAR.key = key; CAR.i0 = -1; } // anfangs ist keine Karte gewählt
       const si = CAR.i0 >= 0 ? Math.min(CAR.i0, t.opts.length - 1) : -1; CAR.i = si;
@@ -545,7 +552,7 @@ function viewOverlay() {
     const cfg = importCfg(); const net = LS.get('ts_net', {});
     return `<div class="ov scroll"><div class="panel"><h3>Menü</h3>
     <h4>Bilder aus dem TTS-Mod</h4><p class="hint">Lädt die Kartenbilder direkt von Steam auf dein Gerät (ca. 55 MB Download, WLAN empfohlen). Die App selbst enthält keine Bilder.</p>
-    ${IN_ARTIFACT ? '<p class="hint">Hier nicht verfügbar (Testversion in Claude).</p>' : ''}<button data-a="import" ${IN_ARTIFACT || IMPP.on ? 'disabled' : ''}>${IMPP.on ? 'Import läuft …' : 'Bilder importieren'}</button> <label class="file">Mod-Datei wählen<input type="file" id="modfile" accept=".bson,.json"></label> <button data-a="clearimg">Bilder löschen</button>
+    ${IN_ARTIFACT ? '<p class="hint">Hier nicht verfügbar (Testversion in Claude).</p>' : ''}<button data-a="import" ${IN_ARTIFACT || IMPP.on ? 'disabled' : ''}>${IMPP.on ? 'Import läuft …' : 'Bilder importieren'}</button> <button data-a="importmiss" ${IN_ARTIFACT || IMPP.on ? 'disabled' : ''}>Nur fehlende nachladen</button> <label class="file">Mod-Datei wählen<input type="file" id="modfile" accept=".bson,.json"></label> <button data-a="clearimg">Bilder löschen</button>
     ${impHTML()}
     <p class="status">${esc(u.importMsg || (Object.keys(IMG).length ? Object.keys(IMG).length + ' Bilder gespeichert' : 'Keine Bilder – Platzhalter aktiv'))}</p>
     <h4>Erweitert</h4><label>Steam-Worker-URL (optional)<input id="cfgworker" value="${esc(cfg.worker || '')}" placeholder="https://…workers.dev"></label>
@@ -828,6 +835,8 @@ document.addEventListener('click', e => {
     case 'carfocus': { CAR.i0 = +v; sfx('flip'); render(); break; }
     case 'carfocusOLD': { const car = document.getElementById('car'); const sl = car && car.children[+v]; if (sl && +v !== CAR.i) sl.scrollIntoView({ behavior: 'smooth', inline: 'center', block: 'nearest' }); break; }
     case 'pre': sfx('coin'); GAME.dispatch({ t: 'pre' }); break;
+    case 'claim': { const el = e.target.closest('.lootit'); if (el && el.classList.contains('k-gold')) fxCoinBurst(el); else sfx('flip'); if (el) { el.classList.add('taken'); setTimeout(() => GAME.dispatch({ t: 'claim', i: +v }), el.classList.contains('k-gold') ? 450 : 220); } else GAME.dispatch({ t: 'claim', i: +v }); break; }
+    case 'lootdone': GAME.dispatch({ t: 'lootdone' }); break;
     case 'cartake': { const t = me().tasks[0]; if (t && CAR.i0 >= 0 && t.opts[CAR.i] != null) { CAR.i = null; GAME.dispatch({ t: 'take', id: t.opts[CAR.i0] }); } break; }
     case 'skip': GAME.dispatch({ t: 'skip' }); break;
     case 'heal': GAME.dispatch({ t: 'heal' }); break;
@@ -838,6 +847,7 @@ document.addEventListener('click', e => {
     case 'panel': u.panel = v; render(); break;
     case 'close': if (e.target.closest('.panel') && e.target !== t) return; u.zoom = null; u.zoomHint = null; u.deck = false; u.pile = null; u.panel = null; u.pview = null; render(); break;
     case 'import': if (!IMPP.on) doImport(); break;
+    case 'importmiss': if (!IMPP.on) doImport(null, true); break;
     case 'clearimg': clearImages().then(() => { u.importMsg = 'Bilder gelöscht'; render(); }); break;
     case 'savecfg': { const c = importCfg(); c.worker = $('#cfgworker').value.trim(); localStorage.setItem(IMPORT_CFG_KEY, JSON.stringify(c)); const n = LS.get('ts_net', {}); n.api = $('#cfgturn').value.trim(); LS.set('ts_net', n); u.importMsg = 'Gespeichert'; render(); break; }
   }
@@ -863,7 +873,8 @@ impTick = P => { if (impRaf) return; impRaf = requestAnimationFrame(() => { impR
   if (!box) { if (GAME.ui.panel === 'menu') render(); return; }
   const t = impText(P); box.className = 'impbox ' + (P.on ? 'on' : 'done'); box.querySelector('.impbar i').style.width = (P.frac * 100).toFixed(1) + '%';
   box.querySelector('.impa').textContent = t.a; box.querySelector('.impb').textContent = t.b; box.querySelector('.impc').textContent = t.c; }); };
-async function doImport(buf) {
+async function doImport(buf, onlyMissing) {
+  IMPP.onlyMissing = !!onlyMissing;
   const u = GAME.ui; const st = m => { u.importMsg = m; if (u.panel === 'menu') { const s = document.querySelector('.panel .status'); if (s) s.textContent = m; } };
   if (u.panel === 'menu') render(); // Balken einblenden, Knopf sperren
   try { await runImport(st, buf); } catch (e) { st('Fehler: ' + e.message); console.error(e); }
@@ -1028,7 +1039,12 @@ function fxPhase() {
   if (mine.gold > prev.gold) fxq(() => fxFloat(document.querySelector(`#app .board[data-pid="${GAME.me}"]`) || document.querySelector('#app header'), '+' + (mine.gold - prev.gold), 'gold big', IMG.T_gold) || sfx('coin'), 650);
   if (mine.maxHp > prev.maxHp) fxq(() => fxFloat(document.querySelector(`#app .board[data-pid="${GAME.me}"]`) || document.querySelector('#app header'), '+' + (mine.maxHp - prev.maxHp), 'heal big'), 650);
 }
-function fxVictory(final) { fxq(() => fxVictoryNow(final), final ? 2500 : 1700); }
+function fxCoinBurst(el) { // Münzen springen aus der Belohnung nach oben
+  const r = el.getBoundingClientRect(), L = fxLayer(); sfx('coin'); setTimeout(() => sfx('coin'), 140); vib(15);
+  for (let i = 0; i < 9; i++) { const c = document.createElement('div'); c.className = 'fxcoin'; if (IMG.T_gold) c.innerHTML = `<img src="${IMG.T_gold}" alt="">`;
+    c.style.left = (r.left + r.width / 2) + 'px'; c.style.top = (r.top + r.height / 2) + 'px'; c.style.setProperty('--dx', ((Math.random() - .5) * 220).toFixed(0) + 'px'); c.style.setProperty('--dy', (-120 - Math.random() * 260).toFixed(0) + 'px'); c.style.animationDelay = (i * 35) + 'ms';
+    L.appendChild(c); setTimeout(() => c.remove(), 1200); } }
+function fxVictory(final) { FX.vicAt = performance.now(); fxq(() => fxVictoryNow(final), final ? 2500 : 1700); }
 function fxVictoryNow(final) {
   const v = document.createElement('div'); v.className = 'fxwin' + (final ? ' final' : '');
   v.innerHTML = `<div class="rays"></div><div class="wtxt">${final ? 'Akt geschafft!' : 'Sieg!'}</div>${Array.from({ length: final ? 40 : 24 }, (_, i) => `<i style="--a:${(i * 137.5) % 360}deg;--d:${0.6 + (i % 5) * 0.12}s;--r:${90 + (i * 37) % 120}px"></i>`).join('')}`;
