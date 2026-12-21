@@ -92,7 +92,8 @@ function blockCubes(bd, v) { // Block bis 20: über dem Leisten-Ende liegt ein W
   if (v <= t.max) { const k = at(v); return cubeAt('block', k[0], k[1], '9%', 'cB'); }
   const a = at(t.max), r = at(v - t.max); return cubeAt('block', a[0], a[1], '9%', 'cB2') + cubeAt('block', r[0], r[1], '9%', 'cB');
 }
-function boardHTML(p, outside) {
+function boardHTML(p, outside, sfx) { // sfx: eindeutige Animations-Schlüssel für Tableaus anderer Spieler
+  if (sfx) return boardHTML(p, outside).replace(/data-k="([^"]+)"/g, (m, k) => `data-k="${k}~${sfx}"`);
   const b = p.cb, bd = BOARDS[p.ch], img = IMG['B_' + p.ch], ui = heroUI(p);
   // Gold wie am Tisch: 5er-Münzen + Einzelmünzen (Bilder aus dem Import)
   const cp = COIN_POS[p.ch] || COIN_POS._, g = p.gold || 0, c1 = IMG.T_gold, c5 = IMG.T_gold5;
@@ -276,10 +277,10 @@ function viewMap() {
   const st0 = MB.nodes.find(n => n.id === MB.start), at = m.pos ? byId[m.pos] : { x: st0.x, y: st0.y + 0.045 };
   const pawns = `<div class="pawns boot" style="left:${at.x * 100}%;top:${at.y * 100}%">${BOOT_SVG}</div>`;
   const keys = S.keys || {};
-  return `${topBar()}<main class="map ${SET.mapUp ? 'upright' : ''}">
+  return `${topBar()}<main class="map upright">
   <div class="mapscroll" id="mapscroll"><div class="mrot"><div class="mboard ${bimg ? 'img' : 'drawn'}" style="aspect-ratio:${1 / MB.ratio}">${bimg ? `<img class="mbg" src="${bimg}" alt="">` : ''}
-    <svg viewBox="0 0 100 100" preserveAspectRatio="none">${lines}${walked}</svg>${nodes}${pawns}</div></div></div>
-  <aside class="mside"><div class="party">${partyChips()}</div><div class="mapinfo">${keyTokens(keys)}</div>${me() ? tableauOf(me(), 'mini') : ''}
+    <svg viewBox="0 0 100 100" preserveAspectRatio="none">${lines}${walked}</svg>${nodes}${pawns}${bimg ? S.players.slice(0, 4).map((q, i) => `<span class="mslot" style="left:${EDGE.x * 100}%;top:${EDGE.y[i] * 100}%">${heroIcon(q, true)}</span>`).join('') : ''}</div></div></div>
+  <aside class="mside"><div class="party">${partyChips()}</div><div class="mapinfo">${keyTokens(keys)}</div>${me() ? (S.players.length > 1 ? `<div class="tabstack">${[me(), ...S.players.filter(q => q !== me())].map(q => `<div class="tabn">${q === me() ? '' : `<small>${heroIcon(q)} ${esc(q.name)}</small>`}${tableauOf(q, 'mini', q === me() ? '' : q.id)}</div>`).join('')}</div>` : tableauOf(me(), 'mini')) : ''}
   ${bimg ? '' : '<p class="hint">Spielplan-Bild fehlt – im Menü ☰ „Bilder importieren“ erneut ausführen.</p>'}
   ${myItems()}${deckButton()}</aside></main>`;
 }
@@ -407,8 +408,8 @@ function viewCombat() {
   <section class="cfield">
     <div class="party">${partyChips(pr && pr.kind === 'player')}</div>
     <div class="field ${aliveEnemies(S).length === 1 ? 'solo' : ''}">
-      ${shared.length ? `<div class="row allrow"><div class="rlab icons">${S.players.map(x => heroIcon(x)).join('')}</div><div class="elist">${shared.map(enemyTile).join('')}</div></div>` : ''}
-      ${rows.map(r => r.list.length || r.i === myRow ? `<div class="row ${r.i === myRow ? 'mine' : 'other'}"><div class="rlab icons">${heroIcon(r.pl, true)}${r.i === myRow ? '' : `<small>${esc(r.pl.name)}</small>`}</div><div class="elist">${r.list.map(enemyTile).join('') || '<span class="hint">frei</span>'}</div></div>` : '').join('')}
+      ${shared.length ? `<div class="row allrow">${edgeStrip(S, S.players.map((x, i) => [x, i]))}<div class="elist">${shared.map(enemyTile).join('')}</div></div>` : ''}
+      ${rows.map(r => r.list.length || r.i === myRow ? `<div class="row ${r.i === myRow ? 'mine' : 'other'}">${edgeStrip(S, [[r.pl, S.players.indexOf(r.pl)]], r.i === myRow ? '' : r.pl.name)}<div class="elist">${r.list.map(enemyTile).join('') || '<span class="hint">frei</span>'}</div></div>` : '').join('')}
     </div>
   </section>
   <section class="cside">
@@ -417,6 +418,7 @@ function viewCombat() {
     ${b.powers.length ? `<div class="pwrow" aria-label="Aktive Kräfte">${b.powers.map(id => cardHTML(id, { data: { a: 'pwzoom', id } })).join('')}</div>` : ''}
     ${boardHTML(p)}
     <div class="me">${IMG['B_' + p.ch] ? (hui.imgPanel || '') : `<span class="hpbig">❤ ${p.hp}/${p.maxHp}</span><span class="en">⚡${b.energy}</span>${statusBadges({ block: b.block, str: b.str + b.tmpStr, weak: b.weak, vuln: b.vuln })}${hui.panel || ''}`}${b.powers.length ? `<span class="pw" data-a="powers">✦${b.powers.length}</span>` : ''}</div>
+    ${S.players.length > 1 ? `<div class="coboards">${S.players.filter(q => q !== p).map(q => `<div class="coboard ${q.hp > 0 ? '' : 'dead'}"><div class="cbh">${heroIcon(q)}<b>${esc(q.name)}</b>${q.ready ? '<small>fertig</small>' : ''}</div>${tableauOf(q, '', q.id)}</div>`).join('')}</div>` : ''}
     ${hui.chamber ? `<div class="chamber"><span class="rlab">Kammer</span>${hui.chamber.map(c => { const d = C(c.id); const ok = !pr && !p.ready && !b.queue.length && !d.unplayable && d.t !== 'C' && (d.c === 'X' || cardCost(S, p, c.u) <= b.energy);
       return cardHTML(c.id, { cls: 'mini ' + (ok ? 'ok' : ''), data: { a: 'heroact', v: 'fire:' + c.u, id: c.id, k: 'k' + c.u } }); }).join('')}${Array(Math.max(0, hui.slots - hui.chamber.length)).fill('<span class="cslot">leer</span>').join('')}</div>` : ''}
   </section>
@@ -934,6 +936,29 @@ function initCarousel() { if (!document.querySelector('.pickgrid')) CAR.key = nu
 
 
 /* ---------- Monster immer ganz zeigen: Karten verkleinern statt abschneiden ---------- */
+const TOK_K = 0.2;
+/* ---------- Rand des Spielplans (Kreise für die Helden) ---------- */
+const EDGE = { x: 0.888, y: [0.244, 0.464, 0.679, 0.896], d: 0.134, x0: 0.8, x1: 0.985, band: [0.29, 0.42] };
+const EDGE_ART = {};
+function edgeArt(act) { // Ausschnitte aus dem Spielplan: Steinstreifen (kachelbar) und die vier Kreise
+  const key = 'MAP' + act, src = IMG[key]; if (!src) return null;
+  const c = EDGE_ART[act]; if (c && c.src === src) return c.ready ? c : null;
+  EDGE_ART[act] = { src, ready: false };
+  const im = new Image(); im.onload = () => { try {
+    const W = im.naturalWidth, H = im.naturalHeight, sx = EDGE.x0 * W, sw = (EDGE.x1 - EDGE.x0) * W, out = 96, k = out / sw;
+    const by0 = EDGE.band[0] * H, bh = (EDGE.band[1] - EDGE.band[0]) * H, th = Math.round(bh * k);
+    const t = document.createElement('canvas'); t.width = out; t.height = th * 2; const g = t.getContext('2d');
+    g.drawImage(im, sx, by0, sw, bh, 0, 0, out, th); g.save(); g.translate(0, th * 2); g.scale(1, -1); g.drawImage(im, sx, by0, sw, bh, 0, 0, out, th); g.restore(); // gespiegelt → nahtlos
+    const circ = EDGE.y.map(y => { const cv = document.createElement('canvas'); cv.width = cv.height = out; cv.getContext('2d').drawImage(im, sx, y * H - sw / 2, sw, sw, 0, 0, out, out); return cv.toDataURL('image/jpeg', 0.85); });
+    Object.assign(EDGE_ART[act], { ready: true, tile: t.toDataURL('image/jpeg', 0.85), circ, ratio: th * 2 / out }); render();
+  } catch (e) { console.warn('Rand', e); } };
+  im.src = src; return null;
+}
+function edgeStrip(S, list, name) { // linker Rand einer Kampfreihe: Stück vom Spielplan-Rand mit dem Kreis des Helden
+  const art = edgeArt(S.act || 1);
+  const slots = list.map(([q, i]) => `<span class="rslot" style="${art ? `background-image:url(${art.circ[i % 4]})` : ''}">${heroIcon(q, true)}</span>`).join('');
+  return `<div class="rstrip ${art ? 'art' : ''}" style="${art ? `background-image:url(${art.tile})` : ''}">${slots}${name ? `<small>${esc(name)}</small>` : ''}</div>`;
+}
 function fitField() {
   const W = window.innerWidth, land = W > window.innerHeight && W >= 560;
   document.querySelectorAll('#app .cfield .elist').forEach(l => {
@@ -943,11 +968,12 @@ function fitField() {
     const cap = land ? 240 : n === 1 ? Math.min(W * (boss ? 0.72 : 0.64), boss ? 300 : 260) : 230;
     const C = land ? 3 : 2, w = Math.max(60, Math.min(land ? 240 : 230, (avail - gap * (C - 1)) / C)); // feste Größe, unabhängig von der Anzahl
     ens.forEach(e => { const im = e.querySelector('.eimg img'), ar = im && im.naturalWidth ? im.naturalHeight / im.naturalWidth : (e.classList.contains('boss') ? 0.69 : 1.4);
-      if (!e.classList.contains('hpb')) { e.style.width = w.toFixed(1) + 'px'; e.style.removeProperty('--cw'); return; }
+      const tok = (cw0, a) => e.style.setProperty('--tok', (TOK_K * (a < 1 ? cw0 * a / 1.4 : cw0)).toFixed(1) + 'px'); // Marker ≈ 1/5 der Kartenbreite wie am Tisch (Querformat: nach Höhe)
+      if (!e.classList.contains('hpb')) { e.style.width = w.toFixed(1) + 'px'; e.style.removeProperty('--cw'); tok(w, ar); return; }
       const k = ar * 402 / 1323; // Breite der HP-Tafel je Kartenbreite (gleiche Höhe wie die Karte)
       const wide = e.classList.contains('boss') || ar < 1; // Querformat-Karten (Bosse, Boss-Beschwörungen) doppelt breit
       const cw = wide ? Math.min(2 * w + gap, (avail - 4) / (1 + k)) : Math.min(w, (avail - 4) / (1 + k));
-      e.style.setProperty('--cw', cw.toFixed(1) + 'px'); e.style.width = (cw * (1 + k) + 3).toFixed(1) + 'px';
+      tok(cw, ar); e.style.setProperty('--cw', cw.toFixed(1) + 'px'); e.style.width = (cw * (1 + k) + 3).toFixed(1) + 'px';
       if (im && !im.naturalWidth) im.addEventListener('load', () => requestAnimationFrame(fitField), { once: true }); });
   });
 }

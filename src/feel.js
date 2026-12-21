@@ -96,10 +96,10 @@ function deckStack(p) { // Deck als Kartenstapel mit Rückseite – Höhe zeigt 
   const back = IMG.CARDBACK ? `<img src="${IMG.CARDBACK}" alt="">` : '<span class="pb"></span>';
   return `<button class="deckstack" data-a="deck" aria-label="Deck ansehen">${Array.from({ length: lay }, (_, i) => `<span class="lay" style="--i:${i}">${back}</span>`).join('')}</button>`;
 }
-function tableauOf(p, cls) { // Tableau eines Spielers – auch außerhalb des Kampfs (LP-Würfel, Münzen)
-  if (p.cb) return `<div class="tabw ${cls || ''}">${boardHTML(p)}</div>`;
+function tableauOf(p, cls, sfx) { // Tableau eines Spielers – auch außerhalb des Kampfs (LP-Würfel, Münzen)
+  if (p.cb) return `<div class="tabw ${cls || ''}">${boardHTML(p, false, sfx)}</div>`;
   const stub = { energy: 0, block: 0, str: 0, tmpStr: 0, weak: 0, vuln: 0, f: {}, powers: [], hand: [], draw: [], disc: [], exh: [], cards: {}, queue: [] };
-  return `<div class="tabw ${cls || ''}">${boardHTML(Object.assign({}, p, { cb: stub }), true)}</div>`;
+  return `<div class="tabw ${cls || ''}">${boardHTML(Object.assign({}, p, { cb: stub }), true, sfx)}</div>`;
 }
 
 /* ---------- Stichwörter: Erklärung beim Vergrößern ---------- */
