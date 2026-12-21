@@ -107,7 +107,7 @@
     dmgIfRetained(S, p, it, e, b, ctx) { if ((b.retainedU || []).includes(ctx.src)) { it.e = { k: 'dmg', n: e.n }; return doEffect(S, p, it); } return true; },
     dmgAsk(S, p, it, e, b, ctx) { const t = pickTarget(S, p, it, ctx, 'Ziel wählen', true); if (!t) return false; if (!t.none) attack(S, p, t, [e.n], ctx); return true; },
     tempStrX(S, p, it, e, b, ctx) { b.tmpStr += (ctx.x || 0); return true; },
-    judgment(S, p, it, e, b, ctx) { const t = pickTarget(S, p, it, ctx, 'Richturteil über …'); if (!t) return false; if (!t.none && t.hp <= e.n) t.hp = 0; return true; },
+    judgment(S, p, it, e, b, ctx) { const t = pickTarget(S, p, it, ctx, 'Richturteil über …'); if (!t) return false; if (!t.none && t.hp <= e.n) { t.hp = 0; if (!t.gone) killEnemy(S, t); } return true; }, // regulär sterben lassen (Todes-Effekte)
     blasphemy(S, p, it, e, b) { b.f.thriceA = true; const d = b.draw.splice(0); d.forEach(u => exhaust(S, p, u)); return true; },
     blockPerHand(S, p, it, e, b, ctx) { blockFromCard(S, p, e.n * b.hand.filter(u => u !== ctx.src).length); return true; },
     vault(S, p, it, e, b, ctx) { const out = b.hand.filter(u => u !== ctx.src && !C(b.cards[u]).retain); b.hand = b.hand.filter(u => !out.includes(u)); out.forEach(u => { b.disc.push(u); discarded(S, p, u); }); drawCards(S, p, 5); b.energy = Math.min(6, b.energy + 3); return true; },

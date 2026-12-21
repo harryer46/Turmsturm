@@ -25,7 +25,7 @@ function addPlayer(S, id, name, ch) {
   if (S.players.find(p => p.id === id)) return;
   if (S.players.length >= 4 || S.phase !== 'lobby') return;
   ch = CHARS[ch] ? ch : 'SB'; const cd = CHARS[ch];
-  S.players.push({ id, name: String(name || 'Spieler').slice(0, 16), ch, hp: cd.hp, maxHp: cd.hp, gold: 3, deck: cd.starter.slice(), rewardPile: [], rarePile: [], ready: false, online: true });
+  S.players.push({ id, name: String(name || 'Spieler').slice(0, 16), ch, hp: cd.hp, maxHp: cd.hp, gold: 0, deck: cd.starter.slice(), rewardPile: [], rarePile: [], ready: false, online: true });
 }
 function startRun(S) {
   if (S.phase !== 'lobby' || !S.players.length) return;

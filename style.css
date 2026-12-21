@@ -750,3 +750,17 @@ body.blocked::after{content:'';position:fixed;inset:0;pointer-events:none;z-inde
 .board .otok .bd.tk img{width:6cqw;height:6cqw}
 .board .bmark{font-size:6cqw}
 .board .bmark img{width:6cqw;height:6cqw}
+/* ---- HP-Tafel des Spiels neben Elite/Boss ---- */
+.enemy.hpb{display:flex;flex-direction:row;align-items:flex-start;gap:3px;flex-wrap:nowrap}
+.enemy.hpb>.eimg{flex:0 0 var(--cw,auto);width:var(--cw,auto)}
+.enemy.hpb>.hpboard{flex:1 1 auto;position:relative;align-self:stretch;min-width:0}
+.hpboard img{display:block;width:100%;height:auto;border-radius:4px;box-shadow:0 2px 8px rgba(0,0,0,.6)}
+.hpboard .cube{position:absolute;transform:translate(-50%,-50%)}
+.hppp{position:absolute;border:2px solid #ffd35a;border-radius:4px;box-shadow:0 0 10px 2px rgba(255,211,90,.8),inset 0 0 6px rgba(255,211,90,.5);pointer-events:none}
+/* ---- Marker überall gleich groß (wie Münzen), gleiche Marker überlappen ---- */
+.otok .tks img,.otok .tks img.big,.enemy .otok .tks img,.enemy .otok .tks img.big,.enemy.boss .otok .tks img,.board .otok .tks img,.board .otok .tks img.big{width:var(--coin)!important;height:var(--coin)!important;margin-left:calc(var(--coin) * -.5)}
+.otok .tks img:first-child,.board .otok .tks img:first-child,.enemy .otok .tks img:first-child{margin-left:0}
+.board .otok .bd.tk img{width:var(--coin);height:var(--coin)}
+/* Aktive Kräfte liegen über dem Tableau aus */
+.pwrow{display:flex;flex-wrap:wrap;gap:4px;padding:2px 2px 4px;justify-content:flex-start}
+.pwrow .card{width:calc(var(--coin) * 2.6);max-width:none;flex:0 0 auto;box-shadow:0 3px 8px rgba(0,0,0,.6);cursor:zoom-in}

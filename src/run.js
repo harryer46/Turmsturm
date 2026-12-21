@@ -63,15 +63,16 @@ function startRunFull(S) {
   S.players.forEach(p => {
     const cd = CHARS[p.ch];
     p.rewardPile = shuffle(S, cd.reward.slice()); p.rarePile = shuffle(S, cd.rare.slice());
-    p.relics = []; p.potions = []; p.gold = 3; p.tasks = []; p.ready = false;
+    p.relics = []; p.potions = []; p.gold = 0; p.tasks = []; p.ready = false; // Regel: kein Startgold, Neows rote Gabe gibt +3
     p.maxHp = cd.hp - (S.asc >= 2 ? 1 : 0); p.hp = p.maxHp - (S.asc >= 9 ? 1 : 0);
     if (S.asc >= 5) p.deck.push('60_00');
-    const neow = drawFrom(S, 'neow', Object.keys(NEOW), 1)[0];
-    applyAll(S, p, NEOW_BASE);
-    p.tasks.push({ k: 'option', title: 'Gabe des Herzens', src: neow, opts: NEOW[neow] });
+    const bg = ['IC', 'SI', 'DE', 'WA'].includes(p.ch); // Grundspiel-Helden: Neows Segen · Downfall-Schurken: Gaben des Herzens
+    const neow = bg ? drawFrom(S, 'neowBG', Object.keys(NEOW_BG), 1)[0] : drawFrom(S, 'neow', Object.keys(NEOW), 1)[0];
+    p.tasks.push({ k: 'option', title: bg ? 'Neows Segen' : 'Gabe des Herzens', src: neow, opts: bg ? NEOW_BG[neow] : NEOW[neow] }); // erst die Karte zeigen …
+    applyAll(S, p, NEOW_BASE); // … „Erhalte 3 Gold + Kartenbelohnung“ folgt danach
   });
   S.phase = 'tasks'; S.after = 'map';
-  log(S, 'Die Gaben des Herzens warten.');
+  log(S, 'Neow und das Herz warten mit ihren Gaben.');
 }
 
 /* ---------- Effekte außerhalb des Kampfes ---------- */
@@ -111,7 +112,7 @@ function applyOOC(S, p, e) {
     case 'curse': for (let i = 0; i < n; i++) { const id = drawFrom(S, 'curse', CURSE_POOL, 1)[0]; if (id) addCardToDeck(S, p, id); if (relicPas(p, 'curseStr')) { } } break;
     case 'cardReward': for (let i = 0; i < n; i++) { const cs = drawReward(S, p, e.look || 3); p.tasks.push({ k: 'pickCard', opts: e.upgrade ? cs.map(x => CARDS[x].up || x) : cs, back: 'reward', title: 'Kartenbelohnung' }); } break;
     case 'rareReward': p.tasks.push({ k: 'pickCard', opts: drawRare(S, p, e.look || 3), back: 'rare', title: 'Seltene Karte' }); break;
-    case 'colorlessReward': { const cs = drawFrom(S, 'col', COLORLESS_POOL.concat(COLORLESS_RARE), 3); p.tasks.push({ k: 'pickCard', opts: e.upgrade ? cs.map(x => CARDS[x].up || x) : cs, back: 'col', title: 'Farblose Karte' }); break; }
+    case 'colorlessReward': for (let i = 0; i < n; i++) { const cs = drawFrom(S, 'col', COLORLESS_POOL.concat(COLORLESS_RARE), 3); p.tasks.push({ k: 'pickCard', opts: e.upgrade ? cs.map(x => CARDS[x].up || x) : cs, back: 'col', title: 'Farblose Karte' }); } break;
     case 'rareColorless': p.tasks.push({ k: 'pickCard', opts: drawFrom(S, 'colR', COLORLESS_RARE, 3), back: 'colR', title: 'Seltene farblose Karte' }); break;
     case 'randomRare': { const r = drawRare(S, p, 1)[0]; if (r) addCardToDeck(S, p, r); break; }
     case 'randomColorless': for (let i = 0; i < n; i++) { const c = drawFrom(S, 'col', COLORLESS_POOL, 1)[0]; if (c) addCardToDeck(S, p, e.upgrade ? CARDS[c].up || c : c); } break;

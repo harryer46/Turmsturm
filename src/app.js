@@ -47,9 +47,9 @@ function tok(key, fallback, n) { const im = IMG['T_' + key]; return `<b class="b
 const TOK_DENOM = { block: [[5, 'block5'], [1, 'block']], poison: [[10, 'poison10'], [5, 'poison5'], [1, 'poison']], str: [[1, 'str']], weak: [[1, 'weak']], vuln: [[1, 'vuln']] };
 function tokStack(key, fallback, n) {
   const den = TOK_DENOM[key]; if (!den || !IMG['T_' + den[den.length - 1][1]]) return tok(key, fallback, n);
-  const list = []; let r = n; for (const [v, k] of den) { const im = IMG['T_' + k]; if (!im && v > 1) continue; while (r >= v && list.length < 12) { list.push([im, v]); r -= v; } }
+  const list = []; let r = n; for (const [v, k] of den) { const im = IMG['T_' + k]; if (!im && v > 1) continue; while (r >= v && list.length < 30) { list.push([im, v]); r -= v; } }
   if (!list.length) return tok(key, fallback, n);
-  return `<b class="tks k-${key}" title="${n}">${list.map(([im, v], i) => `<img class="${v > 1 ? 'big' : ''}" src="${im}" style="z-index:${20 - i}" alt="">`).join('')}${r > 0 || list.length >= 12 ? `<i>${n}</i>` : ''}</b>`;
+  return `<b class="tks k-${key}" title="${n}">${list.map(([im, v], i) => `<img class="${v > 1 ? 'big' : ''}" src="${im}" style="z-index:${20 - i}" alt="">`).join('')}${r > 0 || list.length >= 30 ? `<i>${n}</i>` : ''}</b>`;
 }
 function statusBadges(o) { return `${o.block ? tokStack('block', '🛡', o.block) : ''}${o.str > 0 ? tokStack('str', '💪', o.str) : o.str ? tok('str', '💪', o.str) : ''}${o.weak ? tokStack('weak', '⤵', o.weak) : ''}${o.vuln ? tokStack('vuln', '💔', o.vuln) : ''}${o.poison ? tokStack('poison', '☠', o.poison) : ''}`; }
 function statusBadgesOld(o) { return `${o.block ? tok('block', '🛡', o.block) : ''}${o.str ? tok('str', '💪', o.str) : ''}${o.weak ? tok('weak', '⤵', o.weak) : ''}${o.vuln ? tok('vuln', '💔', o.vuln) : ''}${o.poison ? tok('poison', '☠', o.poison) : ''}`; }
@@ -126,7 +126,21 @@ function enemyCubes(e) {
   }
   return '';
 }
-function hpDial(e) { // eigene HP-Anzeige für Elites/Bosse (Zehner + Einer)
+/* HP-Tafel des Spiels (Zehner 10–100, Einer 0–9) für Elites/Bosse; Kästchen oben rechts: LP je Spielerzahl */
+const HPB = { x10: 0.275, x1: 0.714, y0: 0.08, dy: 0.0933 };
+const HPPP_BOX = { elite: [[0.8441, 0.1309, 0.961, 0.2069], [0.8441, 0.2146, 0.961, 0.2916], [0.8441, 0.2984, 0.9624, 0.3754], [0.8441, 0.3831, 0.9624, 0.4601]], boss: [[0.9053, 0.0366, 0.9707, 0.1145], [0.9053, 0.1213, 0.9707, 0.2002], [0.9053, 0.206, 0.9707, 0.2839], [0.9053, 0.2907, 0.9713, 0.3686]] };
+function hpBoard(e) {
+  if (!IMG.HPBOARD) return hpDial(e);
+  const hp = Math.max(0, e.hp), tens = Math.floor(hp / 10) * 10, ones = hp % 10, cs = [];
+  if (tens > 100) { cs.push(['tens', 9]); cs.push(['tens', tens / 10 - 11]); } else if (tens >= 10) cs.push(['tens', tens / 10 - 1]);
+  let h = cs.map(([k, i], j) => cubeAt(k, HPB.x10, HPB.y0 + i * HPB.dy, '62%', 'ht' + j + e.uid)).join('') + cubeAt('enemy', HPB.x1, HPB.y0 + ones * HPB.dy, '62%', 'ho' + e.uid);
+  return `<div class="hpboard" title="${hp} LP"><img src="${IMG.HPBOARD}" alt="">${h}</div>`;
+}
+function hpppMark(e, S) { // welche Zeile der LP-Tabelle gilt (Spielerzahl)
+  const d = EN[e.id]; if (!d.hpPP) return ''; const L = HPPP_BOX[d.boss ? 'boss' : 'elite'], r = L[Math.min(3, S.players.length - 1)]; if (!r) return '';
+  return `<span class="hppp" style="left:${(r[0] * 100).toFixed(2)}%;top:${(r[1] * 100).toFixed(2)}%;width:${((r[2] - r[0]) * 100).toFixed(2)}%;height:${((r[3] - r[1]) * 100).toFixed(2)}%"></span>`;
+}
+function hpDial(e) { // Ersatz-Anzeige, solange die HP-Tafel nicht importiert ist
   return `<div class="dial">${trackHTML('10er', 0, 9, Math.floor(e.hp / 10), 'tens', 'ct' + e.uid)}${trackHTML('1er', 0, 9, e.hp % 10, 'enemy', 'ce' + e.uid)}</div>`;
 }
 
@@ -348,10 +362,11 @@ function viewCombat() {
     const pick = (pr && pr.kind === 'enemy') || (!pr && GAME.ui.sel != null);
     const img = IMG[e.id];
     const onCard = img && HPTRACK[e.id] && !EN[e.id].hpPP; // LP stehen als Würfel auf der Karte
-    return `<div class="enemy ${pick ? 'pick' : ''} ${EN[e.id].boss ? 'boss' : ''} ${img ? 'withimg' : ''}" data-a="enemy" data-v="${e.uid}" data-k="e${e.uid}">
-      ${img ? `<div class="eimg"><img src="${img}" alt="">${enemyCubes(e)}${intentMark(S, e)}<div class="otok">${statusBadges(e)}</div>${EN[e.id].intent.t === 'cube' && !ENEMY_ROWS[e.id] ? `<div class="ichip">◆ Zeile ${e.cube + 1}</div>` : ''}</div>` : `<div class="eph">${esc(enemyLabel(e.id))}<small>${esc(enemyPassives(e.id).join(' · '))}</small></div>`}
-      ${img && EN[e.id].hpPP ? hpDial(e) : ''}
-      ${onCard ? '' : `<div class="ebar"><div class="hp"><i style="width:${Math.round(100 * e.hp / e.maxHp)}%"></i><span>${e.hp}/${e.maxHp}</span></div>${img ? '' : statusBadges(e)}</div>`}
+    const useBoard = img && !onCard; // LP auf der HP-Tafel des Spiels
+    return `<div class="enemy ${pick ? 'pick' : ''} ${EN[e.id].boss ? 'boss' : ''} ${img ? 'withimg' : ''} ${useBoard ? 'hpb' : ''}" data-a="enemy" data-v="${e.uid}" data-k="e${e.uid}">
+      ${img ? `<div class="eimg"><img src="${img}" alt="">${enemyCubes(e)}${intentMark(S, e)}${hpppMark(e, S)}<div class="otok">${statusBadges(e)}</div>${EN[e.id].intent.t === 'cube' && !ENEMY_ROWS[e.id] ? `<div class="ichip">◆ Zeile ${e.cube + 1}</div>` : ''}</div>` : `<div class="eph">${esc(enemyLabel(e.id))}<small>${esc(enemyPassives(e.id).join(' · '))}</small></div>`}
+      ${useBoard ? hpBoard(e) : ''}
+      ${onCard || useBoard ? '' : `<div class="ebar"><div class="hp"><i style="width:${Math.round(100 * e.hp / e.maxHp)}%"></i><span>${e.hp}/${e.maxHp}</span></div>${img ? '' : statusBadges(e)}</div>`}
       ${img ? '' : `<div class="intent">${intent}</div>`}</div>`;
   };
   const alive = aliveEnemies(S);
@@ -390,6 +405,7 @@ function viewCombat() {
   <section class="cside">
     ${b.slimes.length ? `<div class="slimes">${slimes}</div>` : ''}
     ${itemRows(S, p)}
+    ${b.powers.length ? `<div class="pwrow" aria-label="Aktive Kräfte">${b.powers.map(id => cardHTML(id, { data: { a: 'pwzoom', id } })).join('')}</div>` : ''}
     ${boardHTML(p)}
     <div class="me">${IMG['B_' + p.ch] ? (hui.imgPanel || '') : `<span class="hpbig">❤ ${p.hp}/${p.maxHp}</span><span class="en">⚡${b.energy}</span>${statusBadges({ block: b.block, str: b.str + b.tmpStr, weak: b.weak, vuln: b.vuln })}${hui.panel || ''}`}${b.powers.length ? `<span class="pw" data-a="powers">✦${b.powers.length}</span>` : ''}</div>
     ${hui.chamber ? `<div class="chamber"><span class="rlab">Kammer</span>${hui.chamber.map(c => { const d = C(c.id); const ok = !pr && !p.ready && !b.queue.length && !d.unplayable && d.t !== 'C' && (d.c === 'X' || cardCost(S, p, c.u) <= b.energy);
@@ -769,6 +785,7 @@ document.addEventListener('click', e => {
     case 'pickp': if (p.cb && p.cb.prompt && p.cb.prompt.kind === 'player') GAME.dispatch({ t: 'answer', v }); break;
     case 'stop': GAME.dispatch({ t: 'answer', v: 'stop' }); break;
     case 'ascstep': { const n = Math.max(0, Math.min(13, GAME.S.asc + +v)); if (n !== GAME.S.asc) { sfx('clack'); vib(8); GAME.dispatch({ t: 'asc', v: n }); } break; }
+    case 'pwzoom': u.zoom = t.dataset.id; sfx('flip'); render(); break;
     case 'unsel': u.sel = null; render(); break;
     case 'end': { const p = me(), b = p && p.cb; const left = b && b.energy > 0 && b.hand.some(x => canPlay(GAME.S, p, x));
       if (left && !(u.endArm && Date.now() - u.endArm < 3000)) { u.endArm = Date.now(); vib(15); render(); setTimeout(() => { if (u.endArm && Date.now() - u.endArm >= 3000) { u.endArm = null; render(); } }, 3100); break; }
@@ -894,7 +911,12 @@ function fitField() {
     const boss = ens.some(e => e.classList.contains('boss'));
     const cap = land ? 240 : n === 1 ? Math.min(W * (boss ? 0.72 : 0.64), boss ? 300 : 260) : 230;
     const C = land ? 3 : 2, w = Math.max(60, Math.min(land ? 240 : 230, (avail - gap * (C - 1)) / C)); // feste Größe, unabhängig von der Anzahl
-    ens.forEach(e => e.style.width = w.toFixed(1) + 'px');
+    ens.forEach(e => { const im = e.querySelector('.eimg img'), ar = im && im.naturalWidth ? im.naturalHeight / im.naturalWidth : (e.classList.contains('boss') ? 0.69 : 1.4);
+      if (!e.classList.contains('hpb')) { e.style.width = w.toFixed(1) + 'px'; e.style.removeProperty('--cw'); return; }
+      const k = ar * 402 / 1323; // Breite der HP-Tafel je Kartenbreite (gleiche Höhe wie die Karte)
+      const cw = e.classList.contains('boss') ? Math.min(2 * w + gap, (avail - 4) / (1 + k)) : Math.min(w, (avail - 4) / (1 + k));
+      e.style.setProperty('--cw', cw.toFixed(1) + 'px'); e.style.width = (cw * (1 + k) + 3).toFixed(1) + 'px';
+      if (im && !im.naturalWidth) im.addEventListener('load', () => requestAnimationFrame(fitField), { once: true }); });
   });
 }
 window.addEventListener('resize', () => requestAnimationFrame(fitField));
