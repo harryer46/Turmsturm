@@ -28,7 +28,9 @@ function newCode() { const a = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'; let s = ''; f
 function startSolo() { GAME.mode = 'solo'; GAME.S = newGame((Math.random() * 2 ** 31) | 0); act(GAME.S, GAME.me, { t: 'join', name: GAME.name || 'Ich', ch: GAME.ch }); GAME.changed(); }
 function startHost(pw) { GAME.mode = 'host'; GAME.S = newGame((Math.random() * 2 ** 31) | 0); act(GAME.S, GAME.me, { t: 'join', name: GAME.name || 'Host', ch: GAME.ch }); netJoin(newCode(), pw, true); GAME.changed(); }
 function startGuest(code, pw) { GAME.mode = 'guest'; GAME.S = null; netJoin(code.toUpperCase().trim(), pw, false); render(); }
-function resume() { const sv = LS.get('ts_save', null); if (!sv) return; GAME.S = sv.S; const m0 = GAME.S.mapA; if (m0 && !m0.board && !m0.pos && sv.mode !== 'guest') GAME.S.mapA = makeActMap(GAME.S); GAME.mode = sv.mode; if (sv.mode === 'host') netJoin(sv.code, sv.pw, true); render(); }
+function fxLive() { return FX.cbActed || performance.now() - (FX.cbStart || 0) > 3500; } // Kampf läuft (eigene Aktion oder Aufbau vorbei, z. B. bei Mitspielern)
+function fxReset() { FX.evSeen = null; FX.booted = false; FX.prev = null; FX.mine = null; FX.ph = null; FX.cbActed = false; } // nach Laden/Fortsetzen nichts nachspielen
+function resume() { fxReset(); const sv = LS.get('ts_save', null); if (!sv) return; GAME.S = sv.S; const m0 = GAME.S.mapA; if (m0 && !m0.board && !m0.pos && sv.mode !== 'guest') GAME.S.mapA = makeActMap(GAME.S); GAME.mode = sv.mode; if (sv.mode === 'host') netJoin(sv.code, sv.pw, true); render(); }
 /* ---------- Spielstand: herunterladen / laden ---------- */
 function saveInfo(sv) { if (!sv || !sv.S) return ''; const S = sv.S; const when = sv.at ? new Date(sv.at).toLocaleString('de-DE', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' }) : '';
   return `Akt ${S.act || 1} · ${S.players.map(p => esc(p.name)).join(', ')}${S.asc ? ' · A' + S.asc : ''}${when ? ' · ' + when : ''}`; }
@@ -975,7 +977,8 @@ function fxClass(key, cls, ms) { const el = document.querySelector(`#app [data-k
 function fxBanner(text) { const b = document.createElement('div'); b.className = 'fxbanner'; b.textContent = text; fxLayer().appendChild(b); setTimeout(() => b.remove(), 1300); }
 function fxPlay(snap) {
   const had = FX.prev, now = fxVals(); const prev = snap && snap.vals; FX.prev = now;
-  if (now && !had) { fxDieRoll(now.die); FX.cbStart = performance.now(); FX.cbActed = false; } // Kampfbeginn: erster Wurf
+  const first = !FX.booted; FX.booted = true;
+  if (now && !had) { if (!first) fxDieRoll(now.die); FX.cbStart = performance.now(); FX.cbActed = false; } // Kampfbeginn: erster Wurf (nicht beim Fortsetzen)
   if (!snap || !now) return;
   if (prev && (now.round !== prev.round || now.die !== prev.die)) { const nr = now.round !== prev.round; setTimeout(() => fxDieRoll(now.die, nr ? 'Neue Runde' : null), 0); } // Würfel vor dem Nachziehen einreihen
   const old = snap.rects;
@@ -984,6 +987,7 @@ function fxPlay(snap) {
   document.querySelectorAll('#app [data-flip]').forEach(el => {
     const o = old[el.dataset.k]; if (!o) return; const n = el.getBoundingClientRect();
     const dx = o.rect.left - n.left, dy = o.rect.top - n.top; if (Math.abs(dx) + Math.abs(dy) < 1) return;
+    if (el.classList.contains('cube') && !fxLive()) return; // Aufbau: Würfel stehen sofort auf ihren Feldern, bewegt wird erst durch Spielgeschehen
     let base = getComputedStyle(el).transform; if (base === 'none') base = '';
     const box = el.parentElement && el.parentElement.closest('[data-k]'), ob = box && old[box.dataset.k], nb = box && box.getBoundingClientRect();
     const rel = ob ? Math.hypot(dx - (ob.rect.left - nb.left), dy - (ob.rect.top - nb.top)) : 99; // Bewegung auf dem Tableau/der Karte selbst (nicht nur Layout-Verschiebung)
@@ -993,7 +997,7 @@ function fxPlay(snap) {
     } else if (el.classList.contains('cube')) el.animate([{ transform: `translate(${dx}px,${dy}px) ${base}` }, { transform: base || 'none' }], { duration: 300, easing: 'ease-out' }); // nur mitgeschoben, kein Federn
     else el.animate([{ transform: `translate(${dx}px,${dy}px) ${base}` }, { transform: base || 'none' }], { duration: 380, easing: 'cubic-bezier(.3,1.4,.5,1)' });
   });
-  if (slide > 60 && prev && now && GAME.S && GAME.S.phase === 'combat' && FX.cbActed) sfxSlide(slide / 1000); // Geräusch nur bei Wertänderungen im Kampf, nicht beim Aufbau
+  if (slide > 60 && prev && now && GAME.S && GAME.S.phase === 'combat' && fxLive()) sfxSlide(slide / 1000); // Geräusch nur bei Wertänderungen im Kampf, nicht beim Aufbau
   // 2) Handkarten: neu gezogene fächern ein, ausgespielte fliegen weg
   const handNow = [...document.querySelectorAll('#app .hand [data-k^="h"]')];
   const drawnNow = handNow.filter(el => !old[el.dataset.k]);

@@ -154,7 +154,8 @@ function logHTML(S) {
 /* ---------- Ereignisse vom Spielzustand animieren (Gegner greift an, Treffer) ---------- */
 function fxEvents() {
   const S = GAME.S; if (!S) return;
-  if (FX.evSeen == null || (S.evSeq || 0) < FX.evSeen) FX.evSeen = 0; // neues Spiel / erster Aufruf: alles ab Zähler 0 ist neu
+  if (FX.evSeen == null) { FX.evSeen = S.evSeq || 0; return; } // erster Aufruf (Laden/Fortsetzen/Beitreten): Vergangenes nicht nachspielen
+  if ((S.evSeq || 0) < FX.evSeen) FX.evSeen = 0; // neues Spiel: alles ab Zähler 0 ist neu
   if (!S.ev) { FX.evSeen = S.evSeq || 0; return; }
   const last = FX.evSeen;
   const fresh = S.ev.filter(e => e.n > last); FX.evSeen = S.evSeq || 0; if (!fresh.length) return;
