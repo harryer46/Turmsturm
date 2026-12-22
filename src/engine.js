@@ -128,7 +128,7 @@ function startRound(S) {
 function drawCards(S, p, n) {
   const b = p.cb;
   for (let i = 0; i < n; i++) {
-    if (!b.draw.length) { if (!b.disc.length) break; b.draw = shuffle(S, b.disc); b.disc = []; b.cf.shuffled = true; hook('onShuffle', S, p); b.powers.forEach(id => { if (C(id).pw.shuffleStr) b.str = Math.min(8, b.str + 1); }); }
+    if (!b.draw.length) { const keep = b.disc.filter(u => (b.resolving || []).includes(u)), pool = b.disc.filter(u => !keep.includes(u)); if (!pool.length) break; b.draw = shuffle(S, pool); b.disc = keep; /* die gerade gespielte Karte bleibt liegen */ b.cf.shuffled = true; hook('onShuffle', S, p); b.powers.forEach(id => { if (C(id).pw.shuffleStr) b.str = Math.min(8, b.str + 1); }); }
     if (b.f.noDraw && b.f.drawLock) break;
     const u = b.draw.pop(); b.hand.push(u);
     if (b.cards[u] === 'X_BURN' && S.combat && aliveEnemies(S).some(x => (EN[x.id].pas || {}).fireBreath)) n++; // Feueratem: weitere Karte ziehen
@@ -286,6 +286,7 @@ function doEffect(S, p, it) {
     case 'str': b.str = Math.min(8, b.str + e.n); return true;
     case 'tempStr': case 'tempStrAttack': b.tmpStr += e.n; return true;
     case 'blockAll': S.players.forEach(x => x.cb && addBlock(S, x, S.players.length === 1 ? 3 : e.n)); return true;
+    case '_resolved': b.resolving = (b.resolving || []).filter(x => x !== e.n); return true;
     case 'capLoss': b.capLoss = true; return true;
     case 'panicBlock': b.f.panicGrant = 1; addBlock(S, p, e.n); b.f.panicGrant = 0; return true;
     case 'invincibleAsk': { const id = b.powers.find(x => C(x).pw.invincible); if (!id) return true; // Invincible: am Zugende freiwillig exhausten
@@ -568,7 +569,10 @@ function playCard(S, p, u, target, opt) {
   if (d.t === 'S' && b.f.twiceS) { b.f.twiceS = false; times = 2; }
   if (d.basic === 'def' && b.powers.some(x => C(x).pw.starterBonus)) addBlock(S, p, 1);
   times += hook('extraTimes', S, p, d, u, ctx) || 0;
+  b.resolving = (b.resolving || []).concat(u); // während die Karte abgehandelt wird, nicht neu mischen
+  if (opt.nested) queue(S, p, [{ k: '_resolved', n: u }], ctx, true);
   for (let i = 0; i < times; i++) queue(S, p, effs, ctx, opt.nested);
+  if (!opt.nested) queue(S, p, [{ k: '_resolved', n: u }], ctx);
   // Auslöser
   if (cost >= 2) { if (!b.f.spent2) b.f.spent2 = 1; b.slimes.forEach(s => { if (C(s.id).pas && C(s.id).pas.onSpend2Cmd) queue(S, p, [{ k: 'cmdThis', n: s.uid }], {}); }); }
   if (d.tackle) b.powers.forEach(x => { const pw = C(x).pw; if (pw.onTackleBlock) addBlock(S, p, pw.onTackleBlock); if (pw.playbook && !b.f.playbook) { b.f.playbook = 1; drawCards(S, p, pw.playbook); b.energy = Math.min(6, b.energy + 1); } });
@@ -578,7 +582,7 @@ function playCard(S, p, u, target, opt) {
 }
 
 /* ---------- Zugende ---------- */
-function endTurn(S, p) {
+function endTurn(S, p) { if (p.cb) p.cb.resolving = [];
   const b = p.cb; if (!b || p.ready || b.endPending || b.prompt || b.queue.length) return;
   b.endPending = true;
   (p.relics || []).forEach(r => { if (RELICS[r.id].endTurn) queue(S, p, RELICS[r.id].endTurn, {}); });

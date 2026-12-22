@@ -79,9 +79,10 @@ function tokStack(key, fallback, n) {
 }
 function statusBadges(o) { return `${o.block ? tokStack('block', '🛡', o.block) : ''}${o.str > 0 ? tokStack('str', '💪', o.str) : o.str ? tok('str', '💪', o.str) : ''}${o.weak ? tokStack('weak', '⤵', o.weak) : ''}${o.vuln ? tokStack('vuln', '💔', o.vuln) : ''}${o.poison ? tokStack('poison', '☠', o.poison) : ''}`; }
 function statusBadgesOld(o) { return `${o.block ? tok('block', '🛡', o.block) : ''}${o.str ? tok('str', '💪', o.str) : ''}${o.weak ? tok('weak', '⤵', o.weak) : ''}${o.vuln ? tok('vuln', '💔', o.vuln) : ''}${o.poison ? tok('poison', '☠', o.poison) : ''}`; }
+const TARGET_KINDS = new Set(['dmg', 'hits', 'weak', 'vuln', 'dmgPerSlime', 'poison', 'poisonMult', 'melt', 'dmgBlockBack', 'dmgDO', 'bounty', 'useFlame', 'unload', 'malaise', 'corpse', 'wallop', 'judgment', 'dmgT']); // Effekte mit einem Gegner als Ziel
 function needsTarget(id) {
   const d = CARDS[id]; const effs = d.t === 'L' ? d.onPlay || [] : d.e || [];
-  return effs.some(e => ['dmg', 'hits', 'weak', 'vuln', 'dmgPerSlime'].includes(e.k));
+  return effs.some(e => TARGET_KINDS.has(e.k));
 }
 
 
@@ -195,6 +196,7 @@ function render() {
   el.innerHTML = h + viewOverlay();
   const sc = el.querySelector('.cscroll');
   if (sc) { const key = S.floor + '|' + (S.roomCount || 0); if (render.scKey !== key || keepTop == null) { render.scKey = key; requestAnimationFrame(() => { const r = sc.querySelector('.row.mine .enemy') ? sc.querySelector('.row.mine') : sc.querySelector('.row.allrow') || sc.querySelector('.row.mine') || sc.querySelector('.row'); if (r) sc.scrollTop = Math.max(0, r.offsetTop - sc.offsetTop - 6); }); } else sc.scrollTop = keepTop; }
+  fitField(); // Layout fertigstellen, bevor Bewegungen berechnet werden (sonst gleiten Würfel bei jedem Neuzeichnen)
   fxPlay(snap);
   fxReveal(); fxEvents(); initCarousel(); initMap(); fxPhase(); fitField(); if (HAND.keep != null && !HAND.on) { const fs = handSlots().find(f => fsUid(f) === HAND.keep); HAND.peekFs = undefined; if (fs) requestAnimationFrame(() => setPeek(fs, true)); else HAND.keep = null; } { const ov = document.getElementById('hzoom'); if (ov && (!me() || !me().cb || GAME.S.phase !== 'combat' || ov._i >= me().cb.hand.length)) ov.remove(); } requestAnimationFrame(fitField); setTimeout(fitField, 120);
   document.querySelectorAll('#app .cfield img').forEach(im => { if (!im.complete) im.addEventListener('load', () => requestAnimationFrame(fitField), { once: true }); });
@@ -375,7 +377,7 @@ function coachHTML() { const i = LS.get('ts_coach', 0); if (i >= COACH.length) r
 function cardNeedsMonster(id) { return needsTarget(id) || CARDS[id].t === 'A'; }
 function cardIsAoe(id) { const d = CARDS[id]; return d.t === 'A' && !needsTarget(id); } // Flächenangriff: trifft die ganze eigene Reihe
 const OWN_ZONE = '.board, .me, .slimes';
-function effNeedsTarget(effs) { return (effs || []).some(e => ['dmg', 'hits', 'weak', 'vuln', 'dmgPerSlime', 'poison'].includes(e.k)); }
+function effNeedsTarget(effs) { return (effs || []).some(e => TARGET_KINDS.has(e.k)); }
 function itemTarget(kind, id) { return effNeedsTarget(kind === 'pot' ? POTIONS[id].a : (RELICS[id].once || {}).a); }
 function itemRows(S, p) { // Relikte und Tränke als Mini-Karten in zwei Reihen
   const free = !p.cb.prompt && !p.ready && !p.cb.queue.length;
@@ -771,6 +773,7 @@ function handEnd(e) {
   if (mode === 'peek') { // zuletzt fokussierte Karte bleibt groß; Doppeltipp zeigt sie bildschirmfüllend
     handTip(null); HAND.keep = focus;
     const tap = e && e.type === 'pointerup' && focus != null && (HAND.moved || 0) < 12 && Date.now() - HAND.t0 < 450;
+    const pr = p && p.cb && p.cb.prompt; if (tap && pr && pr.kind === 'hand') { if (pr.only.includes(focus)) { HAND.keep = null; sfx('card'); GAME.dispatch({ t: 'answer', v: focus }); } return; } // Abfrage „Karte aus der Hand wählen“: Antippen wählt
     if (tap && HAND.lastTap && HAND.lastTap.u === focus && Date.now() - HAND.lastTap.t < 380) { HAND.lastTap = null; handZoom(me().cb.hand.indexOf(focus)); }
     else HAND.lastTap = tap ? { u: focus, t: Date.now() } : null;
     return; }
@@ -951,7 +954,7 @@ function fxVals() { // vergleichbare Werte aus dem Spielzustand
 }
 function fxSnap() {
   if (FX.reduce || !GAME.S || GAME.S.phase !== 'combat') return null;
-  const r = {}; document.querySelectorAll('#app [data-k]').forEach(el => { r[el.dataset.k] = { rect: el.getBoundingClientRect(), html: el.outerHTML }; });
+  const r = {}; document.querySelectorAll('#app [data-k]').forEach(el => { const rc = el.getBoundingClientRect(); if (rc.width === 0 && rc.height === 0) return; if (el.closest('.ov')) return; r[el.dataset.k] = { rect: rc, html: el.outerHTML }; }); // verdeckte/ausgeblendete Elemente nicht (sonst gleiten Würfel nach dem Schließen von Overlays)
   return { rects: r, vals: FX.prev };
 }
 function fxLayer() { let l = document.getElementById('fx'); if (!l) { l = document.createElement('div'); l.id = 'fx'; document.body.appendChild(l); } return l; }
