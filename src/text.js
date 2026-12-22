@@ -83,7 +83,7 @@ function intentText(effs) {
       case 'hits': return `${ICON.dmg}${e.n.join('+')}`; case 'confused': return `🌀Kosten ${e.n}`; case 'healAll': return `💚+${e.n} alle`; case 'strAll': return `${ICON.str}+${e.n} alle`;
       case 'blockAll': return `${ICON.block}${e.n} alle`; case 'blockTo': return `${ICON.block}${e.n}→`; case 'reviveGrem': case 'reviveOrbs': return '♻ belebt';
       case 'aoeVuln': return `${ICON.aoe}${ICON.vuln}${e.n}`; case 'aoeDaze': return `${ICON.aoe}${ICON.daze}${e.n}`; case 'aoeSlimed': return `${ICON.aoe}🟢${e.n}`; case 'aoeBurn': return `${ICON.aoe}🔥${e.n}`;
-      case 'bufferPP': case 'bufferMaster': return `🔷+${e.n}`; case 'orbsPP': return '➕ Orbs'; case 'summonAll': return '➕ Beschwörung'; case 'doubleBarrier': return '🔥×2';
+      case 'bufferPP': case 'bufferMaster': return `🔷+${e.n}`; case 'orbsPP': return '➕ Orbs'; case 'summonAll': return '➕ Beschwörung'; case 'summonRows': case 'fillRows': case 'summonLeft': return '➕ Beschwörung'; case 'blockPP': return `${ICON.block}${e.n} je Spieler`; case 'cleanseSelf': return '✖ Schwäche/Verwundbar'; case 'doubleBarrier': return '🔥×2';
       case 'enrage': return '😡 Wut'; case 'wrath': return '🔥 Wrath'; case 'drain': return '🛡=Schaden'; case 'die': return '✖ vergeht';
     }
     return e.k;

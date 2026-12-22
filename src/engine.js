@@ -50,20 +50,20 @@ function makeMap(S) {
 function mkEnemy(S, id, row, allRows) {
   const d = EN[id]; const n = S.players.length;
   const hp = d.hpPP ? d.hpPP[Math.min(3, n - 1)] : d.hp;
-  return { uid: S.uid++, id, row, all: !!allRows, hp, maxHp: hp, block: 0, str: 0, weak: 0, vuln: 0, cube: 0, curl: false, gone: false, wrath: false, enraged: false };
+  return { uid: S.uid++, id, row, all: !!allRows, hp, maxHp: hp, block: 0, str: 0, weak: 0, vuln: 0, cube: 0, curl: false, gone: false, wrath: false, enraged: false, mode: d.intent && d.intent.modes ? d.intent.rows[0].m : null };
 }
 function summonInto(S, name, row) {
   const cb = S.combat; const solo = S.players.length === 1;
   if (name === 'grem3') { for (let i = 0; i < (solo ? 2 : 3); i++) cb.enemies.push(mkEnemy(S, pick(S, SUMMON.grem), row)); return; }
   if (name === 'sentries') { let k = 0; while (cb.enemies.filter(e => e.row === row && !e.gone).length < 3) cb.enemies.push(mkEnemy(S, (k++ % 2 === 0 ? SUMMON.sentryB : SUMMON.sentryA)[0], row)); return; }
-  if (SUMMON[name]) cb.enemies.push(mkEnemy(S, pick(S, SUMMON[name]), row));
+  if (SUMMON[name]) { const x = mkEnemy(S, pick(S, SUMMON[name]), row); cb.enemies.push(x); return x; }
 }
 function startCombat(S, kind) {
   const n = S.players.length;
   const cb = S.combat = { kind, round: 0, die: 1, enemies: [], next: [], over: false };
   if (kind === 'first') S.firstDone = true;
-  if (kind === 'bossA1') cb.enemies.push(mkEnemy(S, pick(S, ACT1.boss), 0, true)); // Gedankenblüte: zufälliger Akt-1-Boss
-  else if (kind === 'boss') { const A = actPool(S), id = S.bossId || (S.bossId = pick(S, S.asc >= 10 && A.bossA10 ? A.bossA10 : A.boss)); cb.enemies.push(mkEnemy(S, id, 0, true)); }
+  if (kind === 'bossA1') cb.enemies.push(mkEnemy(S, pick(S, bossPool(S, ACT1, false)), 0, true)); // Gedankenblüte: zufälliger Akt-1-Boss
+  else if (kind === 'boss') { const A = actPool(S), id = S.bossId || (S.bossId = pick(S, bossPool(S, A, S.asc >= 10))); cb.enemies.push(mkEnemy(S, id, 0, true)); } // Vanilla-/Downfall-Bosse je nach Helden
   else if (kind === 'elite') {
     const A = actPool(S), id = drawFrom(S, 'elite' + S.act, S.asc >= 12 && A.eliteA12 ? A.eliteA12 : S.asc >= 1 && A.eliteA1 ? A.eliteA1 : A.elite, 1)[0];
     if (EN[id].perRow) for (let r = 0; r < n; r++) { cb.enemies.push(mkEnemy(S, id, r)); (EN[id].summon || []).forEach(s => summonInto(S, s, r)); }
@@ -94,7 +94,7 @@ function startCombat(S, kind) {
 function startRound(S) {
   const cb = S.combat; cb.round++; cb.die = 1 + Math.floor(rnd(S) * 6);
   // verzögerte Beschwörungen
-  cb.next.forEach(s => { if (s.name[0] === '@') { const x = mkEnemy(S, s.name.slice(1), 0, true); x.str = Math.min(8, s.str || 0); cb.enemies.push(x); } else summonInto(S, s.name, s.row); }); cb.next = [];
+  cb.next.forEach(s => { if (s.name[0] === '@') { const x = mkEnemy(S, s.name.slice(1), 0, true); x.str = Math.min(8, s.str || 0); if ((EN[x.id].pas || {}).rebirth) x.str = Math.min(8, Math.max(0, ...S.players.map(p => p.cb ? p.cb.powers.length : 0))); cb.enemies.push(x); } else { const x = summonInto(S, s.name, s.row); if (x && s.str) x.str = Math.min(8, s.str); } }); cb.next = []; /* Wiedergeburt: Strength = meiste Kräfte eines Spielers */
   // Nachwachsen: tote Dunkelwesen kommen mit 4 LP zurück · Unendliche Klingen: je Reihe 1 tote Klinge zurück
   if (cb.round > 1 && aliveEnemies(S).some(x => (EN[x.id].pas || {}).regrow)) cb.enemies.forEach(x => { if (x.gone && !x.left && (EN[x.id].pas || {}).regrow) { x.gone = false; x.dead = false; x.hp = Math.min(4, x.maxHp); x.block = 0; } });
   if (aliveEnemies(S).some(x => (EN[x.id].pas || {}).infiniteBlades)) S.players.forEach((p) => { const i = rowOf(S, p); const sv = cb.enemies.find(x => x.gone && !x.left && x.row === i && (EN[x.id].pas || {}).shiv); if (sv) { sv.gone = false; sv.dead = false; sv.hp = sv.maxHp; } });
@@ -131,6 +131,7 @@ function drawCards(S, p, n) {
     if (!b.draw.length) { const keep = b.disc.filter(u => (b.resolving || []).includes(u)), pool = b.disc.filter(u => !keep.includes(u)); if (!pool.length) break; b.draw = shuffle(S, pool); b.disc = keep; /* die gerade gespielte Karte bleibt liegen */ b.cf.shuffled = true; hook('onShuffle', S, p); b.powers.forEach(id => { if (C(id).pw.shuffleStr) b.str = Math.min(8, b.str + 1); }); }
     if (b.f.noDraw && b.f.drawLock) break;
     const u = b.draw.pop(); b.hand.push(u);
+    if (b.cards[u] === 'X_SLIMED' && b.energy >= 1 && S.combat && aliveEnemies(S).some(x => (EN[x.id].pas || {}).voidSlime)) { b.energy--; b.hand.pop(); exhaust(S, p, u); continue; } // Leere: gezogenen Schleim sofort für 1 Energie exhausten
     if (b.cards[u] === 'X_BURN' && S.combat && aliveEnemies(S).some(x => (EN[x.id].pas || {}).fireBreath)) n++; // Feueratem: weitere Karte ziehen
     const t = C(b.cards[u]).t;
     if (t === 'X' || t === 'C') { const n1 = pwSum(p, 'onStatusDraw'), n2 = pwSum(p, 'onStatusRow');
@@ -473,6 +474,8 @@ function damageEnemy(S, p, t, d, isAttack, ignoreBlock) {
   if (d > 0 && P.barricadedBy && aliveEnemies(S).some(x => x.id === P.barricadedBy)) d = 0; // kann keine LP verlieren, solange die Barriere steht
   { const it = EN[t.id].intent; if (d > 0 && it.t === 'cube' && (it.rows[Math.min(t.cube, it.rows.length - 1)] || {}).inv) d = 0; } // Würfel auf unverwundbarer Aktion
   if (t.divinity) d = 0; // Göttlicher Schutz
+  if (d > 0 && P.anger && !t.angered && t.hp - d <= 0) { t.angered = true; t.hp = Math.min(t.maxHp, P.anger * S.players.length); t.mode = 'f'; t.cube = EN[t.id].intent.rows.findIndex(r => r.m === 'f'); log(S, 'Zorn: Furienmodus!'); return; } // Zorn: heilt und wechselt sofort in den Furienmodus
+  if (d > 0 && P.haste && !t.hasted && t.hp - d <= 0) { t.hasted = true; t.hp = Math.min(t.maxHp, P.haste * S.players.length); t.str = Math.min(8, t.str + 1); t.weak = 0; t.vuln = 0; log(S, 'Eile: der Zeitfresser erholt sich!'); return; } // Eile: einmalig heilen, +1 Strength, Marker weg
   if (d > 0 && P.blasphemy && !t.divinity && t.hp - d <= 0) { t.hp = 1; t.weak = 0; t.divinity = true; t.cube = EN[t.id].intent.rows.findIndex(r => r.div); return; } // Lästerung
   if (d > 0 && P.shift && rowPlayer(S, t.row) && rowPlayer(S, t.row).cb) addBlock(S, rowPlayer(S, t.row), Math.min(d, t.hp)); // Verschiebung: Spieler bekommt Block
   if (d > 0 && P.reactive && isAttack && S.combat) S.combat.die = 1 + Math.floor(rnd(S) * 6); // Reaktiv: Würfel neu werfen
@@ -490,6 +493,8 @@ function killEnemy(S, t) {
   if (pas.terror) S.players.forEach(p => { if (p.cb) p.cb.vuln = 0; });
   if (pas.secondWind && S.combat) S.combat.next.push({ name: '@' + pas.secondWind, row: 0, str: t.str }); // Zweiter Atem: verdorbene Form folgt
   if (pas.malaise) S.players.forEach(p => { if (p.cb) p.cb.weak = 0; });
+  if (pas.split && S.combat) S.players.forEach(p => { const r = rowOf(S, p); ['large', 'acid', 'spike'].forEach(nm => S.combat.next.push({ name: nm, row: r, str: nm === 'large' ? pas.splitStr || 0 : 0 })); }); // Teilung: je Spieler Groß-, Säure-, Stachelschleim
+  if (pas.awaken && S.combat) S.combat.next.push({ name: '@' + pas.awaken, row: 0 }); // Erwachen: Phase 2 zu Beginn der nächsten Runde
   log(S, `Gegner besiegt.`);
 }
 function hurtPlayer(S, p, d, unblockable) {
@@ -525,10 +530,12 @@ function cardCost(S, p, u) {
   if (b.f.discount && (d.t === 'P' || d.t === 'L')) c -= b.f.discount;
   return Math.max(0, c);
 }
+function timeWarpLimit(S) { const t = aliveEnemies(S).find(x => (EN[x.id].pas || {}).timeWarp); if (!t) return 99; const it = EN[t.id].intent; return it.rows[Math.min(t.cube, it.rows.length - 1)].clock || 99; }
 function canPlay(S, p, u) {
   const b = p.cb; if (!b || !b.hand.includes(u) || b.prompt || b.queue.length || p.ready || b.endPending) return false;
   const d = C(b.cards[u]); if (d.unplayable || d.t === 'T') return false;
   if (b.f.noPlay) return false;
+  if (S.combat && (b.f.nPlayed || 0) >= timeWarpLimit(S)) return false; // Zeitverzerrung: höchstens so viele Karten wie die Uhr zeigt
   if (d.playIf === 'allAttacks' && b.hand.some(x => C(b.cards[x]).t !== 'A')) return false;
   if (d.playIf === 'drawEmpty' && b.draw.length) return false;
   if (d.playIf === 'xPos' && b.energy <= 0) return false;
@@ -555,6 +562,7 @@ function playCard(S, p, u, target, opt) {
   const ctx = { src: u, target, tp: opt.tp, shiv: !!d.shiv, cardT: d.t, tackle: !!d.tackle, x: d.c === 'X' ? cost : 0, basic: d.basic, zeroCost: cost === 0 && d.t === 'A' };
   // Gegner-Passiv: nach Fertigkeit 1 Schaden (wütender Elite)
   if (d.t === 'S') aliveEnemies(S).filter(e => e.enraged).forEach(() => hurtPlayer(S, p, 1));
+  if (d.t === 'A') aliveEnemies(S).filter(e => (EN[e.id].pas || {}).sharpHide && e.mode === EN[e.id].pas.sharpHide).forEach(() => hurtPlayer(S, p, 1)); // Scharfe Haut (Verteidigungsmodus): 1 Schaden je Angriff
   if (S.phase !== 'combat') return;
   // Ablage
   if (opt.vanish) delete b.cards[u];
@@ -618,10 +626,12 @@ function enemyTurn(S) {
   aliveEnemies(S).forEach(e => { if (e.poison) damageEnemy(S, null, e, e.poison, false, true); });
   aliveEnemies(S).forEach(e => { const bz = (EN[e.id].pas || {}).berserk; if (bz) { e.hp = Math.max(0, e.hp - bz * S.players.length); if (e.hp <= 0) killEnemy(S, e); } }); // Berserker: verliert LP je Spieler
   if (checkEnd(S)) return;
-  aliveEnemies(S).forEach(e => { if (!(EN[e.id].pas || {}).barricade) e.block = 0; }); // Barrikade: verliert Block nicht
+  aliveEnemies(S).forEach(e => { e.blk0 = e.block; if (!(EN[e.id].pas || {}).barricade) e.block = 0; }); // Barrikade: verliert Block nicht · blk0: Block zu Beginn des Gegnerzugs (Moduswechsel)
   const order = aliveEnemies(S).slice().sort((a, b) => (a.all - b.all) || ((EN[a.id].pas || {}).last ? 1 : 0) - ((EN[b.id].pas || {}).last ? 1 : 0) || a.row - b.row);
   for (const e of order) {
     if (e.gone || e.hp <= 0) continue;
+    const it0 = EN[e.id].intent, row0 = it0.t === 'cube' ? it0.rows[Math.min(e.cube, it0.rows.length - 1)] : null;
+    if (row0 && row0.shift && !e.blk0) { e.mode = row0.shift; e.cube = it0.rows.findIndex(r => r.m === row0.shift); evPush(S, { t: 'eact', uid: e.uid, atk: false }); log(S, 'Moduswechsel.'); continue; } // Moduswechsel: ohne Block kein Angriff, Wechsel in den Verteidigungsmodus
     const acts = (EN[e.id].pas || {}).skipFirst && S.combat.round === 1 ? [] : currentIntent(S, e); // Runde 1: keine Aktion
     e.lastDrain = 0;
     evPush(S, { t: 'eact', uid: e.uid, atk: acts.some(ef => /dmg|aoe|hits/i.test(ef.k)) });
@@ -646,6 +656,9 @@ function currentIntent(S, e) {
 }
 function advanceCube(S, e) {
   const it = EN[e.id].intent; if (it.t !== 'cube') return;
+  if (it.modes) { const cur = it.rows[Math.min(e.cube, it.rows.length - 1)]; /* Modi: Würfel bleibt im Abschnitt des aktuellen Modus */
+    if (cur.toMode) { e.mode = cur.toMode; e.cube = it.rows.findIndex(r => r.m === e.mode); return; }
+    let n = e.cube + 1; if (n >= it.rows.length || it.rows[n].m !== e.mode) n = it.rows.findIndex(r => r.m === e.mode && !r.g); e.cube = n < 0 ? 0 : n; return; }
   e.cube++;
   if (it.rows[e.cube] && it.rows[e.cube].div && !e.divinity) e.cube = it.rows.length; // Göttlichkeit nur nach Lästerung
   if ((EN[e.id].pas || {}).rally && e.cube === it.rows.length - 1 && !aliveEnemies(S).some(x => (EN[x.id].pas || {}).dagger)) e.cube = it.rows.length; // Sammeln: ohne Dolche untere Aktion überspringen
@@ -656,7 +669,8 @@ function targetsOf(S, e) { const al = S.players.filter(p => p.hp > 0); if (e.all
 function enemyEffect(S, e, ef) {
   const all = S.players.filter(p => p.hp > 0 && p.cb);
   const master = (EN[e.id].pas || {}).focus ? aliveEnemies(S).find(x => (EN[x.id].pas || {}).buffer) : null; // Fokus: Strength des Kugelmeisters
-  const hit = (p, n) => { const w = e.weak > 0, v = p.cb.vuln > 0; let d = n + e.str + (master ? master.str : 0); if (w && !v) d -= 1; else if (v && !w) d *= 2; d = Math.max(0, d); const real = hurtPlayer(S, p, d); e.lastDrain += real; };
+  const cur = (EN[e.id].pas || {}).curiosity; /* Neugier: je Treffer + Anzahl Kräfte des Ziels */
+  const hit = (p, n) => { const w = e.weak > 0, v = p.cb.vuln > 0; let d = n + e.str + (master ? master.str : 0) + (cur ? p.cb.powers.length : 0); if (w && !v) d -= 1; else if (v && !w) d *= 2; d = Math.max(0, d); const real = hurtPlayer(S, p, d); e.lastDrain += real; };
   const terror = aliveEnemies(S).some(x => (EN[x.id].pas || {}).terror); // Schrecken: Vulnerable bleibt liegen
   const after = ps => { if (!terror) ps.forEach(p => { if (p.cb.vuln) p.cb.vuln--; }); if (e.weak) e.weak--; }; // je Angriff: ein Vulnerable je Ziel, ein Weak-Marker
   switch (ef.k) {
@@ -698,6 +712,11 @@ function enemyEffect(S, e, ef) {
     case 'leave': e.gone = true; e.left = true; break;
     case 'die': e.gone = true; break;
     case 'enrage': e.enraged = true; break;
+    case 'blockPP': e.block += ef.n * S.players.length; break;
+    case 'cleanseSelf': e.weak = 0; e.vuln = 0; break;
+    case 'summonRows': S.players.forEach(p => { for (let k = 0; k < (ef.c || 1); k++) summonInto(S, ef.n, rowOf(S, p)); }); break; // je Spieler in seine Reihe
+    case 'fillRows': S.players.forEach(p => { const r = rowOf(S, p); let k = 0; while (aliveEnemies(S).filter(x => x.row === r && !x.all && SUMMON[ef.n].includes(x.id)).length < (ef.c || 1) && k++ < 6) summonInto(S, ef.n, r); }); break; // auffüllen bis c je Spieler
+    case 'summonLeft': { const x = mkEnemy(S, ef.n, 0, true), i = S.combat.enemies.indexOf(e); S.combat.enemies.splice(i < 0 ? 0 : i, 0, x); break; } // links daneben legen
     case 'wrath': e.wrath = true; break;
     case 'drain': e.block += e.lastDrain; break;
     case 'channel': S.players.forEach((p, i) => { if (p.hp > 0) summonInto(S, 'orb', i); }); break;
