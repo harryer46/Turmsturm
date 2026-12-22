@@ -279,7 +279,7 @@ function taskAct(S, p, a) {
     case 'rest': {
       const ruby = a.t === 'nothing';
       if (a.t === 'heal' && !relicPas(p, 'noRest')) { p.hp = Math.min(p.maxHp, p.hp + 3 + relicPas(p, 'restHeal')); }
-      else if (a.t === 'smith' && !relicPas(p, 'noSmith')) { done(); p.tasks.unshift({ k: 'pickDeck', why: 'upgrade', title: 'Karte verbessern' }); extraRest(p); return; }
+      else if (a.t === 'smith' && !relicPas(p, 'noSmith')) { done(); p.tasks.unshift({ k: 'pickDeck', why: 'upgrade', title: 'Karte verbessern' }); extraRest(p, 1); return; } /* Zusatz-Aktionen der Relikte erst NACH dem Verbessern (Ticket #2) */
       else if (!ruby) return;
       p.restNothing = ruby; done(); extraRest(p);
       if (S.players.every(x => x.restNothing)) S.keys.ruby = true;
@@ -289,8 +289,8 @@ function taskAct(S, p, a) {
     case 'info': done(); break;
   }
 }
-function extraRest(p) {
-  (p.relics || []).forEach(r => { const x = RELICS[r.id].rest; if (x === 'remove') p.tasks.unshift({ k: 'pickDeck', why: 'remove', title: 'Zusätzlich: Karte entfernen (optional)' }); if (x === 'transform') p.tasks.unshift({ k: 'pickDeck', why: 'transform', title: 'Zusätzlich: Karte verwandeln (optional)' }); });
+function extraRest(p, at) { // at: Position in der Aufgabenliste (hinter der eigentlichen Rast-Aktion)
+  let i = at || 0; (p.relics || []).forEach(r => { const x = RELICS[r.id].rest; if (x === 'remove') p.tasks.splice(i++, 0, { k: 'pickDeck', why: 'remove', opt: 1, title: 'Zusätzlich: Karte entfernen (optional)' }); if (x === 'transform') p.tasks.splice(i++, 0, { k: 'pickDeck', why: 'transform', opt: 1, title: 'Zusätzlich: Karte verwandeln (optional)' }); });
 }
 function shopAct(S, p, t, a) {
   const remove = S.asc >= 8 ? REMOVE_PRICE_A8 : REMOVE_PRICE;

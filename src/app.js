@@ -30,7 +30,7 @@ function startSolo() { GAME.mode = 'solo'; GAME.S = newGame((Math.random() * 2 *
 function startHost(pw) { GAME.mode = 'host'; GAME.S = newGame((Math.random() * 2 ** 31) | 0); act(GAME.S, GAME.me, { t: 'join', name: GAME.name || 'Host', ch: GAME.ch }); netJoin(newCode(), pw, true); GAME.changed(); }
 function startGuest(code, pw) { GAME.mode = 'guest'; GAME.S = null; netJoin(code.toUpperCase().trim(), pw, false); render(); }
 /* ---------- Fehlerbericht ---------- */
-const APP_VERSION = 'v49';
+const APP_VERSION = 'v50';
 const REPORT = { acts: [], errs: [] };
 document.addEventListener('input', e => { if (e.target && e.target.id === 'reptext') GAME.ui.repText = e.target.value; }); // Text bleibt beim Neuzeichnen erhalten
 window.addEventListener('error', e => { REPORT.errs.push({ t: Date.now(), msg: String(e.message), at: (e.filename || '').split('/').pop() + ':' + e.lineno + ':' + e.colno, stack: e.error && String(e.error.stack || '').slice(0, 800) }); if (REPORT.errs.length > 30) REPORT.errs.shift(); });
@@ -49,7 +49,7 @@ async function shareReport() { const r = buildReport(), f = new File([JSON.strin
   render(); }
 function downloadReport() { const r = buildReport(), a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([JSON.stringify(r)], { type: 'application/json' })); a.download = reportName(); document.body.appendChild(a); a.click(); setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 500); GAME.ui.repMsg = 'Bericht heruntergeladen – schick die Datei einfach weiter.'; render(); }
 function githubReport() { const r = buildReport(), s = r.summary || {};
-  const body = `**Was ist passiert?**\n${r.text || '(keine Beschreibung)'}\n\n**Version:** ${r.ver} · **Phase:** ${s.phase || '-'} · Akt ${s.act || '-'} · Etage ${s.floor || '-'}${s.asc ? ' · A' + s.asc : ''}\n**Helden:** ${(s.players || []).map(p => p.name + ' (' + p.ch + ', ' + p.hp + ' LP)').join(', ')}\n**Gerät:** ${r.device.w}×${r.device.h} · ${r.device.ua}\n\n**Letzte Ereignisse:**\n${r.log.slice(-12).map(x => '- ' + x).join('\n')}\n\n**Fehlermeldungen:**\n${r.errs.slice(-5).map(x => '- ' + x.msg + ' (' + (x.at || '') + ')').join('\n') || '- keine'}\n\n_Bitte die heruntergeladene Berichtsdatei (.json) hier anhängen._`;
+  const body = `**Was ist passiert?**\n${r.text || '(keine Beschreibung)'}\n\n**Version:** ${r.ver} · **Phase:** ${s.phase || '-'} · Akt ${s.act || '-'} · Etage ${s.floor || '-'}${s.asc ? ' · A' + s.asc : ''}\n**Helden:** ${(s.players || []).map(p => p.name + ' (' + p.ch + ', ' + p.hp + ' LP)').join(', ')}\n**Gerät:** ${r.device.w}×${r.device.h} · ${r.device.ua}\n\n**Letzte Ereignisse:**\n${r.log.slice(-12).map(x => '- ' + (typeof x === 'string' ? x : ((r.S && r.S.players.find(q => q.id === x.pid) || {}).name || '?') + ' spielt ' + (x.c || '?'))).join('\n')}\n\n**Fehlermeldungen:**\n${r.errs.slice(-5).map(x => '- ' + x.msg + ' (' + (x.at || '') + ')').join('\n') || '- keine'}\n\n_Bitte die heruntergeladene Berichtsdatei (.json) hier anhängen._`;
   downloadReport(); window.open('https://github.com/harryer46/Turmsturm/issues/new?title=' + encodeURIComponent('Fehler: ' + (r.text || 'ohne Beschreibung').slice(0, 60)) + '&body=' + encodeURIComponent(body.slice(0, 6000)), '_blank'); }
 function fxLive() { return FX.cbActed || performance.now() - (FX.cbStart || 0) > 3500; } // Kampf läuft (eigene Aktion oder Aufbau vorbei, z. B. bei Mitspielern)
 function fxReset() { FX.evSeen = null; FX.booted = false; FX.prev = null; FX.mine = null; FX.ph = null; FX.cbActed = false; } // nach Laden/Fortsetzen nichts nachspielen
