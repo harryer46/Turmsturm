@@ -10,29 +10,29 @@ if (typeof SUMMON !== 'undefined') Object.assign(SUMMON, {
 const VB = (hpPP, rows, x) => Object.assign({ boss: 1, hpPP, intent: Object.assign({ t: 'cube', rows }, x && x.modes ? { modes: 1 } : {}) }, x || {});
 Object.assign(EN, {
   // Akt 1
-  'V14_00': VB([22, 44, 66, 88], [{ a: [E('aoeSlimed', 3)] }, { a: [E('aoe', 3), E('aoeSlimed', 2)] }, { a: [E('aoe', 6)] }], { pas: { split: 1 } }), // Slime Boss
+  'V14_00': VB([22, 44, 66, 88], [{ a: [E('aoeSlimed', 3)] }, { a: [E('aoe', 3), E('aoeSlimed', 2)] }, { a: [E('aoe', 6)] }], { pas: { split: 1 } }), // Schleimkönig
   'V34_00': VB([23, 46, 68, 92], [{ a: [E('aoeSlimed', 4)] }, { a: [E('aoe', 3), E('aoeSlimed', 2)] }, { a: [E('aoe', 6)] }], { pas: { split: 1, splitStr: 1 } }),
-  'V14_01': VB([36, 75, 112, 150], [{ a: [E('aoe', 1), E('aoeBurn', 1)] }, { a: [E('aoeHits', [2, 2]), E('aoeBurn', 1)] }, { a: [E('aoeBurn', 2)] }, { a: [E('aoe', 3), E('block', 5)] }, { a: [E('aoe', 2), E('aoeBurn', 1)] }, { a: [E('aoeHits', [3, 3]), E('aoeBurn', 2), E('str', 1)] }]), // Hexaghost
+  'V14_01': VB([36, 75, 112, 150], [{ a: [E('aoe', 1), E('aoeBurn', 1)] }, { a: [E('aoeHits', [2, 2]), E('aoeBurn', 1)] }, { a: [E('aoeBurn', 2)] }, { a: [E('aoe', 3), E('block', 5)] }, { a: [E('aoe', 2), E('aoeBurn', 1)] }, { a: [E('aoeHits', [3, 3]), E('aoeBurn', 2), E('str', 1)] }]), // Sechsflammengeist
   'V34_01': VB([38, 80, 120, 160], [{ a: [E('aoe', 1), E('aoeBurn', 2)] }, { a: [E('aoeHits', [2, 2]), E('aoeBurn', 1)] }, { a: [E('aoeBurn', 2)] }, { a: [E('aoe', 4), E('block', 5)] }, { a: [E('aoe', 3), E('aoeBurn', 1)] }, { a: [E('aoeHits', [3, 3]), E('aoeBurn', 2), E('str', 1)] }]),
-  'V14_02': VB([40, 80, 120, 160], [{ m: 'a', a: [E('aoe', 2), E('blockPP', 5)] }, { m: 'a', shift: 'd', a: [E('aoe', 6)] }, { m: 'd', a: [E('aoe', 2)] }, { m: 'd', toMode: 'a', a: [E('aoe', 4), E('str', 1)] }], { modes: 1, pas: { sharpHide: 'd' } }), // The Guardian
+  'V14_02': VB([40, 80, 120, 160], [{ m: 'a', a: [E('aoe', 2), E('blockPP', 5)] }, { m: 'a', shift: 'd', a: [E('aoe', 6)] }, { m: 'd', a: [E('aoe', 2)] }, { m: 'd', toMode: 'a', a: [E('aoe', 4), E('str', 1)] }], { modes: 1, pas: { sharpHide: 'd' } }), // Wächter
   'V34_02': VB([40, 80, 120, 160], [{ m: 'a', a: [E('aoe', 2), E('blockPP', 6)] }, { m: 'a', shift: 'd', a: [E('aoe', 7)] }, { m: 'd', a: [E('aoe', 3)] }, { m: 'd', toMode: 'a', a: [E('aoe', 4), E('str', 1)] }], { modes: 1, pas: { sharpHide: 'd' } }),
   // Akt 2
-  'V25_00': VB([55, 110, 165, 220], [{ a: [E('str', 1)] }, { a: [E('aoeHits', [1, 1])] }, { a: [E('str', 1), E('cleanseSelf', 1)] }, { a: [E('aoe', 7)] }], { start: [E('summonRows', 'bronze')] }), // Bronze Automaton
+  'V25_00': VB([55, 110, 165, 220], [{ a: [E('str', 1)] }, { a: [E('aoeHits', [1, 1])] }, { a: [E('str', 1), E('cleanseSelf', 1)] }, { a: [E('aoe', 7)] }], { start: [E('summonRows', 'bronze')] }), // Bronzeautomat
   'V49_00': VB([60, 120, 180, 240], [{ a: [E('str', 1), E('cleanseSelf', 1)] }, { a: [E('aoeHits', [1, 1])] }, { a: [E('str', 1), E('cleanseSelf', 1)] }, { a: [E('aoe', 9)] }], { start: [E('summonRows', 'bronze')] }),
-  'V25_01': VB([57, 114, 171, 228], [{ a: [E('fillRows', 'torch', { c: 2 })] }, { a: [E('aoe', 3), E('strAll', 1)] }, { a: [E('aoe', 5)] }, { g: 1, a: [E('aoeWeak', 2), E('aoeDaze', 2), E('aoeBurn', 2)] }]), // The Collector
+  'V25_01': VB([57, 114, 171, 228], [{ a: [E('fillRows', 'torch', { c: 2 })] }, { a: [E('aoe', 3), E('strAll', 1)] }, { a: [E('aoe', 5)] }, { g: 1, a: [E('aoeWeak', 2), E('aoeDaze', 2), E('aoeBurn', 2)] }]), // Sammler
   'V49_01': VB([60, 120, 180, 240], [{ a: [E('fillRows', 'torch', { c: 2 })] }, { a: [E('aoe', 3), E('strAll', 1)] }, { a: [E('aoe', 6)] }, { g: 1, a: [E('aoeWeak', 2), E('aoeDaze', 2), E('aoeBurn', 3)] }]),
-  'V25_02': VB([40, 80, 120, 160], [{ m: 'n', a: [E('aoe', 4)] }, { m: 'n', a: [E('aoeWeak', 1), E('str', 1)] }, { m: 'n', a: [E('aoe', 5), E('block', 3)] }, { m: 'f', g: 1, a: [E('cleanseSelf', 1)] }, { m: 'f', a: [E('aoeHits', [4, 4])] }, { m: 'f', a: [E('str', 1)] }], { modes: 1, pas: { anger: 40 } }), // The Champ
+  'V25_02': VB([40, 80, 120, 160], [{ m: 'n', a: [E('aoe', 4)] }, { m: 'n', a: [E('aoeWeak', 1), E('str', 1)] }, { m: 'n', a: [E('aoe', 5), E('block', 3)] }, { m: 'f', g: 1, a: [E('cleanseSelf', 1)] }, { m: 'f', a: [E('aoeHits', [4, 4])] }, { m: 'f', a: [E('str', 1)] }], { modes: 1, pas: { anger: 40 } }), // Champion
   'V49_02': VB([45, 90, 135, 180], [{ m: 'n', a: [E('aoe', 4)] }, { m: 'n', a: [E('aoeWeak', 1), E('str', 1)] }, { m: 'n', a: [E('aoe', 6), E('block', 3)] }, { m: 'f', g: 1, a: [E('cleanseSelf', 1)] }, { m: 'f', a: [E('aoeHits', [4, 4])] }, { m: 'f', a: [E('str', 2)] }], { modes: 1, pas: { anger: 45 } }),
   // Akt 3
-  'V20_00': VB([50, 100, 150, 200], [{ a: [E('aoe', 3)] }, { a: [E('aoe', 5)] }, { a: [E('aoeHits', [2, 2])] }], { start: [E('summonRows', 'cultistAO', { c: 2 })], pas: { curiosity: 1, awaken: 'V00_00' } }), // Awakened One
+  'V20_00': VB([50, 100, 150, 200], [{ a: [E('aoe', 3)] }, { a: [E('aoe', 5)] }, { a: [E('aoeHits', [2, 2])] }], { start: [E('summonRows', 'cultistAO', { c: 2 })], pas: { curiosity: 1, awaken: 'V00_00' } }), // Erwachter
   'V57_00': VB([50, 100, 150, 200], [{ a: [E('aoe', 3)] }, { a: [E('aoe', 6)] }, { a: [E('aoeHits', [2, 2])] }], { start: [E('summonRows', 'cultistAO', { c: 2 })], pas: { curiosity: 1, awaken: 'V06_00' } }),
-  'V00_00': VB([50, 100, 150, 200], [{ a: [E('aoe', 7)] }, { a: [E('aoe', 4), E('aoeSlimed', 2)] }, { a: [E('aoeHits', [3, 3]), E('str', 1)] }], { pas: { voidSlime: 1 } }), // Phase 2
+  'V00_00': VB([50, 100, 150, 200], [{ a: [E('aoe', 7)] }, { a: [E('aoe', 4), E('aoeSlimed', 2)] }, { a: [E('aoeHits', [3, 3]), E('str', 1)] }], { pas: { voidSlime: 1 } }), // zweite Phase
   'V06_00': VB([50, 100, 150, 200], [{ a: [E('aoe', 6)] }, { a: [E('aoe', 4), E('aoeSlimed', 2)] }, { a: [E('aoeHits', [3, 3]), E('str', 1)] }], { pas: { voidSlime: 1, rebirth: 1 } }),
-  'V20_01': VB([50, 100, 150, 200], [{ a: [E('strAll', 1)] }, { a: [E('aoeHits', [3, 3])] }], { start: [E('summonLeft', 'V00_01')] }), // Donu (+ Deca)
+  'V20_01': VB([50, 100, 150, 200], [{ a: [E('strAll', 1)] }, { a: [E('aoeHits', [3, 3])] }], { start: [E('summonLeft', 'V00_01')] }), // Ring (+ Kristall)
   'V57_01': VB([55, 110, 165, 220], [{ a: [E('strAll', 1)] }, { a: [E('aoeHits', [3, 3])] }], { start: [E('summonLeft', 'V06_01')] }),
-  'V00_01': VB([50, 100, 150, 200], [{ a: [E('aoeHits', [3, 3])] }, { a: [E('aoeDaze', 1), E('aoeSlimed', 1)] }]), // Deca
+  'V00_01': VB([50, 100, 150, 200], [{ a: [E('aoeHits', [3, 3])] }, { a: [E('aoeDaze', 1), E('aoeSlimed', 1)] }]), // Kristall
   'V06_01': VB([55, 110, 165, 220], [{ a: [E('aoeHits', [3, 3])] }, { a: [E('aoeDaze', 1), E('aoeSlimed', 2)] }]),
-  'V20_02': VB([60, 120, 180, 240], [{ clock: 5, a: [E('aoeHits', [2, 2])] }, { clock: 4, a: [E('aoeSlimed', 3)] }, { clock: 3, a: [E('aoe', 6), E('str', 1)] }], { pas: { timeWarp: 1, haste: 30 } }), // Time Eater
+  'V20_02': VB([60, 120, 180, 240], [{ clock: 5, a: [E('aoeHits', [2, 2])] }, { clock: 4, a: [E('aoeSlimed', 3)] }, { clock: 3, a: [E('aoe', 6), E('str', 1)] }], { pas: { timeWarp: 1, haste: 30 } }), // Zeitfresser
   'V57_02': VB([64, 128, 192, 256], [{ clock: 5, a: [E('aoeHits', [3, 3])] }, { clock: 4, a: [E('aoeSlimed', 3)] }, { clock: 3, a: [E('aoe', 6), E('aoeDaze', 1), E('str', 1)] }], { pas: { timeWarp: 1, haste: 32 } }),
 });
 Object.assign(ACT1, { bossV: ['V14_00', 'V14_01', 'V14_02'], bossVA10: ['V34_00', 'V34_01', 'V34_02'] });
