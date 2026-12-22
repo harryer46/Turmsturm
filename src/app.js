@@ -30,7 +30,7 @@ function startSolo() { GAME.mode = 'solo'; GAME.S = newGame((Math.random() * 2 *
 function startHost(pw) { GAME.mode = 'host'; GAME.S = newGame((Math.random() * 2 ** 31) | 0); act(GAME.S, GAME.me, { t: 'join', name: GAME.name || 'Host', ch: GAME.ch }); netJoin(newCode(), pw, true); GAME.changed(); }
 function startGuest(code, pw) { GAME.mode = 'guest'; GAME.S = null; netJoin(code.toUpperCase().trim(), pw, false); render(); }
 /* ---------- Fehlerbericht ---------- */
-const APP_VERSION = 'v48';
+const APP_VERSION = 'v49';
 const REPORT = { acts: [], errs: [] };
 document.addEventListener('input', e => { if (e.target && e.target.id === 'reptext') GAME.ui.repText = e.target.value; }); // Text bleibt beim Neuzeichnen erhalten
 window.addEventListener('error', e => { REPORT.errs.push({ t: Date.now(), msg: String(e.message), at: (e.filename || '').split('/').pop() + ':' + e.lineno + ':' + e.colno, stack: e.error && String(e.error.stack || '').slice(0, 800) }); if (REPORT.errs.length > 30) REPORT.errs.shift(); });
@@ -391,6 +391,9 @@ function partyChips(pickable) {
   return GAME.S.players.map(p => `<span class="chip ${p.id === GAME.me ? 'me' : ''} ${pickable ? 'pick' : ''} ${p.hp <= 0 ? 'dead' : ''} ${p.ready ? 'ready' : ''}" ${pickable ? `data-a="pickp" data-v="${p.id}"` : `data-a="pview" data-v="${p.id}"`} data-k="pc${p.id}">${heroIcon(p)}<span class="pn">${esc(p.name)}</span></span>`).join('');
 }
 function deckButton() { return deckStack(me()); }
+function selfPanel(p) { // eigenes Tableau neben/unter Ereignis- und Belohnungs-Karten
+  return `<section class="selfp">${tableauOf(p, 'mini')}<div class="selfr">${myItems()}${deckButton()}</div></section>`;
+}
 
 const COACH = [
   ['Leg den Finger auf die Hand und gleite darüber: Die Karte unter dem Finger wird groß.', 'hand'],
@@ -567,7 +570,8 @@ function viewTasks() {
     }
     default: h = `<button data-a="skip">Weiter</button>`;
   }
-  return `${topBar()}<main class="tasks"><div class="party">${partyChips()}</div>${h}${myItems()}</main>`;
+  const selfK = ['option', 'loot', 'pickCard', 'pickRelic', 'pickPotion', 'potionFull', 'pickBossRelic'].includes(t.k); /* Ereignisse & Belohnungen: eigenes Tableau mit Werten, Tokens, Relikten, Tränken und Deck */
+  return `${topBar()}<main class="tasks ${selfK ? 'withself' : ''}"><div class="party">${partyChips()}</div><div class="tmain">${h}</div>${selfK ? selfPanel(p) : myItems()}</main>`;
 }
 /* Ascension-Stufen werden pro Gerät freigeschaltet: Sieg über den Akt-3-Boss auf Stufe n schaltet n+1 frei */
 const FINAL_ACT = 3;
