@@ -11,6 +11,7 @@ const GAME = {
   S: null, me: LS.get('ts_pid', null), name: LS.get('ts_name', ''), ch: LS.get('ts_ch', 'SB'), mode: null, // 'solo' | 'host' | 'guest'
   ui: { sel: null, zoom: null, panel: null, deck: false, importMsg: '' },
   dispatch(a) {
+    REPORT.acts.push({ t: Date.now(), ph: this.S && this.S.phase, a }); if (REPORT.acts.length > 80) REPORT.acts.shift(); // für Fehlerberichte
     if (this.S && this.S.phase === 'combat') FX.cbActed = true; // ab der ersten Aktion im Kampf: Schiebegeräusche
     if (this.mode === 'guest') { NET.sendAct({ pid: this.me, a }); this.ui.sel = null; return; }
     act(this.S, this.me, a); this.ui.sel = null; this.changed();
@@ -28,6 +29,28 @@ function newCode() { const a = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'; let s = ''; f
 function startSolo() { GAME.mode = 'solo'; GAME.S = newGame((Math.random() * 2 ** 31) | 0); act(GAME.S, GAME.me, { t: 'join', name: GAME.name || 'Ich', ch: GAME.ch }); GAME.changed(); }
 function startHost(pw) { GAME.mode = 'host'; GAME.S = newGame((Math.random() * 2 ** 31) | 0); act(GAME.S, GAME.me, { t: 'join', name: GAME.name || 'Host', ch: GAME.ch }); netJoin(newCode(), pw, true); GAME.changed(); }
 function startGuest(code, pw) { GAME.mode = 'guest'; GAME.S = null; netJoin(code.toUpperCase().trim(), pw, false); render(); }
+/* ---------- Fehlerbericht ---------- */
+const APP_VERSION = 'v48';
+const REPORT = { acts: [], errs: [] };
+document.addEventListener('input', e => { if (e.target && e.target.id === 'reptext') GAME.ui.repText = e.target.value; }); // Text bleibt beim Neuzeichnen erhalten
+window.addEventListener('error', e => { REPORT.errs.push({ t: Date.now(), msg: String(e.message), at: (e.filename || '').split('/').pop() + ':' + e.lineno + ':' + e.colno, stack: e.error && String(e.error.stack || '').slice(0, 800) }); if (REPORT.errs.length > 30) REPORT.errs.shift(); });
+window.addEventListener('unhandledrejection', e => { REPORT.errs.push({ t: Date.now(), msg: 'Promise: ' + String(e.reason && (e.reason.message || e.reason)), stack: e.reason && String(e.reason.stack || '').slice(0, 800) }); if (REPORT.errs.length > 30) REPORT.errs.shift(); });
+function buildReport() {
+  const S = GAME.S, t = (document.getElementById('reptext') || {}).value || GAME.ui.repText || ''; GAME.ui.repText = t;
+  return { app: 'turmsturm', kind: 'report', v: 1, ver: APP_VERSION, at: new Date().toISOString(), text: t, mode: GAME.mode, me: GAME.me,
+    device: { ua: navigator.userAgent, w: innerWidth, h: innerHeight, dpr: devicePixelRatio, imgs: Object.keys(IMG).length },
+    summary: S ? { phase: S.phase, act: S.act, floor: S.floor, asc: S.asc, players: S.players.map(p => ({ name: p.name, ch: p.ch, hp: p.hp, gold: p.gold })) } : null,
+    errs: REPORT.errs, acts: REPORT.acts.slice(-60), log: S && S.log ? S.log.slice() : [], S }; // S: Spielstand (lässt sich auch als Spielstand laden)
+}
+function reportName() { const d = new Date(), z = n => String(n).padStart(2, '0'); return `Turmsturm Fehlerbericht ${d.getFullYear()}-${z(d.getMonth() + 1)}-${z(d.getDate())} ${z(d.getHours())}-${z(d.getMinutes())}.json`; }
+async function shareReport() { const r = buildReport(), f = new File([JSON.stringify(r)], reportName(), { type: 'application/json' });
+  try { if (navigator.canShare && navigator.canShare({ files: [f] })) { await navigator.share({ files: [f], title: 'Turmsturm Fehlerbericht', text: r.text || 'Fehlerbericht' }); GAME.ui.repMsg = 'Geteilt – danke!'; } else { downloadReport(); return; } }
+  catch (e) { if (e.name !== 'AbortError') { GAME.ui.repMsg = 'Teilen nicht möglich – Bericht wird heruntergeladen.'; downloadReport(); return; } }
+  render(); }
+function downloadReport() { const r = buildReport(), a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([JSON.stringify(r)], { type: 'application/json' })); a.download = reportName(); document.body.appendChild(a); a.click(); setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 500); GAME.ui.repMsg = 'Bericht heruntergeladen – schick die Datei einfach weiter.'; render(); }
+function githubReport() { const r = buildReport(), s = r.summary || {};
+  const body = `**Was ist passiert?**\n${r.text || '(keine Beschreibung)'}\n\n**Version:** ${r.ver} · **Phase:** ${s.phase || '-'} · Akt ${s.act || '-'} · Etage ${s.floor || '-'}${s.asc ? ' · A' + s.asc : ''}\n**Helden:** ${(s.players || []).map(p => p.name + ' (' + p.ch + ', ' + p.hp + ' LP)').join(', ')}\n**Gerät:** ${r.device.w}×${r.device.h} · ${r.device.ua}\n\n**Letzte Ereignisse:**\n${r.log.slice(-12).map(x => '- ' + x).join('\n')}\n\n**Fehlermeldungen:**\n${r.errs.slice(-5).map(x => '- ' + x.msg + ' (' + (x.at || '') + ')').join('\n') || '- keine'}\n\n_Bitte die heruntergeladene Berichtsdatei (.json) hier anhängen._`;
+  downloadReport(); window.open('https://github.com/harryer46/Turmsturm/issues/new?title=' + encodeURIComponent('Fehler: ' + (r.text || 'ohne Beschreibung').slice(0, 60)) + '&body=' + encodeURIComponent(body.slice(0, 6000)), '_blank'); }
 function fxLive() { return FX.cbActed || performance.now() - (FX.cbStart || 0) > 3500; } // Kampf läuft (eigene Aktion oder Aufbau vorbei, z. B. bei Mitspielern)
 function fxReset() { FX.evSeen = null; FX.booted = false; FX.prev = null; FX.mine = null; FX.ph = null; FX.cbActed = false; } // nach Laden/Fortsetzen nichts nachspielen
 function resume() { fxReset(); const sv = LS.get('ts_save', null); if (!sv) return; GAME.S = sv.S; const m0 = GAME.S.mapA; if (m0 && !m0.board && !m0.pos && sv.mode !== 'guest') GAME.S.mapA = makeActMap(GAME.S); GAME.mode = sv.mode; if (sv.mode === 'host') netJoin(sv.code, sv.pw, true); render(); }
@@ -187,6 +210,7 @@ function hpDial(e) { // Ersatz-Anzeige, solange die HP-Tafel nicht importiert is
 
 /* ---------- Bildschirme ---------- */
 function render() {
+  if (GAME.ui.panel === 'report' && document.activeElement && document.activeElement.id === 'reptext') return; // beim Tippen nicht neu zeichnen
   const el = $('#app'); const S = GAME.S; let h = '';
   if (!S) h = GAME.mode === 'guest' ? viewWaiting() : viewStart();
   else if (S.phase === 'lobby') h = viewLobby();
@@ -205,7 +229,7 @@ function render() {
 }
 function topBar(extra) {
   const net = GAME.mode && GAME.mode !== 'solo' ? `<span class="net ${NET.peers.size ? 'on' : ''}">${GAME.mode === 'host' ? 'Host' : 'Gast'} · ${esc(NET.code)} · ${NET.peers.size + 1} online</span>` : '';
-  return `<header><span class="logo">Turmsturm</span>${net}${extra || ''}<span class="grow"></span><button data-a="panel" data-v="menu" class="ic">☰</button></header>`;
+  return `<header><span class="logo">Turmsturm</span>${net}${extra || ''}<span class="grow"></span><button data-a="panel" data-v="report" class="ic" title="Fehler melden" aria-label="Fehler melden">🐞</button><button data-a="panel" data-v="menu" class="ic">☰</button></header>`;
 }
 // Tinten-Symbole im Stil der Plan-Tafel (selbst gezeichnet)
 const INK = {
@@ -596,6 +620,13 @@ function viewOverlay() {
     return `<div class="ov scroll"><div class="panel"><h3>Welcher Held bist du?</h3><p class="hint">Dieser Spielstand stammt von einem anderen Gerät. Wähle deinen Platz; die anderen übernehmen ihre Plätze beim Beitreten mit demselben Namen.</p>
       <div class="seats">${u.seatFrom.S.players.map(q => `<button class="opt" data-a="seat" data-v="${esc(q.id)}">${heroIcon(q)} ${esc(q.name)} <small>· ${CHARS[q.ch].label}</small></button>`).join('')}</div><button data-a="close">Abbrechen</button></div></div>`;
   }
+  if (u.panel === 'report') {
+    return `<div class="ov scroll"><div class="panel report"><h3>🐞 Fehler melden</h3>
+      <p class="hint">Was ist passiert, und was hättest du erwartet? Der Bericht enthält automatisch den Spielstand, die letzten Aktionen und Fehlermeldungen – damit lässt sich der Fehler nachstellen.</p>
+      <textarea id="reptext" rows="5" placeholder="z. B. Dagger Throw: nach dem Ausspielen konnte ich keine Karte abwerfen …">${esc(u.repText || '')}</textarea>
+      <div class="repbtns">${navigator.canShare ? '<button class="big" data-a="repshare">Teilen (WhatsApp, Mail …)</button>' : ''}<button data-a="repdl">Herunterladen</button><button data-a="repgh">Als GitHub-Issue</button></div>
+      ${u.repMsg ? `<p class="status">${esc(u.repMsg)}</p>` : ''}<p class="hint">Version ${APP_VERSION} · ${REPORT.errs.length} Fehlermeldung(en) seit dem Start</p><button data-a="close">Schließen</button></div></div>`;
+  }
   if (u.panel === 'menu') {
     const cfg = importCfg(); const net = LS.get('ts_net', {});
     return `<div class="ov scroll"><div class="panel"><h3>Menü</h3>
@@ -892,6 +923,9 @@ document.addEventListener('click', e => {
     case 'carfocusOLD': { const car = document.getElementById('car'); const sl = car && car.children[+v]; if (sl && +v !== CAR.i) sl.scrollIntoView({ behavior: 'smooth', inline: 'center', block: 'nearest' }); break; }
     case 'pre': sfx('coin'); GAME.dispatch({ t: 'pre' }); break;
     case 'rollok': GAME.dispatch({ t: 'rollok' }); break;
+    case 'repshare': shareReport(); break;
+    case 'repdl': downloadReport(); break;
+    case 'repgh': githubReport(); break;
     case 'shopremopen': u.shopRem = !u.shopRem; render(); break;
     case 'givegold': sfx('coin'); GAME.dispatch({ t: 'giveGold', to: v, n: 1 }); break;
     case 'claim': { const el = e.target.closest('.lootit'); if (el && el.classList.contains('k-gold')) fxCoinBurst(el); else sfx('flip'); if (el) { el.classList.add('taken'); setTimeout(() => GAME.dispatch({ t: 'claim', i: +v }), el.classList.contains('k-gold') ? 450 : 220); } else GAME.dispatch({ t: 'claim', i: +v }); break; }
