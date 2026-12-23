@@ -986,3 +986,19 @@ header .rclock b{color:var(--acc);font-weight:600}
 /* Stapel und Knöpfe immer über den Handkarten (auch über der angehobenen Karte); Fächer mit Abstand darunter */
 .dock .piles3,.dock .dright{position:relative;z-index:95}
 .dock .hand.fan{padding-top:20px}
+
+/* Karten ohne Spielerziel: nur das eigene Tableau als Ablage markieren */
+body.drag-self .board:not(.meb){outline:none}
+
+/* Eigener Held am Spielbrettrand: gelbe Umrandung */
+.rslot.mine .hicon.big{box-shadow:0 0 0 3px #f3d27a,0 0 10px 2px rgba(243,210,122,.75)}
+
+/* Mitspieler-Details unter dem Tableau */
+.cotog{display:block;margin:6px auto 2px;padding:4px 10px;font-size:12px;background:none;border:1px solid rgba(255,255,255,.15);color:var(--mu);border-radius:999px}
+.coinfo{margin:2px 4px 8px;display:flex;flex-direction:column;gap:4px;cursor:pointer}
+.coinfo .corow{display:flex;align-items:center;gap:6px}
+.coinfo .rlab{flex:0 0 64px;font-size:10px;color:var(--mu);text-align:right;line-height:1.1}
+.coinfo .cocards{display:flex;gap:3px;overflow-x:auto;scrollbar-width:none;align-items:center}
+.coinfo .cocards .card.mini{width:42px;flex:0 0 auto}
+.coinfo .cocards .relic,.coinfo .cocards .potion{width:30px;height:auto;flex:0 0 auto}
+.panel label.chk{display:flex;gap:8px;align-items:flex-start;font-size:14px;margin:4px 0 10px}

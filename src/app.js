@@ -30,7 +30,7 @@ function startSolo() { GAME.mode = 'solo'; GAME.S = newGame((Math.random() * 2 *
 function startHost(pw) { GAME.mode = 'host'; GAME.S = newGame((Math.random() * 2 ** 31) | 0); act(GAME.S, GAME.me, { t: 'join', name: GAME.name || 'Host', ch: GAME.ch }); netJoin(newCode(), pw, true); GAME.changed(); }
 function startGuest(code, pw) { GAME.mode = 'guest'; GAME.S = null; netJoin(code.toUpperCase().trim(), pw, false); render(); }
 /* ---------- Fehlerbericht ---------- */
-const APP_VERSION = 'v60';
+const APP_VERSION = 'v61';
 const REPORT = { acts: [], errs: [] };
 document.addEventListener('input', e => { if (e.target && e.target.id === 'reptext') GAME.ui.repText = e.target.value; }); // Text bleibt beim Neuzeichnen erhalten
 window.addEventListener('error', e => { REPORT.errs.push({ t: Date.now(), msg: String(e.message), at: (e.filename || '').split('/').pop() + ':' + e.lineno + ':' + e.colno, stack: e.error && String(e.error.stack || '').slice(0, 800) }); if (REPORT.errs.length > 30) REPORT.errs.shift(); });
@@ -190,10 +190,10 @@ function boardHTML(p, outside, sfx) { // sfx: eindeutige Animations-Schlüssel f
   const pos = (t, v) => { const c = Math.max(t.min, Math.min(t.max, v)); return [t.x0 + (c - t.min) * t.dx, t.y]; };
   if (img && bd) {
     const e = pos(bd.energy, b.energy), k = pos(bd.block, b.block), h = pos(bd.hp, p.hp);
-    return `<div class="board" data-pid="${p.id}" ${outside ? '' : 'data-k="board"'} style="aspect-ratio:${bd.ratio}"><img class="bimg" src="${img}" alt="">${shivTokens(p)}${outside ? '' : cubeAt('energy', e[0], e[1], '9%', 'cE') + blockCubes(bd, b.block)}${p.hp > 0 ? cubeAt('hp', h[0], h[1], '9%', 'cH') : ''}${coins}${marks}<div class="otok">${statusBadges({ str: b.str + b.tmpStr, weak: b.weak, vuln: b.vuln })}</div></div>`;
+    return `<div class="board${p.id === GAME.me ? ' meb' : ''}" data-pid="${p.id}" ${outside ? '' : 'data-k="board"'} style="aspect-ratio:${bd.ratio}"><img class="bimg" src="${img}" alt="">${shivTokens(p)}${outside ? '' : cubeAt('energy', e[0], e[1], '9%', 'cE') + blockCubes(bd, b.block)}${p.hp > 0 ? cubeAt('hp', h[0], h[1], '9%', 'cH') : ''}${coins}${marks}<div class="otok">${statusBadges({ str: b.str + b.tmpStr, weak: b.weak, vuln: b.vuln })}</div></div>`;
   }
   const cd = CHARS[p.ch];
-  return `<div class="board own" data-pid="${p.id}" data-k="board">${shivTokens(p)}${trackHTML('⚡', 0, 6, b.energy, 'energy', 'cE')}${trackHTML('🛡', 0, hasPw(p, 'barricade') || b.f.cap20 ? 20 : cd.maxBlock, b.block, 'block', 'cB')}${trackHTML('❤', 1, p.maxHp, p.hp, 'hp', 'cH')}</div>`;
+  return `<div class="board own${p.id === GAME.me ? ' meb' : ''}" data-pid="${p.id}" data-k="board">${shivTokens(p)}${trackHTML('⚡', 0, 6, b.energy, 'energy', 'cE')}${trackHTML('🛡', 0, hasPw(p, 'barricade') || b.f.cap20 ? 20 : cd.maxBlock, b.block, 'block', 'cB')}${trackHTML('❤', 1, p.maxHp, p.hp, 'hp', 'cH')}</div>`;
 }
 function intentMark(S, e) { // aktive Würfelzeile leuchtet bzw. Acrylwürfel liegt auf dem aktuellen Feld
   const R = ENEMY_ROWS[e.id], it = EN[e.id].intent; if (!R || !it || !S.combat) return '';
@@ -527,7 +527,7 @@ function viewCombat() {
     ${b.powers.length || b.shivs ? `<div class="pwrow" aria-label="Aktive Kräfte">${b.powers.map(id => cardHTML(id, { data: { a: 'pwzoom', id } })).join('')}${shivTokens(p, true)}</div>` : ''}
     ${pickWrap(p, pr, boardHTML(p))}${S.players.length > 1 ? `<div class="tabname">${esc(p.name)}</div>` : ''}
     <div class="me">${IMG['B_' + p.ch] ? (hui.imgPanel || '') : `<span class="hpbig">❤ ${p.hp}/${p.maxHp}</span><span class="en">⚡${b.energy}</span>${statusBadges({ block: b.block, str: b.str + b.tmpStr, weak: b.weak, vuln: b.vuln })}${hui.panel || ''}`}${b.powers.length ? `<span class="pw" data-a="powers">✦${b.powers.length}</span>` : ''}</div>
-    ${S.players.length > 1 ? `<div class="coboards">${S.players.filter(q => q !== p).map(q => `<div class="coboard ${q.hp > 0 ? '' : 'dead'} ${q.ready ? 'ready' : ''}">${pickWrap(q, pr, tableauOf(q, '', q.id))}<div class="tabname">${esc(q.name)}${q.ready ? ' <small>✓ fertig</small>' : ''}</div></div>`).join('')}</div>` : ''}
+    ${S.players.length > 1 ? `<div class="coboards"><button class="cotog" data-a="coinfo">${LS.get('ts_coinfo', false) ? '▾ Mitspieler-Details ausblenden' : '▸ Hand, Kräfte, Relikte & Tränke der Mitspieler zeigen'}</button>${S.players.filter(q => q !== p).map(q => `<div class="coboard ${q.hp > 0 ? '' : 'dead'} ${q.ready ? 'ready' : ''}">${pickWrap(q, pr, tableauOf(q, '', q.id))}<div class="tabname">${esc(q.name)}${q.ready ? ' <small>✓ fertig</small>' : ''}</div>${LS.get('ts_coinfo', false) ? coInfoHTML(q) : ''}</div>`).join('')}</div>` : ''}
     ${hui.chamber ? `<div class="chamber"><span class="rlab">Kammer</span>${hui.chamber.map(c => { const d = C(c.id); const ok = !pr && !p.ready && !b.queue.length && !d.unplayable && d.t !== 'C' && (d.c === 'X' || cardCost(S, p, c.u) <= b.energy);
       return cardHTML(c.id, { cls: 'mini ' + (ok ? 'ok' : ''), data: { a: 'heroact', v: 'fire:' + c.u, id: c.id, k: 'k' + c.u } }); }).join('')}${Array(Math.max(0, hui.slots - hui.chamber.length)).fill('<span class="cslot">leer</span>').join('')}</div>` : ''}
   </section>
@@ -685,6 +685,7 @@ function viewOverlay() {
     ${IN_ARTIFACT ? '<p class="hint">Hier nicht verfügbar (Testversion in Claude).</p>' : ''}<button data-a="import" ${IN_ARTIFACT || IMPP.on ? 'disabled' : ''}>${IMPP.on ? 'Import läuft …' : 'Bilder importieren'}</button> <button data-a="importmiss" ${IN_ARTIFACT || IMPP.on ? 'disabled' : ''}>Nur fehlende nachladen</button> <label class="file">Mod-Datei wählen<input type="file" id="modfile" accept=".bson,.json"></label> <button data-a="clearimg">Bilder löschen</button>
     ${impHTML()}
     <p class="status">${esc(u.importMsg || (Object.keys(IMG).length ? Object.keys(IMG).length + ' Bilder gespeichert' : 'Keine Bilder – Platzhalter aktiv'))}</p>
+    <h4>Anzeige</h4><label class="chk"><input type="checkbox" data-a="coinfo" ${LS.get('ts_coinfo', false) ? 'checked' : ''}> Mitspieler: Hand, Kräfte, Relikte und Tränke unter ihrem Tableau zeigen</label>
     <h4>Spielstand</h4><p class="hint">Wird nach jeder Aktion automatisch gespeichert.${LS.get('ts_save', null) ? ' Zuletzt: ' + saveInfo(LS.get('ts_save', null)) : ''}</p>
     <button data-a="savedl">Herunterladen</button> <label class="file btn">Laden …<input type="file" id="savefile" accept=".json,application/json" hidden></label>${GAME.ui.saveMsg ? `<p class="status">${esc(GAME.ui.saveMsg)}</p>` : ''}
     <h4>Erweitert</h4><label>Steam-Worker-URL (optional)<input id="cfgworker" value="${esc(cfg.worker || '')}" placeholder="https://…workers.dev"></label>
@@ -812,18 +813,20 @@ function handStartDrag(e) {
   HAND.s0 = r.width / bw; HAND.gx0 = e.clientX; HAND.gy0 = e.clientY;
   fs.classList.add('lifted'); setPeek(null); handTip(null); HAND.keep = null; if (GAME.ui.sel != null && GAME.ui.sel !== uid) { GAME.ui.sel = null; handSlots().forEach(x => x.classList.remove('sel')); document.querySelectorAll('#app .prompt [data-a=unsel]').forEach(x => x.closest('.prompt').remove()); }
   const id = p.cb.cards[uid];
-  Object.assign(HAND, { mode: 'drag', uid, ghost: g, gw: r.width, gh: r.height, tgt: cardNeedsMonster(id), aoe: cardIsAoe(id) });
+  Object.assign(HAND, { mode: 'drag', uid, ghost: g, gw: r.width, gh: r.height, tgt: cardNeedsMonster(id), aoe: cardIsAoe(id), pl: cardTakesPlayer(id) });
   Object.assign(DRAG, { on: true, kind: 'card', u: uid, tgt: HAND.tgt, aoe: HAND.aoe }); // für Scry/Leuchten
   { const sc = document.querySelector('#app .cscroll'); if (sc) { const z = HAND.tgt ? (document.querySelector('#app .row.mine .enemy') ? document.querySelector('#app .row.mine') : document.querySelector('#app .row.allrow')) : document.querySelector('#app .cside .board') || document.querySelector('#app .cside');
     const dh = parseFloat(getComputedStyle(sc.closest('main') || sc).getPropertyValue('--dockh')) || 0; /* Hand liegt über dem unteren Feldrand */
     if (z) { const zr = z.getBoundingClientRect(), s0 = sc.getBoundingClientRect(), sr = { top: s0.top, bottom: s0.bottom - dh }; if (zr.top < sr.top || zr.bottom > sr.bottom) sc.scrollBy({ top: zr.top < sr.top ? zr.top - sr.top - 6 : Math.min(zr.top - sr.top - 6, zr.bottom - sr.bottom + 6), behavior: 'smooth' }); }
     clearInterval(HAND.edge); HAND.edge = setInterval(() => { if (!HAND.on) return clearInterval(HAND.edge); const r0 = sc.getBoundingClientRect(), r = { top: r0.top, bottom: r0.bottom - dh }, y = HAND.ly; if (y == null) return; if (y < r.top + 50) sc.scrollBy(0, -14); else if (y > r.bottom - 40 && y < r.bottom + 10) sc.scrollBy(0, 14); }, 30); } }
-  if (HAND.aoe) document.body.classList.add('drag-aoe'); document.body.classList.add(HAND.tgt ? 'drag-enemy' : 'drag-board'); if (navigator.vibrate) vib(6);
+  if (HAND.aoe) document.body.classList.add('drag-aoe'); document.body.classList.add(HAND.tgt ? 'drag-enemy' : 'drag-board'); if (!HAND.tgt && !HAND.pl) document.body.classList.add('drag-self'); if (navigator.vibrate) vib(6);
   return true;
 }
+const PLAYER_TGT = ['blockAny', 'strAnyDie', 'cleanseAny', 'strAny', 'drawAny', 'energyAny']; // nur diese Effekte dürfen einen Mitspieler treffen
+function cardTakesPlayer(id) { const s = JSON.stringify((CARDS[id] || {}).e || []); return PLAYER_TGT.some(k => s.includes(`"k":"${k}"`)); }
 function handTarget(x, y) { // Monster (bzw. bei Flächenangriff die Reihe) oder für andere Karten der eigene Bereich
   const under = document.elementFromPoint(x, y); if (!under) return null;
-  if (!HAND.tgt) { const bd = under.closest('#app .cside .board[data-pid]'); if (bd) return bd; return under.closest('#app .cside') ? (document.querySelector(`#app .cside .board[data-pid="${GAME.me}"]`) || under.closest('#app .cside')) : null; }
+  if (!HAND.tgt) { const bd = under.closest('#app .cside .board[data-pid]'); if (bd) return bd.dataset.pid === GAME.me || HAND.pl ? bd : null; /* fremdes Tableau nur für Karten mit Spielerziel (Defend & Co. nur auf sich selbst) */ return under.closest('#app .cside') ? (document.querySelector(`#app .cside .board[data-pid="${GAME.me}"]`) || under.closest('#app .cside')) : null; }
   const en = under.closest('#app .enemy'); if (en) return en;
   if (HAND.aoe && (under.closest('#app .row.mine') || under.closest('#app .row.allrow') || under.closest('#app .field'))) return document.querySelector('#app .row.mine .enemy, #app .row.allrow .enemy');
   return null;
@@ -852,7 +855,7 @@ function handEnd(e) {
   const mode = HAND.mode, uid = HAND.uid, focus = HAND.focus, g = HAND.ghost, u = GAME.ui, p = me();
   clearInterval(HAND.edge); HAND.ly = null; HAND.on = false; HAND.mode = null; HAND.ghost = null; HAND.pvk = null; HAND.justEnded = true; setTimeout(() => HAND.justEnded = false, 60);
   aimArrow(); handTip(null); dragPreview(null); Object.assign(DRAG, { on: false, kind: null });
-  document.querySelectorAll('.droph').forEach(x => x.classList.remove('droph')); document.body.classList.remove('drag-enemy', 'drag-board', 'drag-aoe');
+  document.querySelectorAll('.droph').forEach(x => x.classList.remove('droph')); document.body.classList.remove('drag-enemy', 'drag-board', 'drag-aoe', 'drag-self');
   const top = handEl() ? handEl().getBoundingClientRect().top : window.innerHeight * .75;
   const x = e && e.clientX, y = e && e.clientY;
   if (mode === 'peek') { // zuletzt fokussierte Karte bleibt groß; Doppeltipp zeigt sie bildschirmfüllend
@@ -1007,6 +1010,7 @@ document.addEventListener('click', e => {
     case 'coachoff': LS.set('ts_coach', 99); render(); break;
     case 'coachreset': LS.set('ts_coach', 0); u.panel = null; render(); break;
     case 'pview': u.pview = v; render(); break;
+    case 'coinfo': LS.set('ts_coinfo', !LS.get('ts_coinfo', false)); render(); break;
     case 'set': setSet(v, !SET[v]); if (v === 'full' && SET.full) goFull(); if (v === 'sound' && SET.sound) sfx('coin'); render(); break;
     case 'take': GAME.dispatch({ t: 'take', id: v }); break;
     case 'carfocus': { CAR.i0 = +v; sfx('flip'); render(); break; }
@@ -1188,10 +1192,15 @@ function revealHTML(t) { // vom Ereignis sofort aufgedeckte Karten/Relikte
   if (t.revRelics && GAME.S.evRelics) return `<div class="evrev"><h4>Aufgedeckt für die Gruppe</h4><div class="choose">${GAME.S.evRelics.map(id => relicHTML(id, '', 'big')).join('')}</div></div>`;
   return ''; }
 function pickWrap(q, pr, html) { const ok = pr && pr.kind === 'player' && q.hp > 0 && !(pr.notSelf && q.id === GAME.me); return ok ? `<div class="ppick" data-a="pickp" data-v="${q.id}">${html}</div>` : html; }
+function coInfoHTML(q) { // Mitspieler-Details direkt unter seinem Tableau (wie die Spieleransicht beim Antippen des Symbols)
+  const b = q.cb; if (!b) return '';
+  const row = (lbl, html) => html ? `<div class="corow"><span class="rlab">${lbl}</span><div class="cocards">${html}</div></div>` : '';
+  return `<div class="coinfo" data-a="pview" data-v="${q.id}">${row(`Hand ${b.hand.length}`, b.hand.map(x => cardHTML(b.cards[x], { cls: 'mini' })).join('') || '<span class="hint">leer</span>')}${row('Kräfte', b.powers.map(id => cardHTML(id, { cls: 'mini' })).join(''))}${row('Relikte · Tränke', (q.relics || []).map(r => relicHTML(r.id, '', 'mini')).join('') + (q.potions || []).map(id => potionHTML(id, '', 'mini')).join(''))}</div>`;
+}
 function edgeStrip(S, list) { // linker Rand einer Kampfreihe: Stück vom Spielplan-Rand mit dem Kreis des Helden
   const art = edgeArt(S.act || 1);
   const pr = me() && me().cb && me().cb.prompt, pick = q => pr && pr.kind === 'player' && q.hp > 0 && !(pr.notSelf && q.id === GAME.me);
-  const slots = list.map(([q, i]) => `<span class="rslot ${pick(q) ? 'pickable' : ''}" data-a="${pick(q) ? 'pickp' : 'pview'}" data-v="${q.id}" style="${art ? `background-image:url(${art.circ[i % 4]})` : ''}">${heroIcon(q, true)}</span>`).join('');
+  const slots = list.map(([q, i]) => `<span class="rslot ${pick(q) ? 'pickable' : ''} ${q.id === GAME.me ? 'mine' : ''}" data-a="${pick(q) ? 'pickp' : 'pview'}" data-v="${q.id}" style="${art ? `background-image:url(${art.circ[i % 4]})` : ''}">${heroIcon(q, true)}</span>`).join('');
   return `<div class="rstrip ${art ? 'art' : ''}" style="${art ? `background-image:url(${art.tile})` : ''}">${slots}</div>`;
 }
 function fitField() {
