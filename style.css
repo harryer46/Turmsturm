@@ -951,3 +951,14 @@ button[data-a=rollok]{animation:rollIn .4s ease-out both;animation-delay:1.5s}
 
 header .rclock{font-size:12px;color:var(--mu);font-variant-numeric:tabular-nums;white-space:nowrap}
 header .rclock b{color:var(--acc);font-weight:600}
+
+/* Shiv-Tokens neben den Kraft-Karten */
+.pwrow .shivs{position:static;align-self:center;display:flex;margin-left:4px}
+.pwrow .shivtok{width:calc(var(--coin) * 1.5);height:calc(var(--coin) * 1.5)}
+
+/* Preis-Münze von der Händler-Tafel */
+.pcoin{display:inline-flex;align-items:center;justify-content:center;width:calc(var(--coin) * 1.9);height:calc(var(--coin) * 1.9);border-radius:50%;background-repeat:no-repeat;filter:drop-shadow(0 2px 3px rgba(0,0,0,.6));vertical-align:middle;position:relative}
+.pcoin.num::before{content:'';position:absolute;inset:24%;border-radius:50%;background:radial-gradient(circle at 45% 40%,#ffe27a,#f5bd2c 60%,#e0a11c)}
+.pcoin.num b{position:relative;font:700 calc(var(--coin) * 1.05)/1 Georgia,serif;color:#3a2410}
+.sprice .pcoin,.buy .pcoin{margin-top:2px}
+.sprice.poor .pcoin{filter:grayscale(.7) brightness(.7) drop-shadow(0 2px 3px rgba(0,0,0,.6))}

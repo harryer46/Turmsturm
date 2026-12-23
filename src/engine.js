@@ -52,11 +52,13 @@ function mkEnemy(S, id, row, allRows) {
   const hp = d.hpPP ? d.hpPP[Math.min(3, n - 1)] : d.hp;
   return { uid: S.uid++, id, row, all: !!allRows, hp, maxHp: hp, block: 0, str: 0, weak: 0, vuln: 0, cube: 0, curl: false, gone: false, wrath: false, enraged: false, mode: d.intent && d.intent.modes ? d.intent.rows[0].m : null };
 }
+function summonId(S, list) { // Beschwörungsstapel: jede Karte nur einmal gleichzeitig im Kampf (besiegte kehren erst nach dem Kampf zurück)
+  const used = new Set((S.combat ? S.combat.enemies : []).map(e => e.id)), free = list.filter(x => !used.has(x)); return free.length ? pick(S, free) : null; }
 function summonInto(S, name, row) {
   const cb = S.combat; const solo = S.players.length === 1;
-  if (name === 'grem3') { for (let i = 0; i < (solo ? 2 : 3); i++) cb.enemies.push(mkEnemy(S, pick(S, SUMMON.grem), row)); return; }
-  if (name === 'sentries') { let k = 0; while (cb.enemies.filter(e => e.row === row && !e.gone).length < 3) cb.enemies.push(mkEnemy(S, (k++ % 2 === 0 ? SUMMON.sentryB : SUMMON.sentryA)[0], row)); return; }
-  if (SUMMON[name]) { const x = mkEnemy(S, pick(S, SUMMON[name]), row); cb.enemies.push(x); return x; }
+  if (name === 'grem3') { for (let i = 0; i < (solo ? 2 : 3); i++) { const id = summonId(S, SUMMON.grem); if (id) cb.enemies.push(mkEnemy(S, id, row)); } return; }
+  if (name === 'sentries') { let k = 0; while (cb.enemies.filter(e => e.row === row && !e.gone).length < 3) { const L = k++ % 2 === 0 ? SUMMON.sentryB : SUMMON.sentryA; const id = summonId(S, L) || summonId(S, L === SUMMON.sentryA ? SUMMON.sentryB : SUMMON.sentryA) || L[0]; cb.enemies.push(mkEnemy(S, id, row)); } return; } // Stapel-Kopien zuerst, notfalls doppelt (sonst fehlte bei 4 Spielern einer)
+  if (SUMMON[name]) { const id = summonId(S, SUMMON[name]); if (!id) return null; const x = mkEnemy(S, id, row); cb.enemies.push(x); return x; }
 }
 function startCombat(S, kind) {
   const n = S.players.length;
@@ -65,11 +67,11 @@ function startCombat(S, kind) {
   if (kind === 'bossA1') cb.enemies.push(mkEnemy(S, pick(S, bossPool(S, ACT1, false)), 0, true)); // Gedankenblüte: zufälliger Akt-1-Boss
   else if (kind === 'boss') { const A = actPool(S), id = S.bossId || (S.bossId = pick(S, bossPool(S, A, S.asc >= 10))); cb.enemies.push(mkEnemy(S, id, 0, true)); } // Vanilla-/Downfall-Bosse je nach Helden
   else if (kind === 'elite') {
-    const A = actPool(S), id = drawFrom(S, 'elite' + S.act, S.asc >= 12 && A.eliteA12 ? A.eliteA12 : S.asc >= 1 && A.eliteA1 ? A.eliteA1 : A.elite, 1)[0];
+    const A = actPool(S), id = drawFrom(S, 'elite' + S.act, S.asc >= 12 && A.eliteA12 ? A.eliteA12 : S.asc >= 1 && A.eliteA1 ? A.eliteA1 : A.elite, 1)[0]; cb.src = { key: 'elite' + S.act, ids: [id] };
     if (EN[id].perRow) for (let r = 0; r < n; r++) { cb.enemies.push(mkEnemy(S, id, r)); (EN[id].summon || []).forEach(s => summonInto(S, s, r)); }
     else { cb.enemies.push(mkEnemy(S, id, 0, true)); for (let r = 0; r < n; r++) (EN[id].summonPP || []).forEach(s => summonInto(S, s, r)); }
   } else {
-    const A = actPool(S), deck = kind === 'first' ? shuffle(S, ACT1.first.slice()) : drawFrom(S, 'enc' + S.act, S.asc >= 7 && A.encA7 ? A.encA7 : A.enc, n);
+    const A = actPool(S), deck = kind === 'first' ? shuffle(S, ACT1.first.slice()) : drawFrom(S, 'enc' + S.act, S.asc >= 7 && A.encA7 ? A.encA7 : A.enc, n); if (kind !== 'first') cb.src = { key: 'enc' + S.act, ids: deck.slice() };
     for (let r = 0; r < n; r++) { const id = deck[r % deck.length]; cb.enemies.push(mkEnemy(S, id, r)); (EN[id].summon || []).forEach(s => summonInto(S, s, r)); }
   }
   S.players.forEach((p, i) => {
@@ -362,9 +364,9 @@ function doEffect(S, p, it) {
       return true;
     }
     case 'playTop': { for (let i = 0; i < e.n; i++) { if (!b.draw.length) break; const u = b.draw.pop(); b.hand.push(u); evPush(S, { t: 'autoplay', pid: p.id, c: b.cards[u], ex: !!C(b.cards[u]).unplayable }); if (!C(b.cards[u]).unplayable) playCard(S, p, u, null, { free: true, nested: true }); } return true; }
-    case 'transformHand': { if (!b.hand.length) return true; if (ask(p, it, { kind: 'hand', why: 'Karte verwandeln', only: b.hand.slice() })) return false; const nw = pick(S, CHARS[p.ch].reward.filter(x => !C(x).ticket)); b.cards[it.ans] = nw; return true; }
+    case 'transformHand': { if (!b.hand.length) return true; if (ask(p, it, { kind: 'hand', why: 'Karte verwandeln', only: b.hand.slice() })) return false; let nw = drawReward(S, p, 1)[0]; if (nw) (b.borrowed = b.borrowed || []).push(nw); else nw = pick(S, CHARS[p.ch].reward.filter(x => !C(x).ticket)); b.cards[it.ans] = nw; return true; } // oberste Belohnungskarte, nach dem Kampf zurück unter den Stapel
     case 'potion': gainPotion(S, p, e.n); return true;
-    case 'discardPotion': p.potions.pop(); return true;
+    case 'discardPotion': backTo(S, 'pot', [p.potions.pop()]); return true;
     case 'hpFloor': return true;
     case 'noop': return true;
     case 'exhaustCard': if (b.hand.includes(e.n)) { b.hand = b.hand.filter(x => x !== e.n); exhaust(S, p, e.n); } else if (b.disc.includes(e.n)) { b.disc = b.disc.filter(x => x !== e.n); exhaust(S, p, e.n); } return true;
@@ -506,7 +508,7 @@ function hurtPlayer(S, p, d, unblockable) {
   if (d > 0 && p.cb) p.cb.lostHp = true;
   evPush(S, { t: 'hurt', pid: p.id, dmg: d, blk });
   p.hp = Math.max(0, p.hp - d);
-  if (p.hp <= 0) { const fi = (p.potions || []).findIndex(id => POTIONS[id] && POTIONS[id].fairy); if (fi >= 0) { p.potions.splice(fi, 1); p.hp = POTIONS['33_35'].fairy; log(S, 'Eine Fee rettet ' + p.name + '!'); } }
+  if (p.hp <= 0) { const fi = (p.potions || []).findIndex(id => POTIONS[id] && POTIONS[id].fairy); if (fi >= 0) { backTo(S, 'pot', p.potions.splice(fi, 1)); p.hp = POTIONS['33_35'].fairy; log(S, 'Eine Fee rettet ' + p.name + '!'); } }
   if (p.hp <= 0) checkLose(S);
   return d;
 }
@@ -683,8 +685,8 @@ function enemyEffect(S, e, ef) {
     case 'healSelf': e.hp = Math.min(e.maxHp, e.hp + ef.n); break;
     case 'addSpike': e.spikes = Math.min(5, (e.spikes || 0) + ef.n); break;
     case 'slimed': targetsOf(S, e).forEach(p => addStatus(S, p, 'X_SLIMED', ef.n, 'disc')); break;
-    case 'summonDaggers': { const np = S.players.length; let k = 0; while (aliveEnemies(S).filter(x => (EN[x.id].pas || {}).dagger).length < ef.n * np && k++ < 12) S.combat.enemies.push(mkEnemy(S, pick(S, SUMMON.dagger), k % np)); break; }
-    case 'summonShivs': S.players.forEach((p) => { const i = rowOf(S, p); let k = 0; while (aliveEnemies(S).filter(x => x.row === i && !x.all && (EN[x.id].pas || {}).shiv).length < ef.n && k++ < 6) S.combat.enemies.push(mkEnemy(S, pick(S, SUMMON.shiv), i)); }); break;
+    case 'summonDaggers': { const np = S.players.length; let k = 0; while (aliveEnemies(S).filter(x => (EN[x.id].pas || {}).dagger).length < ef.n * np && k++ < 12) { const id = summonId(S, SUMMON.dagger); if (!id) break; S.combat.enemies.push(mkEnemy(S, id, k % np)); } break; }
+    case 'summonShivs': S.players.forEach((p) => { const i = rowOf(S, p); let k = 0; while (aliveEnemies(S).filter(x => x.row === i && !x.all && (EN[x.id].pas || {}).shiv).length < ef.n && k++ < 6) { const id = summonId(S, SUMMON.shiv); if (!id) break; S.combat.enemies.push(mkEnemy(S, id, i)); } }); break;
     case 'reviveShivs': S.combat.enemies.forEach(x => { if (x.gone && !x.left && (EN[x.id].pas || {}).shiv) { x.gone = false; x.dead = false; x.hp = x.maxHp; } }); break; // wirkt über die Kartenkosten (Snecko)
     case 'healAll': aliveEnemies(S).forEach(x => x.hp = Math.min(x.maxHp, x.hp + ef.n)); break;
     case 'strAll': aliveEnemies(S).forEach(x => x.str = Math.min(8, x.str + ef.n)); break;
@@ -698,7 +700,7 @@ function enemyEffect(S, e, ef) {
     case 'aoeBurn': all.forEach(p => addStatus(S, p, 'X_BURN', ef.n, 'disc')); break;
     case 'bufferPP': e.buffer = Math.min(5, (e.buffer || 0) + ef.n * S.players.length); break;
     case 'bufferMaster': { const m = aliveEnemies(S).find(x => (EN[x.id].pas || {}).buffer); if (m) m.buffer = Math.min(5, (m.buffer || 0) + ef.n); break; }
-    case 'orbsPP': S.players.forEach((p, i) => { for (let k = 0; k < ef.n; k++) S.combat.enemies.push(mkEnemy(S, pick(S, SUMMON.orb2), i)); }); break;
+    case 'orbsPP': S.players.forEach((p, i) => { for (let k = 0; k < ef.n; k++) { const id = summonId(S, SUMMON.orb2); if (id) S.combat.enemies.push(mkEnemy(S, id, i)); } }); break;
     case 'summonAll': S.combat.enemies.push(mkEnemy(S, ef.n, 0, true)); break;
     case 'doubleBarrier': aliveEnemies(S).forEach(x => { if ((EN[x.id].pas || {}).burnOnAttack) { x.hp = Math.min(199, x.hp * 2); x.maxHp = Math.max(x.maxHp, x.hp); } /* max. 199: mehr zeigt die HP-Tafel nicht */ }); break;
     case 'block': e.block += ef.n; break;
@@ -736,6 +738,8 @@ function checkEnd(S) {
   const cb = S.combat; if (!cb || cb.over) return cb && cb.over;
   if (aliveEnemies(S).length || cb.next.length) return false;
   cb.over = true;
+  if (cb.src) backTo(S, cb.src.key, cb.src.ids); // Begegnung/Elite unter ihren Stapel
+  S.players.forEach(p => { if (p.cb && p.cb.borrowed && p.cb.borrowed.length) { returnCards(S, p, p.cb.borrowed); p.cb.borrowed = []; } }); // im Kampf verwandelte Karten zurück
   S.players.forEach(p => (p.relics || []).forEach(r => (RELICS[r.id].endCombat || []).forEach(x => { if (x.k === 'hpFloor' && p.hp < x.n) p.hp = x.n; })));
   S.players.forEach(p => { const h = CHARS[p.ch].endHeal; if (h && p.hp > 0) p.hp = Math.min(p.maxHp, p.hp + h); });
   combatRewards(S, cb.kind);
@@ -786,7 +790,7 @@ function actCore(S, pid, a) {
     if (!alive.every(x => m.votes[x.id] === a.id)) return; // erst wenn alle dasselbe Feld wählen, geht die Gruppe
     const node = m.nodes.find(n => n.id === a.id); enterRoom(S, node); return; }
   if (S.phase === 'tasks') { taskAct(S, p, a); tasksDone(S); return; }
-  if (a.t === 'potionOut' && p.potions && p.potions[a.i]) { const id = p.potions[a.i]; if (POTIONS[id].outOfCombat) { p.potions.splice(a.i, 1); applyAll(S, p, POTIONS[id].a); } return; }
+  if (a.t === 'potionOut' && p.potions && p.potions[a.i]) { const id = p.potions[a.i]; if (POTIONS[id].outOfCombat) { backTo(S, 'pot', p.potions.splice(a.i, 1)); applyAll(S, p, POTIONS[id].a); } return; }
   if (S.phase === 'combat' && p.cb) {
     const b = p.cb;
     if (a.t === 'play' && canPlay(S, p, a.u)) playCard(S, p, a.u, a.target, a.tp != null ? { tp: a.tp } : undefined);
@@ -816,7 +820,7 @@ if (typeof module !== 'undefined') module.exports = { newGame, act, addPlayer, c
 function usePotion(S, p, i, target, tp) {
   const b = p.cb, id = p.potions[i]; if (!id || !b || b.prompt || b.queue.length || p.ready) return;
   const P = POTIONS[id]; if (!P.a) return;
-  p.potions.splice(i, 1); queue(S, p, P.a, { target: target != null ? +target : null, tp: tp }); pump(S, p);
+  backTo(S, 'pot', p.potions.splice(i, 1)); queue(S, p, P.a, { target: target != null ? +target : null, tp: tp }); pump(S, p);
 }
 function relicUsable(S, p, r) {
   const R = RELICS[r.id], b = p.cb; if (!b) return false;

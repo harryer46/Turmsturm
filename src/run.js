@@ -30,13 +30,22 @@ function relicIds(p) { return (p.relics || []).map(r => r.id); }
 function hasRelic(p, id) { return (p.relics || []).some(r => r.id === id); }
 function relicPas(p, key) { return (p.relics || []).reduce((a, r) => { const v = (RELICS[r.id].pas || {})[key]; return v ? (typeof v === 'number' ? a + v : v) : a; }, 0); }
 function potionMax(S, p) { return (S.asc >= 4 ? 2 : 3) + relicPas(p, 'potionSlots'); }
-function drawFrom(S, key, pool, n) { // gemeinsamer Stapel, nachmischen bei Bedarf
+function drawFrom(S, key, pool, n) { // gemeinsamer Stapel: oben ziehen; leer → nur neu mischen, was nicht gerade im Spiel ist
   S.piles = S.piles || {}; let pile = S.piles[key];
   const out = [];
-  for (let i = 0; i < n; i++) { if (!pile || !pile.length) pile = S.piles[key] = shuffle(S, pool.slice()); if (!pile.length) break; out.push(pile.shift()); }
+  for (let i = 0; i < n; i++) { if (!pile || !pile.length) pile = S.piles[key] = shuffle(S, minusAll(pool, inUse(S, key).concat(out))); if (!pile.length) break; out.push(pile.shift()); }
   return out;
 }
-function backTo(S, key, ids) { S.piles = S.piles || {}; (S.piles[key] = S.piles[key] || []).push(...ids); }
+function minusAll(pool, used) { const m = {}; used.forEach(x => { m[x] = (m[x] || 0) + 1; }); return pool.filter(x => { if (m[x]) { m[x]--; return false; } return true; }); } // jede Karte nur so oft wie vorhanden
+function baseCard(id) { return Object.keys(CARDS).find(k => CARDS[k].up === id) || id; }
+function inUse(S, key) { // was von diesem Stapel gerade bei Spielern, im Laden oder in offenen Auswahlen liegt
+  const P = S.players || [], tasks = P.flatMap(p => p.tasks || []), sh = S.shop || {};
+  if (key === 'relic' || key === 'bossRelic') return P.flatMap(p => (p.relics || []).map(r => r.id)).concat(sh.relics || [], S.evRelics || [], S.bossOffer || [], tasks.filter(t => t.k === 'pickRelic').flatMap(t => t.opts || [])).filter(Boolean);
+  if (key === 'pot') return P.flatMap(p => p.potions || []).concat(sh.potions || [], tasks.filter(t => t.k === 'pickPotion').flatMap(t => t.opts || []), tasks.filter(t => t.k === 'potionFull').map(t => t.id)).filter(Boolean);
+  if (key === 'curse' || key === 'col' || key === 'colR') return P.flatMap(p => p.deck || []).map(baseCard).concat(tasks.filter(t => t.k === 'pickCard' || t.k === 'shop').flatMap(t => (t.opts || []).concat(t.cards || [], t.col || [])).map(baseCard));
+  return [];
+}
+function backTo(S, key, ids) { S.piles = S.piles || {}; (S.piles[key] = S.piles[key] || []).push(...(ids || []).filter(Boolean)); } // unter den Stapel
 
 /* ---------- Spielplan (vorerst generiert; Original-Plan folgt) ---------- */
 function makeActMap(S) {
@@ -124,7 +133,7 @@ function applyOOC(S, p, e) {
     case 'randomRare': { const r = drawRare(S, p, 1)[0]; if (r) addCardToDeck(S, p, r); break; }
     case 'randomColorless': for (let i = 0; i < n; i++) { const c = drawFrom(S, 'col', COLORLESS_POOL, 1)[0]; if (c) addCardToDeck(S, p, e.upgrade ? CARDS[c].up || c : c); } break;
     case 'randomRewardCards': drawReward(S, p, n).forEach(c => addCardToDeck(S, p, e.upgrade ? CARDS[c].up || c : c)); break;
-    case 'losePotion': p.potions.splice(0, n); break;
+    case 'losePotion': backTo(S, 'pot', p.potions.splice(0, n)); break;
     case 'restoreMaxHp': if (p.maxHpBase && p.maxHp < p.maxHpBase) p.maxHp = p.maxHpBase; break;
     case 'removeCurses': p.deck = p.deck.filter(id => CARDS[id].t !== 'C' || CARDS[id].noRemove); break;
     case 'mazalethOffer': { const js = (p.evRev && p.evRev.length ? p.evRev.slice() : shuffle(S, p.deck.map((_, j) => j)).slice(0, n)).sort((a, b) => b - a); let ups = 0; js.forEach(j => { const id = p.deck[j]; if (!CARDS[id].noRemove) { if (!CARDS[id].up && Object.values(CARDS).some(c => c.up === id)) ups++; removeCardAt(S, p, j); } }); for (let i = 0; i < ups; i++) gainRelic(S, p, drawFrom(S, 'relic', RELIC_POOL, 1)[0]); break; }
@@ -157,7 +166,8 @@ function applyOOC(S, p, e) {
 function removeCardAt(S, p, j) { const id = p.deck[j]; if (!id || CARDS[id].noRemove) return false; p.deck.splice(j, 1); applyAll(S, p, CARDS[id].onRemove || []); return true; }
 function transformAt(S, p, j, up) {
   const old = p.deck[j]; if (!old || CARDS[old].noRemove) return false;
-  const pool = CHARS[p.ch].reward.filter(x => x !== old && !CARDS[x].ticket); let nw = pick(S, pool); if (up && CARDS[nw].up) nw = CARDS[nw].up;
+  let nw = drawReward(S, p, 1)[0]; /* oberste Karte des Belohnungsstapels (Goldenes Ticket → seltene) */
+  if (!nw) { const pool = CHARS[p.ch].reward.filter(x => x !== old && !CARDS[x].ticket); nw = pick(S, pool); } if (up && CARDS[nw].up) nw = CARDS[nw].up;
   p.deck[j] = nw; return true;
 }
 
@@ -222,6 +232,7 @@ function combatRewards(S, kind) {
     p.ready = false; p.cb = null;
   });
   if (kind === 'boss') {
+    if (S.bossOffer && S.bossOffer.length) backTo(S, 'bossRelic', S.bossOffer); // übrig gebliebene Boss-Relikte unter den Stapel
     const offer = drawFrom(S, 'bossRelic', BOSS_RELIC_POOL, S.players.length === 1 ? 3 : S.players.length + 1);
     S.bossOffer = offer; S.players.forEach(p => p.tasks.push({ k: 'pickBossRelic' }));
   }
@@ -262,8 +273,8 @@ function taskAct(S, p, a) {
     case 'pickCard': if ((a.t === 'take' && t.opts.includes(a.id)) || (a.t === 'skip' && !t.noSkip)) returnCards(S, p, t.opts.filter(x => x !== a.id)); // übrige Karten unter den Stapel
       if (a.t === 'take' && t.opts.includes(a.id)) { addCardToDeck(S, p, a.id); if (t.matchType && CARDS[a.id].t === t.matchType) p.gold += t.matchGold || 0; done(); } else if (a.t === 'skip' && !t.noSkip) { done(); } break;
     case 'pickRelic': if (a.t === 'take' && t.opts.includes(a.id) && (!t.shared || (S.evRelics || []).includes(a.id))) { gainRelic(S, p, a.id); if (t.shared) S.evRelics = S.evRelics.filter(x => x !== a.id); done(); } else if (a.t === 'skip') { if (!t.treasure && !t.shared) backTo(S, 'relic', t.opts); else { S.treasureSkip = (S.treasureSkip || 0) + 1; if (S.treasureSkip >= S.players.length) S.keys.sapphire = true; } done(); } break;
-    case 'pickPotion': if (a.t === 'take') { gainPotion(S, p, 0); if (p.potions.length < potionMax(S, p)) p.potions.push(t.opts[0]); else p.tasks.splice(1, 0, { k: 'potionFull', id: t.opts[0] }); done(); } else if (a.t === 'skip') done(); break;
-    case 'potionFull': if (a.t === 'swap' && p.potions[a.i] != null) { p.potions[a.i] = t.id; done(); } else if (a.t === 'skip') done(); break;
+    case 'pickPotion': if (a.t === 'take') { gainPotion(S, p, 0); if (p.potions.length < potionMax(S, p)) p.potions.push(t.opts[0]); else p.tasks.splice(1, 0, { k: 'potionFull', id: t.opts[0] }); done(); } else if (a.t === 'skip') { backTo(S, 'pot', t.opts); done(); } break;
+    case 'potionFull': if (a.t === 'swap' && p.potions[a.i] != null) { backTo(S, 'pot', [p.potions[a.i]]); p.potions[a.i] = t.id; done(); } else if (a.t === 'skip') { backTo(S, 'pot', [t.id]); done(); } break; // abgelegte Tränke unter den Trankstapel
     case 'pickBossRelic': if (a.t === 'take' && S.bossOffer.includes(a.id)) { S.bossOffer = S.bossOffer.filter(x => x !== a.id); gainRelic(S, p, a.id); done(); } else if (a.t === 'skip') done(); break;
     case 'pickDeck': {
       if (a.t === 'skip') { done(); break; }
@@ -294,7 +305,8 @@ function extraRest(p, at) { // at: Position in der Aufgabenliste (hinter der eig
 }
 function shopAct(S, p, t, a) {
   const remove = S.asc >= 8 ? REMOVE_PRICE_A8 : REMOVE_PRICE;
-  if (a.t === 'leave') { returnCards(S, p, t.cards); p.tasks.shift(); return; } // Nicht gekaufte Karten zurück unter den Stapel
+  if (a.t === 'leave') { returnCards(S, p, t.cards); p.tasks.shift(); /* Nicht gekaufte Karten zurück unter den Stapel */
+    if (S.shop && !S.players.some(q => (q.tasks || []).some(x => x.k === 'shop'))) { backTo(S, 'relic', S.shop.relics); backTo(S, 'pot', S.shop.potions); S.shop = null; } return; } // letzter verlässt den Laden: übrige Relikte/Tränke unter ihre Stapel
   if (a.t === 'giveGold') { const q = S.players.find(x => x.id === a.to && x !== p); const n = Math.min(p.gold, Math.max(1, a.n | 0)); if (q && n > 0) { p.gold -= n; q.gold += n; log(S, `${p.name} gibt ${q.name} ${n} Gold.`); } return; } // Gold teilen (Regel: Mitspieler dürfen Käufe mitbezahlen)
   if (a.t === 'buyCard') { const id = a.id, col = t.col.includes(id); const price = cardPrice(id); if ((t.cards.includes(id) || col) && p.gold >= price) { p.gold -= price; addCardToDeck(S, p, id); if (col) t.col = t.col.filter(x => x !== id); else t.cards = t.cards.filter(x => x !== id); } }
   if (a.t === 'buyRelic') { const i = S.shop.relics.indexOf(a.id); if (i >= 0) { const pr = relicPrice(S, i, a.id); if (p.gold >= pr) { p.gold -= pr; S.shop.relics[i] = null; gainRelic(S, p, a.id); } } }
@@ -307,7 +319,7 @@ function nextAct(S) {
   S.players.forEach(p => {
     const cd = CHARS[p.ch];
     p.hp = S.asc >= 6 ? Math.min(p.maxHp, p.hp + 4) : p.maxHp; // A6: statt voller Heilung nur +4
-    p.rewardPile = shuffle(S, cd.reward.slice()); // inkl. übersprungener Karten, seltene bleiben
+    p.rewardPile = shuffle(S, (p.rewardPile || []).slice()); // inkl. übersprungener Karten; genommene bleiben im Deck, seltene werden nicht gemischt
   });
   evPush(S, { t: 'act', act: S.act });
   log(S, `Akt ${S.act} beginnt.`); S.phase = 'map';

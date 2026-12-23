@@ -30,7 +30,7 @@ function startSolo() { GAME.mode = 'solo'; GAME.S = newGame((Math.random() * 2 *
 function startHost(pw) { GAME.mode = 'host'; GAME.S = newGame((Math.random() * 2 ** 31) | 0); act(GAME.S, GAME.me, { t: 'join', name: GAME.name || 'Host', ch: GAME.ch }); netJoin(newCode(), pw, true); GAME.changed(); }
 function startGuest(code, pw) { GAME.mode = 'guest'; GAME.S = null; netJoin(code.toUpperCase().trim(), pw, false); render(); }
 /* ---------- Fehlerbericht ---------- */
-const APP_VERSION = 'v53';
+const APP_VERSION = 'v54';
 const REPORT = { acts: [], errs: [] };
 document.addEventListener('input', e => { if (e.target && e.target.id === 'reptext') GAME.ui.repText = e.target.value; }); // Text bleibt beim Neuzeichnen erhalten
 window.addEventListener('error', e => { REPORT.errs.push({ t: Date.now(), msg: String(e.message), at: (e.filename || '').split('/').pop() + ':' + e.lineno + ':' + e.colno, stack: e.error && String(e.error.stack || '').slice(0, 800) }); if (REPORT.errs.length > 30) REPORT.errs.shift(); });
@@ -168,7 +168,15 @@ function blockCubes(bd, v) { // Block bis 20: über dem Leisten-Ende liegt ein W
   if (v <= t.max) { const k = at(v); return cubeAt('block', k[0], k[1], '9%', 'cB'); }
   const a = at(t.max), r = at(v - t.max); return cubeAt('block', a[0], a[1], '9%', 'cB2') + cubeAt('block', r[0], r[1], '9%', 'cB');
 }
-function shivTokens(p) { const n = p.cb && p.cb.shivs || 0; if (!n) return ''; const mine = p.id === GAME.me; /* Shivs liegen als Marker auf dem Tableau und werden aufs Ziel gezogen */
+/* Preis-Münzen aus der Händler-Tafel (2, 3, 6 sind aufgedruckt; andere Zahlen auf einer leeren Münze) */
+const SHOP_COINS = { 2: [0.8670, 0.7450], 3: [0.8670, 0.8145], 6: [0.8670, 0.8840] }, SHOP_RATIO = 2469 / 1724, COIN_W = 0.043;
+function priceCoin(n) {
+  if (!IMG.SHOPBOARD) return coinTokens(n, 'price');
+  const c = SHOP_COINS[n] || SHOP_COINS[2], w = COIN_W, h = w * SHOP_RATIO;
+  const px = ((c[0] - w / 2) / (1 - w) * 100).toFixed(2), py = ((c[1] - h / 2) / (1 - h) * 100).toFixed(2);
+  return `<span class="pcoin ${SHOP_COINS[n] ? '' : 'num'}" style="background-image:url(${IMG.SHOPBOARD});background-size:${(100 / w).toFixed(1)}% auto;background-position:${px}% ${py}%" aria-label="${n} Gold">${SHOP_COINS[n] ? '' : `<b>${n}</b>`}</span>`;
+}
+function shivTokens(p, inRow) { const n = p.cb && p.cb.shivs || 0; if (!n) return ''; if (!inRow && p.id === GAME.me && GAME.S && GAME.S.phase === 'combat') return ''; /* eigene Shivs liegen neben den Kraft-Karten */ const mine = p.id === GAME.me; /* Shivs liegen als Marker auf dem Tableau und werden aufs Ziel gezogen */
   return `<div class="shivs">${Array.from({ length: n }, (_, i) => `<span class="shivtok ${mine ? 'drag' : ''}" ${mine ? 'data-shiv="1"' : ''} data-k="sv${i}${p.id}">${IMG.T_shiv ? `<img src="${IMG.T_shiv}" alt="Shiv">` : '🗡'}</span>`).join('')}</div>`; }
 function boardHTML(p, outside, sfx) { // sfx: eindeutige Animations-Schlüssel für Tableaus anderer Spieler
   if (sfx) return boardHTML(p, outside).replace(/data-k="([^"]+)"/g, (m, k) => `data-k="${k}~${sfx}"`);
@@ -509,7 +517,7 @@ function viewCombat() {
   <section class="cside">
     ${b.slimes.length ? `<div class="slimes">${slimes}</div>` : ''}
     ${itemRows(S, p)}
-    ${b.powers.length ? `<div class="pwrow" aria-label="Aktive Kräfte">${b.powers.map(id => cardHTML(id, { data: { a: 'pwzoom', id } })).join('')}</div>` : ''}
+    ${b.powers.length || b.shivs ? `<div class="pwrow" aria-label="Aktive Kräfte">${b.powers.map(id => cardHTML(id, { data: { a: 'pwzoom', id } })).join('')}${shivTokens(p, true)}</div>` : ''}
     ${pickWrap(p, pr, boardHTML(p))}${S.players.length > 1 ? `<div class="tabname">${esc(p.name)}</div>` : ''}
     <div class="me">${IMG['B_' + p.ch] ? (hui.imgPanel || '') : `<span class="hpbig">❤ ${p.hp}/${p.maxHp}</span><span class="en">⚡${b.energy}</span>${statusBadges({ block: b.block, str: b.str + b.tmpStr, weak: b.weak, vuln: b.vuln })}${hui.panel || ''}`}${b.powers.length ? `<span class="pw" data-a="powers">✦${b.powers.length}</span>` : ''}</div>
     ${S.players.length > 1 ? `<div class="coboards">${S.players.filter(q => q !== p).map(q => `<div class="coboard ${q.hp > 0 ? '' : 'dead'} ${q.ready ? 'ready' : ''}">${pickWrap(q, pr, tableauOf(q, '', q.id))}<div class="tabname">${esc(q.name)}${q.ready ? ' <small>✓ fertig</small>' : ''}</div></div>`).join('')}</div>` : ''}
@@ -583,17 +591,17 @@ function viewTasks() {
     case 'shop': { // Händler-Tafel aus dem Mod: oben 3 Relikte (links im Angebot −1), unten 3 Tränke, rechts Karte entfernen und Kartenpreise
       const S2 = S.shop, rem = S.asc >= 8 ? REMOVE_PRICE_A8 : REMOVE_PRICE, X = [[0.028, 0.242], [0.272, 0.485], [0.515, 0.728]];
       const slot = (x, y, inner) => `<div class="sslot" style="left:${x[0] * 100}%;width:${(x[1] - x[0]) * 100}%;top:${y[0] * 100}%;height:${(y[1] - y[0]) * 100}%">${inner}</div>`;
-      const rel = S2.relics.map((id, i) => slot(X[i], [0.041, 0.471], id ? `${relicHTML(id, `data-a="focus" data-v="R:${id}"`, 'big')}<span class="sprice ${p.gold < relicPrice(S, i, id) ? 'poor' : ''}">${coinTokens(relicPrice(S, i, id), 'price')}</span>` : '')).join('');
-      const pot = S2.potions.map((id, i) => slot(X[i], [0.526, 0.959], id ? `${potionHTML(id, `data-a="focus" data-v="P:${id}"`, 'big')}<span class="sprice ${p.gold < POTIONS[id].p ? 'poor' : ''}">${coinTokens(POTIONS[id].p, 'price')}</span>` : '')).join('');
+      const rel = S2.relics.map((id, i) => slot(X[i], [0.041, 0.471], id ? `${relicHTML(id, `data-a="focus" data-v="R:${id}"`, 'big')}<span class="sprice ${p.gold < relicPrice(S, i, id) ? 'poor' : ''}">${priceCoin(relicPrice(S, i, id))}</span>` : '')).join('');
+      const pot = S2.potions.map((id, i) => slot(X[i], [0.526, 0.959], id ? `${potionHTML(id, `data-a="focus" data-v="P:${id}"`, 'big')}<span class="sprice ${p.gold < POTIONS[id].p ? 'poor' : ''}">${priceCoin(POTIONS[id].p)}</span>` : '')).join('');
       const remSpot = `<button class="sremove ${t.removed ? 'done' : ''} ${u.shopRem ? 'on' : ''}" style="left:75.8%;width:21.4%;top:4.1%;height:43%" ${t.removed || p.gold < rem ? 'disabled' : 'data-a="shopremopen"'} aria-label="Karte entfernen">${t.removed ? '<span>erledigt</span>' : ''}</button>`;
       const board = IMG.SHOPBOARD ? `<div class="shopboard"><img src="${IMG.SHOPBOARD}" alt="">${rel}${pot}${remSpot}</div>`
-        : `<h3>Relikte</h3><div class="choose">${S2.relics.map((id, i) => id ? `<div class="buy">${relicHTML(id, `data-a="focus" data-v="R:${id}"`, 'big')}${coinTokens(relicPrice(S, i, id), 'price')}</div>` : '').join('')}</div>
-           <h3>Tränke</h3><div class="choose">${S2.potions.map(id => id ? `<div class="buy">${potionHTML(id, `data-a="focus" data-v="P:${id}"`, 'big')}${coinTokens(POTIONS[id].p, 'price')}</div>` : '').join('')}</div>
+        : `<h3>Relikte</h3><div class="choose">${S2.relics.map((id, i) => id ? `<div class="buy">${relicHTML(id, `data-a="focus" data-v="R:${id}"`, 'big')}${priceCoin(relicPrice(S, i, id))}</div>` : '').join('')}</div>
+           <h3>Tränke</h3><div class="choose">${S2.potions.map(id => id ? `<div class="buy">${potionHTML(id, `data-a="focus" data-v="P:${id}"`, 'big')}${priceCoin(POTIONS[id].p)}</div>` : '').join('')}</div>
            <button ${t.removed || p.gold < rem ? 'disabled' : 'data-a="shopremopen"'}>Karte entfernen (${rem} Gold)${t.removed ? ' – erledigt' : ''}</button>`;
       const others = S.players.filter(q => q !== p);
       h = `<h2>Händler</h2><div class="purse">${coinTokens(p.gold, 'big')}</div>${board}
       ${u.shopRem && !t.removed ? `<h3>Karte entfernen für ${rem} Gold</h3><div class="choose decklist">${p.deck.map((id, j) => CARDS[id].noRemove ? '' : cardHTML(id, { data: { a: 'focus', v: 'D:' + j, id } })).join('')}</div>` : ''}
-      <h3>Deine Karten</h3><div class="choose shopcards">${t.cards.map(id => `<div class="buy r-${cardRarity(id)}">${cardHTML(id, { data: { a: 'focus', v: 'C:' + id } })}<span class="sprice ${p.gold < cardPrice(id) ? 'poor' : ''}">${coinTokens(cardPrice(id), 'price')}</span></div>`).join('') || '<p class="hint">Alles gekauft.</p>'}</div>
+      <h3>Deine Karten</h3><div class="choose shopcards">${t.cards.map(id => `<div class="buy r-${cardRarity(id)}">${cardHTML(id, { data: { a: 'focus', v: 'C:' + id } })}<span class="sprice ${p.gold < cardPrice(id) ? 'poor' : ''}">${priceCoin(cardPrice(id))}</span></div>`).join('') || '<p class="hint">Alles gekauft.</p>'}</div>
       ${others.length ? `<h3>Gold geben</h3><p class="hint">Mitspieler dürfen deine Käufe mitbezahlen – und du ihre.</p><div class="givegold">${others.map(q => `<button data-a="givegold" data-v="${esc(q.id)}" ${p.gold < 1 ? 'disabled' : ''}>${heroIcon(q)} +1 an ${esc(q.name)}</button>`).join('')}</div>` : ''}
       <button class="big" data-a="leave">Weiter</button>`;
       break;
