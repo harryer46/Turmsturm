@@ -968,3 +968,12 @@ header .rclock b{color:var(--acc);font-weight:600}
 
 /* Karten ohne Rand: Ecken rund wie die Karte selbst (skaliert mit der Größe) */
 .card.has-img{border:0;border-radius:5.2% / 3.7%;background:transparent}
+
+/* Hochformat: Spielfeld über die volle Höhe, Hand + Stapel liegen ohne Hintergrund darüber */
+@media not ((orientation:landscape) and (min-width:560px)){
+  main.combat{position:relative;padding-bottom:0}
+  main.combat .cscroll{flex:1 1 0;padding-top:2px;padding-bottom:calc(var(--dockh, 240px) + 8px);scroll-padding-bottom:var(--dockh, 240px)}
+  main.combat .dock{position:absolute;left:0;right:0;bottom:0;z-index:30;background:none;pointer-events:none;padding-left:8px;padding-right:8px}
+  main.combat .dock .pile,main.combat .dock button,main.combat .dock .fs,main.combat .dock .card,main.combat .dock .hint{pointer-events:auto}
+  main.combat .cnote{position:absolute;left:8px;right:8px;bottom:calc(var(--dockh, 240px) + 4px);z-index:31}
+}

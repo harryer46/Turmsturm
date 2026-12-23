@@ -30,7 +30,7 @@ function startSolo() { GAME.mode = 'solo'; GAME.S = newGame((Math.random() * 2 *
 function startHost(pw) { GAME.mode = 'host'; GAME.S = newGame((Math.random() * 2 ** 31) | 0); act(GAME.S, GAME.me, { t: 'join', name: GAME.name || 'Host', ch: GAME.ch }); netJoin(newCode(), pw, true); GAME.changed(); }
 function startGuest(code, pw) { GAME.mode = 'guest'; GAME.S = null; netJoin(code.toUpperCase().trim(), pw, false); render(); }
 /* ---------- Fehlerbericht ---------- */
-const APP_VERSION = 'v56';
+const APP_VERSION = 'v57';
 const REPORT = { acts: [], errs: [] };
 document.addEventListener('input', e => { if (e.target && e.target.id === 'reptext') GAME.ui.repText = e.target.value; }); // Text bleibt beim Neuzeichnen erhalten
 window.addEventListener('error', e => { REPORT.errs.push({ t: Date.now(), msg: String(e.message), at: (e.filename || '').split('/').pop() + ':' + e.lineno + ':' + e.colno, stack: e.error && String(e.error.stack || '').slice(0, 800) }); if (REPORT.errs.length > 30) REPORT.errs.shift(); });
@@ -241,6 +241,12 @@ function hpDial(e) { // Ersatz-Anzeige, solange die HP-Tafel nicht importiert is
 }
 
 /* ---------- Bildschirme ---------- */
+function syncDockH(el) { // Hand liegt über dem Spielfeld: Feld bekommt unten so viel Scroll-Platz, wie die Hand hoch ist
+  const m = el.querySelector('main.combat'), d = m && m.querySelector('.dock'); if (!d) return;
+  const set = () => { const h = Math.ceil(d.getBoundingClientRect().height); if (h && m.style.getPropertyValue('--dockh') !== h + 'px') m.style.setProperty('--dockh', h + 'px'); };
+  if (syncDockH.h) m.style.setProperty('--dockh', syncDockH.h); set(); syncDockH.h = m.style.getPropertyValue('--dockh');
+  if (window.ResizeObserver) { if (syncDockH.ro) syncDockH.ro.disconnect(); syncDockH.ro = new ResizeObserver(() => { set(); syncDockH.h = m.style.getPropertyValue('--dockh'); }); syncDockH.ro.observe(d); }
+}
 function render() {
   if (GAME.ui.panel === 'report' && document.activeElement && document.activeElement.id === 'reptext') return; // beim Tippen nicht neu zeichnen
   const el = $('#app'); const S = GAME.S; let h = '';
@@ -252,6 +258,7 @@ function render() {
   else h = viewEnd();
   const snap = fxSnap(); const oldSc = el.querySelector('.cscroll'), keepTop = oldSc ? oldSc.scrollTop : null;
   el.innerHTML = h + viewOverlay();
+  syncDockH(el);
   const sc = el.querySelector('.cscroll');
   if (sc) { const key = S.floor + '|' + (S.roomCount || 0); if (render.scKey !== key || keepTop == null) { render.scKey = key; requestAnimationFrame(() => { const r = sc.querySelector('.row.mine .enemy') ? sc.querySelector('.row.mine') : sc.querySelector('.row.allrow') || sc.querySelector('.row.mine') || sc.querySelector('.row'); if (r) sc.scrollTop = Math.max(0, r.offsetTop - sc.offsetTop - 6); }); } else sc.scrollTop = keepTop; }
   fitField(); // Layout fertigstellen, bevor Bewegungen berechnet werden (sonst gleiten Würfel bei jedem Neuzeichnen)
@@ -808,8 +815,9 @@ function handStartDrag(e) {
   Object.assign(HAND, { mode: 'drag', uid, ghost: g, gw: r.width, gh: r.height, tgt: cardNeedsMonster(id), aoe: cardIsAoe(id) });
   Object.assign(DRAG, { on: true, kind: 'card', u: uid, tgt: HAND.tgt, aoe: HAND.aoe }); // für Scry/Leuchten
   { const sc = document.querySelector('#app .cscroll'); if (sc) { const z = HAND.tgt ? (document.querySelector('#app .row.mine .enemy') ? document.querySelector('#app .row.mine') : document.querySelector('#app .row.allrow')) : document.querySelector('#app .cside .board') || document.querySelector('#app .cside');
-    if (z) { const zr = z.getBoundingClientRect(), sr = sc.getBoundingClientRect(); if (zr.top < sr.top || zr.bottom > sr.bottom) sc.scrollBy({ top: zr.top < sr.top ? zr.top - sr.top - 6 : Math.min(zr.top - sr.top - 6, zr.bottom - sr.bottom + 6), behavior: 'smooth' }); }
-    clearInterval(HAND.edge); HAND.edge = setInterval(() => { if (!HAND.on) return clearInterval(HAND.edge); const r = sc.getBoundingClientRect(), y = HAND.ly; if (y == null) return; if (y < r.top + 50) sc.scrollBy(0, -14); else if (y > r.bottom - 40 && y < r.bottom + 10) sc.scrollBy(0, 14); }, 30); } }
+    const dh = parseFloat(getComputedStyle(sc.closest('main') || sc).getPropertyValue('--dockh')) || 0; /* Hand liegt über dem unteren Feldrand */
+    if (z) { const zr = z.getBoundingClientRect(), s0 = sc.getBoundingClientRect(), sr = { top: s0.top, bottom: s0.bottom - dh }; if (zr.top < sr.top || zr.bottom > sr.bottom) sc.scrollBy({ top: zr.top < sr.top ? zr.top - sr.top - 6 : Math.min(zr.top - sr.top - 6, zr.bottom - sr.bottom + 6), behavior: 'smooth' }); }
+    clearInterval(HAND.edge); HAND.edge = setInterval(() => { if (!HAND.on) return clearInterval(HAND.edge); const r0 = sc.getBoundingClientRect(), r = { top: r0.top, bottom: r0.bottom - dh }, y = HAND.ly; if (y == null) return; if (y < r.top + 50) sc.scrollBy(0, -14); else if (y > r.bottom - 40 && y < r.bottom + 10) sc.scrollBy(0, 14); }, 30); } }
   if (HAND.aoe) document.body.classList.add('drag-aoe'); document.body.classList.add(HAND.tgt ? 'drag-enemy' : 'drag-board'); if (navigator.vibrate) vib(6);
   return true;
 }
