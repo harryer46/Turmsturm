@@ -962,3 +962,6 @@ header .rclock b{color:var(--acc);font-weight:600}
 .pcoin.num b{position:relative;font:700 calc(var(--coin) * 1.05)/1 Georgia,serif;color:#3a2410}
 .sprice .pcoin,.buy .pcoin{margin-top:2px}
 .sprice.poor .pcoin{filter:grayscale(.7) brightness(.7) drop-shadow(0 2px 3px rgba(0,0,0,.6))}
+
+/* Leere Stapel: kein gestrichelter Rahmen mehr (Platz bleibt frei) */
+.dock .pile.empty{border:none;background:none;box-shadow:none}

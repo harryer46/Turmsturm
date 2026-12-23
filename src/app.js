@@ -30,7 +30,7 @@ function startSolo() { GAME.mode = 'solo'; GAME.S = newGame((Math.random() * 2 *
 function startHost(pw) { GAME.mode = 'host'; GAME.S = newGame((Math.random() * 2 ** 31) | 0); act(GAME.S, GAME.me, { t: 'join', name: GAME.name || 'Host', ch: GAME.ch }); netJoin(newCode(), pw, true); GAME.changed(); }
 function startGuest(code, pw) { GAME.mode = 'guest'; GAME.S = null; netJoin(code.toUpperCase().trim(), pw, false); render(); }
 /* ---------- Fehlerbericht ---------- */
-const APP_VERSION = 'v54';
+const APP_VERSION = 'v55';
 const REPORT = { acts: [], errs: [] };
 document.addEventListener('input', e => { if (e.target && e.target.id === 'reptext') GAME.ui.repText = e.target.value; }); // Text bleibt beim Neuzeichnen erhalten
 window.addEventListener('error', e => { REPORT.errs.push({ t: Date.now(), msg: String(e.message), at: (e.filename || '').split('/').pop() + ':' + e.lineno + ':' + e.colno, stack: e.error && String(e.error.stack || '').slice(0, 800) }); if (REPORT.errs.length > 30) REPORT.errs.shift(); });
@@ -302,8 +302,8 @@ function viewStart() {
       <p class="sub">Gemeinsam den Turm erklimmen</p>
       ${inkPath()}
       <label class="ink">Dein Name<input id="nm" maxlength="16" value="${esc(GAME.name)}" placeholder="Name"></label>
-      <button class="cardbtn" data-a="solo">Allein spielen</button>
-      ${resume ? `<button class="inkbtn" data-a="resume">Letztes Spiel fortsetzen</button><p class="saveinfo">${saveInfo(sv)}</p>` : ''}
+      ${resume ? `<button class="cardbtn" data-a="resume">${sv.mode === 'host' ? 'Gruppe fortsetzen' : 'Allein fortsetzen'}</button><p class="saveinfo">${saveInfo(sv)}</p>
+      <button class="inkbtn" data-a="solo">Neues Spiel allein</button>` : '<button class="cardbtn" data-a="solo">Allein spielen</button>'}
       <label class="inkbtn file">Spielstand laden<input type="file" id="savefile" accept=".json,application/json" hidden></label>${GAME.ui.saveMsg ? `<p class="hint">${esc(GAME.ui.saveMsg)}</p>` : ''}
     </section>
     <section class="sright">
