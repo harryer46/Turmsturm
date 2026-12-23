@@ -937,3 +937,17 @@ button[data-a=rollok]{animation:rollIn .4s ease-out both;animation-delay:1.5s}
 
 .fxgain.fxwait{top:15%;left:82%}
 .fxgain.fxwait .glbl{font-size:30px}
+
+/* Hand über die volle Breite: oben schmal Stapel + Knöpfe, darunter die Hand */
+.dock{display:grid;grid-template-columns:auto 1fr auto;grid-template-areas:"dl . dr" "hand hand hand";align-items:end;column-gap:6px;row-gap:0}
+.dock .piles3.left{grid-area:dl;padding-bottom:0}
+.dock .dright{grid-area:dr;flex-direction:row;align-items:flex-end;gap:10px;padding-bottom:0}
+.dock .dright .dbtns{display:flex;gap:6px;align-items:center}
+.dock .hand.fan{grid-area:hand;width:100%;box-sizing:border-box;--cw:min(26vw,122px);padding:8px 16px 0} /* seitlicher Rand: geneigte Randkarten bleiben im Bild */
+.dock .hand.fan .fs{margin-left:min(4px, calc((100% - var(--n) * var(--cw) - 8px) / max(1, var(--n) - 1)))}
+.dock .hand.fan .fs:first-child{margin-left:0}
+.dock .pile{width:34px;height:48px}
+@media (orientation:landscape) and (min-width:760px){ .dock .hand.fan{--cw:clamp(64px,9vw,112px)} }
+
+header .rclock{font-size:12px;color:var(--mu);font-variant-numeric:tabular-nums;white-space:nowrap}
+header .rclock b{color:var(--acc);font-weight:600}

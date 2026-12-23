@@ -30,7 +30,7 @@ function startSolo() { GAME.mode = 'solo'; GAME.S = newGame((Math.random() * 2 *
 function startHost(pw) { GAME.mode = 'host'; GAME.S = newGame((Math.random() * 2 ** 31) | 0); act(GAME.S, GAME.me, { t: 'join', name: GAME.name || 'Host', ch: GAME.ch }); netJoin(newCode(), pw, true); GAME.changed(); }
 function startGuest(code, pw) { GAME.mode = 'guest'; GAME.S = null; netJoin(code.toUpperCase().trim(), pw, false); render(); }
 /* ---------- Fehlerbericht ---------- */
-const APP_VERSION = 'v52';
+const APP_VERSION = 'v53';
 const REPORT = { acts: [], errs: [] };
 document.addEventListener('input', e => { if (e.target && e.target.id === 'reptext') GAME.ui.repText = e.target.value; }); // Text bleibt beim Neuzeichnen erhalten
 window.addEventListener('error', e => { REPORT.errs.push({ t: Date.now(), msg: String(e.message), at: (e.filename || '').split('/').pop() + ':' + e.lineno + ':' + e.colno, stack: e.error && String(e.error.stack || '').slice(0, 800) }); if (REPORT.errs.length > 30) REPORT.errs.shift(); });
@@ -42,15 +42,39 @@ function buildReport() {
     summary: S ? { phase: S.phase, act: S.act, floor: S.floor, asc: S.asc, players: S.players.map(p => ({ name: p.name, ch: p.ch, hp: p.hp, gold: p.gold })) } : null,
     errs: REPORT.errs, acts: REPORT.acts.slice(-60), log: S && S.log ? S.log.slice() : [], S }; // S: Spielstand (lässt sich auch als Spielstand laden)
 }
-function reportName() { const d = new Date(), z = n => String(n).padStart(2, '0'); return `Turmsturm Fehlerbericht ${d.getFullYear()}-${z(d.getMonth() + 1)}-${z(d.getDate())} ${z(d.getHours())}-${z(d.getMinutes())}.json`; }
-async function shareReport() { const r = buildReport(), f = new File([JSON.stringify(r)], reportName(), { type: 'application/json' });
-  try { if (navigator.canShare && navigator.canShare({ files: [f] })) { await navigator.share({ files: [f], title: 'Turmsturm Fehlerbericht', text: r.text || 'Fehlerbericht' }); GAME.ui.repMsg = 'Geteilt – danke!'; } else { downloadReport(); return; } }
-  catch (e) { if (e.name !== 'AbortError') { GAME.ui.repMsg = 'Teilen nicht möglich – Bericht wird heruntergeladen.'; downloadReport(); return; } }
-  render(); }
-function downloadReport() { const r = buildReport(), a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([JSON.stringify(r)], { type: 'application/json' })); a.download = reportName(); document.body.appendChild(a); a.click(); setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 500); GAME.ui.repMsg = 'Bericht heruntergeladen – schick die Datei einfach weiter.'; render(); }
-function githubReport() { const r = buildReport(), s = r.summary || {};
-  const body = `**Was ist passiert?**\n${r.text || '(keine Beschreibung)'}\n\n**Version:** ${r.ver} · **Phase:** ${s.phase || '-'} · Akt ${s.act || '-'} · Etage ${s.floor || '-'}${s.asc ? ' · A' + s.asc : ''}\n**Helden:** ${(s.players || []).map(p => p.name + ' (' + p.ch + ', ' + p.hp + ' LP)').join(', ')}\n**Gerät:** ${r.device.w}×${r.device.h} · ${r.device.ua}\n\n**Letzte Ereignisse:**\n${r.log.slice(-12).map(x => '- ' + (typeof x === 'string' ? x : ((r.S && r.S.players.find(q => q.id === x.pid) || {}).name || '?') + ' spielt ' + (x.c || '?'))).join('\n')}\n\n**Fehlermeldungen:**\n${r.errs.slice(-5).map(x => '- ' + x.msg + ' (' + (x.at || '') + ')').join('\n') || '- keine'}\n\n_Bitte die heruntergeladene Berichtsdatei (.json) hier anhängen._`;
-  downloadReport(); window.open('https://github.com/harryer46/Turmsturm/issues/new?title=' + encodeURIComponent('Fehler: ' + (r.text || 'ohne Beschreibung').slice(0, 60)) + '&body=' + encodeURIComponent(body.slice(0, 6000)), '_blank'); }
+async function packSave(S) { // Spielstand komprimiert (deflate-raw, base64url) – passt meist ins Ticket
+  if (!S || typeof CompressionStream === 'undefined') return null;
+  try { const raw = new TextEncoder().encode(JSON.stringify(Object.assign({}, S, { ev: [], log: [] })));
+    const buf = new Uint8Array(await new Response(new Blob([raw]).stream().pipeThrough(new CompressionStream('deflate-raw'))).arrayBuffer());
+    let bin = ''; for (let i = 0; i < buf.length; i += 0x8000) bin += String.fromCharCode.apply(null, buf.subarray(i, i + 0x8000));
+    return btoa(bin).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, ''); } catch (e) { return null; }
+}
+function openExternal(url) { // im Standardbrowser öffnen – auch aus eingebetteten Browsern (z. B. in einer App) heraus
+  if (/Android/i.test(navigator.userAgent)) {
+    let gone = false; const vis = () => { if (document.hidden) gone = true; }; document.addEventListener('visibilitychange', vis);
+    location.href = 'intent://' + url.replace(/^https:\/\//, '') + '#Intent;scheme=https;action=android.intent.action.VIEW;category=android.intent.category.BROWSABLE;end';
+    setTimeout(() => { document.removeEventListener('visibilitychange', vis); if (!gone && !document.hidden) window.open(url, '_blank', 'noopener'); }, 1500); // Übergabe nicht geklappt → normal öffnen
+    return; }
+  window.open(url, '_blank', 'noopener');
+}
+async function githubReport() {
+  const r = buildReport(), s = r.summary || {}; GAME.ui.repBusy = true; render();
+  const head = `**Was ist passiert?**\n${r.text || '(keine Beschreibung)'}\n\n**Version:** ${r.ver} · **Phase:** ${s.phase || '-'} · Akt ${s.act || '-'} · Etage ${s.floor || '-'}${s.asc ? ' · A' + s.asc : ''}\n**Helden:** ${(s.players || []).map(p => p.name + ' (' + p.ch + ', ' + p.hp + ' LP)').join(', ')}\n**Gerät:** ${r.device.w}×${r.device.h} · ${r.device.ua}\n\n`;
+  const logL = r.log.slice(-12).map(x => '- ' + (typeof x === 'string' ? x : ((r.S && r.S.players.find(q => q.id === x.pid) || {}).name || '?') + ' spielt ' + (x.c || '?')));
+  const errL = r.errs.slice(-5).map(x => '- ' + x.msg + ' (' + (x.at || '') + ')');
+  const acts = r.acts.slice(-15).map(x => JSON.stringify(x.a)).join('\n');
+  const save = await packSave(r.S);
+  const title = 'Fehler: ' + (r.text || 'ohne Beschreibung').replace(/\s+/g, ' ').slice(0, 60);
+  const build = (nLog, withActs, withSave) => `${head}**Letzte Ereignisse:**\n${logL.slice(-nLog).join('\n') || '- keine'}\n\n**Fehlermeldungen:**\n${errL.join('\n') || '- keine'}\n` +
+    (withActs && acts ? `\n<details><summary>Letzte Aktionen</summary>\n\n\`\`\`\n${acts}\n\`\`\`\n</details>\n` : '') +
+    (withSave && save ? `\n<details><summary>Spielstand (zum Nachstellen)</summary>\n\n\`\`\`\nturmsturm-save v1\n${save}\n\`\`\`\n</details>\n` : (save ? '\n_Spielstand war zu groß fürs Ticket._\n' : ''));
+  const url = b => 'https://github.com/harryer46/Turmsturm/issues/new?title=' + encodeURIComponent(title) + '&body=' + encodeURIComponent(b);
+  const MAX = 7600; let u = null; // GitHub lehnt Adressen über ~8000 Zeichen ab
+  for (const [n, a, sv] of [[12, true, true], [12, false, true], [6, false, true], [12, true, false], [6, false, false]]) { const x = url(build(n, a, sv)); if (x.length <= MAX) { u = x; break; } }
+  if (!u) u = url(build(4, false, false).slice(0, 3000));
+  GAME.ui.repBusy = false; GAME.ui.repMsg = 'Ticket wird im Browser geöffnet …'; GAME.ui.panel = null; GAME.ui.repText = ''; render();
+  openExternal(u);
+}
 function fxLive() { return FX.cbActed || performance.now() - (FX.cbStart || 0) > 3500; } // Kampf läuft (eigene Aktion oder Aufbau vorbei, z. B. bei Mitspielern)
 function fxReset() { FX.evSeen = null; FX.booted = false; FX.prev = null; FX.mine = null; FX.ph = null; FX.cbActed = false; } // nach Laden/Fortsetzen nichts nachspielen
 function resume() { fxReset(); const sv = LS.get('ts_save', null); if (!sv) return; GAME.S = sv.S; const m0 = GAME.S.mapA; if (m0 && !m0.board && !m0.pos && sv.mode !== 'guest') GAME.S.mapA = makeActMap(GAME.S); GAME.mode = sv.mode; if (sv.mode === 'host') netJoin(sv.code, sv.pw, true); render(); }
@@ -227,9 +251,15 @@ function render() {
   fxReveal(); fxEvents(); initCarousel(); initMap(); fxPhase(); fitField(); if (HAND.keep != null && !HAND.on) { const fs = handSlots().find(f => fsUid(f) === HAND.keep); HAND.peekFs = undefined; if (fs) requestAnimationFrame(() => setPeek(fs, true)); else HAND.keep = null; } { const ov = document.getElementById('hzoom'); if (ov && (!me() || !me().cb || GAME.S.phase !== 'combat' || ov._i >= me().cb.hand.length)) ov.remove(); } requestAnimationFrame(fitField); setTimeout(fitField, 120);
   document.querySelectorAll('#app .cfield img').forEach(im => { if (!im.complete) im.addEventListener('load', () => requestAnimationFrame(fitField), { once: true }); });
 }
+/* Spielzeit des Runs: zählt nur, solange das Spiel sichtbar ist und gespielt wird (nicht im Lobby/Endbildschirm) */
+function fmtRun(ms) { const t = Math.floor(ms / 1000), h = Math.floor(t / 3600), m = Math.floor(t / 60) % 60, s = t % 60, z = n => String(n).padStart(2, '0'); return h ? `${h}:${z(m)}:${z(s)}` : `${m}:${z(s)}`; }
+function runActive(S) { return S && S.players && S.players.length && !['lobby', 'win', 'lose'].includes(S.phase); }
+function runClock() { const S = GAME.S; return S && S.phase !== 'lobby' && S.playMs != null || runActive(S) ? `<span class="rclock" title="Spielzeit dieses Runs">⏱ <b id="rclock">${fmtRun(S.playMs || 0)}</b></span>` : ''; }
+setInterval(() => { const S = GAME.S; if (!runActive(S) || document.hidden) return; S.playMs = (S.playMs || 0) + 1000; const el = document.getElementById('rclock'); if (el) el.textContent = fmtRun(S.playMs);
+  if (GAME.mode !== 'guest' && S.playMs % 30000 === 0) try { const sv = LS.get('ts_save', null); if (sv && sv.S) { sv.S.playMs = S.playMs; LS.set('ts_save', sv); } } catch (e) { } }, 1000); // Gäste zählen nur zur Anzeige, der Host-Wert kommt mit jeder Synchronisierung
 function topBar(extra) {
   const net = GAME.mode && GAME.mode !== 'solo' ? `<span class="net ${NET.peers.size ? 'on' : ''}">${GAME.mode === 'host' ? 'Host' : 'Gast'} · ${esc(NET.code)} · ${NET.peers.size + 1} online</span>` : '';
-  return `<header><span class="logo">Turmsturm</span>${net}${extra || ''}<span class="grow"></span><button data-a="panel" data-v="report" class="ic" title="Fehler melden" aria-label="Fehler melden">🐞</button><button data-a="panel" data-v="menu" class="ic">☰</button></header>`;
+  return `<header><span class="logo">Turmsturm</span>${net}${extra || ''}<span class="grow"></span>${runClock()}<button data-a="panel" data-v="report" class="ic" title="Fehler melden" aria-label="Fehler melden">🐞</button><button data-a="panel" data-v="menu" class="ic">☰</button></header>`;
 }
 // Tinten-Symbole im Stil der Plan-Tafel (selbst gezeichnet)
 const INK = {
@@ -584,7 +614,7 @@ function ascUnlock(S) { // gibt die neu freigeschaltete Stufe zurück (oder 0)
 function viewEnd() {
   const S = GAME.S; const win = S.phase === 'win';
   const unl = win ? ascUnlock(S) : 0; if (unl) viewEnd.unl = unl;
-  return `${topBar()}<main class="start"><h1>${win ? '🏆 Der Turm ist bezwungen!' : '💀 Gefallen'}</h1>${!win ? `<p>Akt ${S.act || 1}</p>` : ''}<p>Räume: ${S.roomCount || 0} · Ascension ${S.asc}</p>${win && viewEnd.unl ? `<p class="ascnew">🔓 Ascension ${viewEnd.unl} freigeschaltet!</p>` : win && (S.act || 1) < FINAL_ACT ? `<p><small>Neue Ascension-Stufen gibt es für den Sieg über den Akt-3-Boss.</small></p>` : ''}<div class="party">${partyChips()}</div>
+  return `${topBar()}<main class="start"><h1>${win ? '🏆 Der Turm ist bezwungen!' : '💀 Gefallen'}</h1>${!win ? `<p>Akt ${S.act || 1}</p>` : ''}<p>Räume: ${S.roomCount || 0} · Ascension ${S.asc} · Spielzeit ${fmtRun(S.playMs || 0)}</p>${win && viewEnd.unl ? `<p class="ascnew">🔓 Ascension ${viewEnd.unl} freigeschaltet!</p>` : win && (S.act || 1) < FINAL_ACT ? `<p><small>Neue Ascension-Stufen gibt es für den Sieg über den Akt-3-Boss.</small></p>` : ''}<div class="party">${partyChips()}</div>
   ${GAME.mode !== 'guest' ? '<button class="big" data-a="again">Neue Runde</button>' : ''}<button data-a="leave">Hauptmenü</button></main>`;
 }
 function viewOverlay() {
@@ -627,9 +657,10 @@ function viewOverlay() {
   }
   if (u.panel === 'report') {
     return `<div class="ov scroll"><div class="panel report"><h3>🐞 Fehler melden</h3>
-      <p class="hint">Was ist passiert, und was hättest du erwartet? Der Bericht enthält automatisch den Spielstand, die letzten Aktionen und Fehlermeldungen – damit lässt sich der Fehler nachstellen.</p>
+      <p class="hint">Was ist passiert, und was hättest du erwartet? Das Ticket enthält automatisch den Spielstand, die letzten Aktionen und Fehlermeldungen – damit lässt sich der Fehler nachstellen.</p>
       <textarea id="reptext" rows="5" placeholder="z. B. Dagger Throw: nach dem Ausspielen konnte ich keine Karte abwerfen …">${esc(u.repText || '')}</textarea>
-      <div class="repbtns">${navigator.canShare ? '<button class="big" data-a="repshare">Teilen (WhatsApp, Mail …)</button>' : ''}<button data-a="repdl">Herunterladen</button><button data-a="repgh">Als GitHub-Issue</button></div>
+      <div class="repbtns"><button class="big" data-a="repgh" ${u.repBusy ? 'disabled' : ''}>Ticket auf GitHub öffnen</button></div>
+      <p class="hint">Öffnet sich im Standardbrowser. Dort bist du bei GitHub angemeldet – nur noch auf „Create“ tippen. Spielstand und letzte Aktionen stehen schon im Ticket.</p>
       ${u.repMsg ? `<p class="status">${esc(u.repMsg)}</p>` : ''}<p class="hint">Version ${APP_VERSION} · ${REPORT.errs.length} Fehlermeldung(en) seit dem Start</p><button data-a="close">Schließen</button></div></div>`;
   }
   if (u.panel === 'menu') {
@@ -966,8 +997,6 @@ document.addEventListener('click', e => {
     case 'carfocusOLD': { const car = document.getElementById('car'); const sl = car && car.children[+v]; if (sl && +v !== CAR.i) sl.scrollIntoView({ behavior: 'smooth', inline: 'center', block: 'nearest' }); break; }
     case 'pre': sfx('coin'); GAME.dispatch({ t: 'pre' }); break;
     case 'rollok': GAME.dispatch({ t: 'rollok' }); break;
-    case 'repshare': shareReport(); break;
-    case 'repdl': downloadReport(); break;
     case 'repgh': githubReport(); break;
     case 'shopremopen': u.shopRem = !u.shopRem; render(); break;
     case 'givegold': sfx('coin'); GAME.dispatch({ t: 'giveGold', to: v, n: 1 }); break;
