@@ -73,6 +73,7 @@ function sfx(kind) {
     case 'card': sfxNoise(c, t, 0.16, 2400, 900, 0.8, 0.22); break;                        // Karte gleitet
     case 'draw': sfxNoise(c, t, 0.09, 3200, 1800, 1.2, 0.12); break;
     case 'flip': sfxNoise(c, t, 0.07, 1500, 3000, 1.5, 0.15); break;
+    case 'ping': sfxTone(c, t, 0.12, 880, 1320, 0.16, 'sine'); sfxTone(c, t + 0.11, 0.16, 1320, 1320, 0.12, 'sine'); break; // Ping
     case 'hit': sfxNoise(c, t, 0.18, 900, 120, 0.7, 0.5, 'lowpass'); sfxTone(c, t, 0.14, 160, 60, 0.35, 'triangle'); break;
     case 'hurt': sfxNoise(c, t, 0.3, 600, 80, 0.6, 0.6, 'lowpass'); sfxTone(c, t, 0.25, 110, 45, 0.45, 'sawtooth'); break;
     case 'shield': // Treffer prallt am Schild ab: metallisches Klirren
@@ -175,7 +176,8 @@ function fxEvents() {
     if (e.t === 'act') fxq(() => { const g = document.createElement('div'); g.className = 'fxact'; g.innerHTML = `<b>Akt ${['', 'I', 'II', 'III', 'IV'][e.act] || e.act}</b><small>Alle heilen · neuer Plan</small>`; document.body.appendChild(g); sfx('win'); setTimeout(() => g.remove(), 2400); }, 1800);
     if (e.t === 'nodmg') fxq(() => { fxFloat('e' + e.uid, e.why === 'weak' ? '0 · Schwach' : '0', 'miss', e.why === 'weak' && IMG.T_weak); sfx('deny'); }, 450);
     if (e.t === 'undo') sfx('undo');
-    if (e.t === 'autoplay') fxAutoPlay(e.c, e.ex, e.pid); // oberste Karte wird automatisch gespielt
+    if (e.t === 'autoplay') fxAutoPlay(e.c, e.ex, e.pid);
+    if (e.t === 'ping') { sfx('ping'); vib(e.pid === GAME.me ? 0 : 25); const el = document.querySelector(`#app .enemy[data-v="${e.uid}"]`); if (el) { el.classList.remove('pinged'); void el.offsetWidth; el.classList.add('pinged'); setTimeout(() => el.classList.remove('pinged'), 1300); } } // oberste Karte wird automatisch gespielt
   });
 }
 

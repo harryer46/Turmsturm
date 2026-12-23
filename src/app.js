@@ -30,7 +30,7 @@ function startSolo() { GAME.mode = 'solo'; GAME.S = newGame((Math.random() * 2 *
 function startHost(pw) { GAME.mode = 'host'; GAME.S = newGame((Math.random() * 2 ** 31) | 0); GAME.S.runId = newCode() + Date.now().toString(36); act(GAME.S, GAME.me, { t: 'join', name: GAME.name || 'Host', ch: GAME.ch }); netJoin(newCode(), pw, true); GAME.changed(); }
 function startGuest(code, pw) { GAME.mode = 'guest'; GAME.S = null; netJoin(code.toUpperCase().trim(), pw, false); render(); }
 /* ---------- Fehlerbericht ---------- */
-const APP_VERSION = 'v62';
+const APP_VERSION = 'v63';
 const REPORT = { acts: [], errs: [] };
 document.addEventListener('input', e => { if (e.target && e.target.id === 'reptext') GAME.ui.repText = e.target.value; }); // Text bleibt beim Neuzeichnen erhalten
 window.addEventListener('error', e => { REPORT.errs.push({ t: Date.now(), msg: String(e.message), at: (e.filename || '').split('/').pop() + ':' + e.lineno + ':' + e.colno, stack: e.error && String(e.error.stack || '').slice(0, 800) }); if (REPORT.errs.length > 30) REPORT.errs.shift(); });
@@ -511,7 +511,7 @@ function viewCombat() {
     const onCard = img && HPTRACK[e.id] && !EN[e.id].hpPP; // LP stehen als Würfel auf der Karte
     const useBoard = img && !onCard; // LP auf der HP-Tafel des Spiels
     return `<div class="enemy ${pick ? 'pick' : ''} ${EN[e.id].boss ? 'boss' : ''} ${img ? 'withimg' : ''} ${useBoard ? 'hpb' : ''}" data-a="enemy" data-v="${e.uid}" data-k="e${e.uid}">
-      ${img ? `<div class="eimg"><img src="${img}" alt="">${enemyCubes(e)}${intentMark(S, e)}${hpppMark(e, S)}<div class="otok">${statusBadges(e)}</div>${EN[e.id].intent.t === 'cube' && !ENEMY_ROWS[e.id] ? `<div class="ichip">◆ Zeile ${e.cube + 1}</div>` : ''}</div>` : `<div class="eph">${esc(enemyLabel(e.id))}<small>${esc(enemyPassives(e.id).join(' · '))}</small></div>`}
+      ${pingMarks(S, e)}${img ? `<div class="eimg"><img src="${img}" alt="">${enemyCubes(e)}${intentMark(S, e)}${hpppMark(e, S)}<div class="otok">${statusBadges(e)}</div>${EN[e.id].intent.t === 'cube' && !ENEMY_ROWS[e.id] ? `<div class="ichip">◆ Zeile ${e.cube + 1}</div>` : ''}</div>` : `<div class="eph">${esc(enemyLabel(e.id))}<small>${esc(enemyPassives(e.id).join(' · '))}</small></div>`}
       ${useBoard ? hpBoard(e) : ''}
       ${onCard || useBoard ? '' : `<div class="ebar"><div class="hp"><i style="width:${Math.round(100 * e.hp / e.maxHp)}%"></i><span>${e.hp}/${e.maxHp}</span></div>${img ? '' : statusBadges(e)}</div>`}
       ${img ? '' : `<div class="intent">${intent}</div>`}</div>`;
@@ -661,6 +661,7 @@ function viewEnd() {
 }
 function viewOverlay() {
   const u = GAME.ui;
+  if (u.ping) { const h = pingMenuHTML(); if (h) return h; }
   if (u.focus) { const h = focusHTML(); if (h) return h; }
   if (u.zoom) {
     const z = u.zoom, k = z.slice(0, 2), id = z.slice(2);
@@ -952,7 +953,9 @@ let pressTimer = null, longPressed = false;
 document.addEventListener('pointerdown', e => {
   const c = e.target.closest('.card,.enemy,.relic,.potion'); longPressed = false; clearTimeout(pressTimer); if (c && c.closest('.hand')) return;
   if (!c) return;
-  pressTimer = setTimeout(() => { longPressed = true; const id = (c.classList.contains('relic') ? 'R:' + c.dataset.id : c.classList.contains('potion') ? 'P:' + c.dataset.id : null) || c.dataset.id || (c.classList.contains('enemy') ? 'E:' + aliveEnemies(GAME.S).find(x => String(x.uid) === c.dataset.v).id : null); if (id) { GAME.ui.zoom = id; render(); } }, 480);
+  pressTimer = setTimeout(() => { longPressed = true;
+    if (c.classList.contains('enemy') && c.dataset.v && GAME.S && GAME.S.phase === 'combat' && me() && me().cb) { const r = c.getBoundingClientRect(); GAME.ui.ping = { uid: +c.dataset.v, x: Math.round(e.clientX || r.left + r.width / 2), y: Math.round(e.clientY || r.top + r.height / 2) }; vib(15); sfx('flip'); render(); return; } // Ping-Menü
+    const id = (c.classList.contains('relic') ? 'R:' + c.dataset.id : c.classList.contains('potion') ? 'P:' + c.dataset.id : null) || c.dataset.id || (c.classList.contains('enemy') ? 'E:' + aliveEnemies(GAME.S).find(x => String(x.uid) === c.dataset.v).id : null); if (id) { GAME.ui.zoom = id; render(); } }, 480);
 });
 ['pointerup', 'pointercancel', 'pointermove'].forEach(t => document.addEventListener(t, ev => { if (t !== 'pointermove' || Math.abs(ev.movementX) + Math.abs(ev.movementY) > 6) clearTimeout(pressTimer); }));
 document.addEventListener('contextmenu', e => { if (e.target.closest('.card,.enemy')) e.preventDefault(); });
@@ -1017,6 +1020,8 @@ document.addEventListener('click', e => {
       if (HAND.justEnded) return; // Hand-Gesten erledigen Auswahl und Ausspielen
       u.zoom = b.cards[uid]; render(); return;
     }
+    case 'pingk': { const pg = u.ping; u.ping = null; if (!pg) break; if (v === 'look') { const en = aliveEnemies(GAME.S).find(x => x.uid === pg.uid); if (en) u.zoom = 'E:' + en.id; render(); break; } GAME.dispatch({ t: 'ping', uid: pg.uid, k: v }); break; }
+    case 'pclose': if (e.target.closest('button')) return; u.ping = null; render(); break;
     case 'enemy': {
       const uid = +v; const b = p && p.cb; if (!b) return;
       if (b.prompt && b.prompt.kind === 'enemy') GAME.dispatch({ t: 'answer', v: uid });
@@ -1227,6 +1232,21 @@ function coInfoHTML(q) { // Mitspieler-Details direkt unter seinem Tableau (wie 
   const b = q.cb; if (!b) return '';
   const row = (lbl, html) => html ? `<div class="corow"><span class="rlab">${lbl}</span><div class="cocards">${html}</div></div>` : '';
   return `<div class="coinfo" data-a="pview" data-v="${q.id}">${row(`Hand ${b.hand.length}`, b.hand.map(x => cardHTML(b.cards[x], { cls: 'mini' })).join('') || '<span class="hint">leer</span>')}${row('Kräfte', b.powers.map(id => cardHTML(id, { cls: 'mini' })).join(''))}${row('Relikte · Tränke', (q.relics || []).map(r => relicHTML(r.id, '', 'mini')).join('') + (q.potions || []).map(id => potionHTML(id, '', 'mini')).join(''))}</div>`;
+}
+/* ---------- Pings auf Monstern ---------- */
+const PINGS = { help: ['🆘', 'Hilfe'], atk: ['⚔️', 'Angriff'], vuln: ['', 'Verwundbar'], weak: ['', 'Schwach'], poison: ['', 'Gift'] };
+function pingIcon(k) { const t = { vuln: 'vuln', weak: 'weak', poison: 'poison' }[k]; return t && IMG['T_' + t] ? `<img src="${IMG['T_' + t]}" alt="">` : (PINGS[k][0] || { vuln: '💔', weak: '🗡️', poison: '☠️' }[k]); }
+function pingMarks(S, e) { const L = (S.combat && S.combat.pings || []).filter(x => x.uid === e.uid); if (!L.length) return '';
+  return `<div class="pings">${L.map(x => { const q = S.players.find(p => p.id === x.pid) || {}; const col = (CHARS[q.ch] || {}).color || '#f3d27a';
+    return `<span class="ping k-${x.k}" style="--pc:${col}" title="${esc((q.name || '') + ': ' + PINGS[x.k][1])}"><i>${pingIcon(x.k)}</i><b>${esc((q.name || '?').slice(0, 8))}</b></span>`; }).join('')}</div>`; }
+function pingMenuHTML() {
+  const pg = GAME.ui.ping, S = GAME.S; if (!pg || !S || !S.combat || !aliveEnemies(S).some(x => x.uid === pg.uid)) { GAME.ui.ping = null; return ''; }
+  const mine = (S.combat.pings || []).some(x => x.uid === pg.uid && x.pid === GAME.me);
+  const opts = ['help', 'atk', 'vuln', 'weak', 'poison'].map(k => [k, pingIcon(k), PINGS[k][1]]).concat([['look', '🔍', 'Ansehen']], mine ? [['clear', '✕', 'Entfernen']] : []);
+  const W = window.innerWidth, H = window.innerHeight, R = 92, cx = Math.max(R + 34, Math.min(W - R - 34, pg.x)), cy = Math.max(R + 60, Math.min(H - R - 40, pg.y));
+  const btns = opts.map(([k, ic, lb], i) => { const a = -Math.PI / 2 + (i - (opts.length - 1) / 2) * (Math.PI * 1.55 / Math.max(1, opts.length - 1)) * 1.0, x = cx + R * Math.cos(a) * 1.15, y = cy + R * Math.sin(a) + 30;
+    return `<button class="pbtn k-${k}" data-a="pingk" data-v="${k}" style="left:${x.toFixed(0)}px;top:${y.toFixed(0)}px"><i>${ic}</i><span>${lb}</span></button>`; }).join('');
+  return `<div class="ov pingov" data-a="pclose"><span class="pcenter" style="left:${cx}px;top:${cy + 30}px"></span>${btns}</div>`;
 }
 function edgeStrip(S, list) { // linker Rand einer Kampfreihe: Stück vom Spielplan-Rand mit dem Kreis des Helden
   const art = edgeArt(S.act || 1);

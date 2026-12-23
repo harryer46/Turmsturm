@@ -94,6 +94,7 @@ function startCombat(S, kind) {
   startRound(S);
 }
 function startRound(S) {
+  if (S.combat) S.combat.pings = []; // Pings gelten für eine Runde
   const cb = S.combat; cb.round++; cb.die = 1 + Math.floor(rnd(S) * 6);
   // verzögerte Beschwörungen
   cb.next.forEach(s => { if (s.name[0] === '@') { const x = mkEnemy(S, s.name.slice(1), 0, true); x.str = Math.min(8, s.str || 0); if ((EN[x.id].pas || {}).rebirth) x.str = Math.min(8, Math.max(0, ...S.players.map(p => p.cb ? p.cb.powers.length : 0))); cb.enemies.push(x); } else { const x = summonInto(S, s.name, s.row); if (x && s.str) x.str = Math.min(8, s.str); } }); cb.next = []; /* Wiedergeburt: Strength = meiste Kräfte eines Spielers */
@@ -762,7 +763,13 @@ function drawRare(S, p, n) { const out = []; while (out.length < n && p.rarePile
 // Rückgängig: nur die letzte ausgespielte Karte, solange dabei nichts Neues ans Licht kam
 // (kein Zufall, keine gezogene Karte, keine offene Auswahl) und niemand sonst gehandelt hat.
 let UNDO = null;
+const PING_KINDS = ['help', 'atk', 'vuln', 'weak', 'poison'];
 function act(S, pid, a) {
+  if (a.t === 'ping') { // Markierung auf einem Monster für alle Spieler (kein Spielzug, Rückgängig bleibt erhalten)
+    const cb = S.combat, e = cb && cb.enemies.find(x => x.uid === a.uid && !x.gone); if (!e || !S.players.some(q => q.id === pid)) return;
+    cb.pings = (cb.pings || []).filter(x => !(x.pid === pid && x.uid === a.uid && (a.k === 'clear' || x.k === a.k)));
+    if (PING_KINDS.includes(a.k)) { cb.pings.push({ uid: a.uid, k: a.k, pid }); evPush(S, { t: 'ping', uid: a.uid, k: a.k, pid }); }
+    return; }
   if (a.t === 'undo') {
     if (UNDO && UNDO.pid === pid && S.undoPid === pid) { const snap = JSON.parse(UNDO.snap); for (const k of Object.keys(S)) delete S[k]; Object.assign(S, snap); UNDO = null; S.undoPid = null; evPush(S, { t: 'undo', pid }); }
     return;

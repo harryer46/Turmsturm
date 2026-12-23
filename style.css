@@ -1013,3 +1013,19 @@ body.drag-self .board:not(.meb){outline:none}
 .rooms .rwho .hdot{display:inline-block;width:9px;height:9px;border-radius:50%;margin-right:3px}
 .rooms .rbtns{display:flex;gap:4px}.rooms .rbtns button{padding:5px 9px;font-size:12px}
 .rooms .rbtns .ghost{background:none;border:1px solid rgba(0,0,0,.2)}
+
+/* Pings auf Monstern */
+.enemy .pings{position:absolute;left:4px;right:4px;top:13%;z-index:12;display:flex;flex-wrap:wrap;gap:3px;justify-content:center;pointer-events:none}
+.ping{display:inline-flex;align-items:center;gap:3px;padding:2px 6px 2px 2px;border-radius:999px;background:rgba(14,15,20,.92);border:2px solid var(--pc);box-shadow:0 0 10px var(--pc);font-size:11px;color:#fff;animation:pingIn .35s cubic-bezier(.2,1.6,.4,1)}
+.ping i{display:inline-flex;width:20px;height:20px;align-items:center;justify-content:center;font-style:normal;font-size:14px}
+.ping i img{width:20px;height:20px;object-fit:contain}
+.ping b{font-weight:600;max-width:60px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+@keyframes pingIn{from{transform:scale(.3);opacity:0}to{transform:scale(1);opacity:1}}
+.enemy.pinged::after{content:'';position:absolute;inset:0;border-radius:8px;border:3px solid #f3d27a;animation:pingPulse 1.2s ease-out;pointer-events:none;z-index:11}
+@keyframes pingPulse{0%{opacity:1;transform:scale(.96)}70%{opacity:.6;transform:scale(1.04)}100%{opacity:0;transform:scale(1.08)}}
+.ov.pingov{background:rgba(0,0,0,.35);z-index:110}
+.pingov .pcenter{position:absolute;width:16px;height:16px;margin:-8px 0 0 -8px;border-radius:50%;background:#f3d27a;box-shadow:0 0 14px #f3d27a}
+.pingov .pbtn{position:absolute;transform:translate(-50%,-50%);display:flex;flex-direction:column;align-items:center;gap:2px;width:68px;padding:6px 2px;border-radius:14px;background:rgba(20,22,30,.95);border:1px solid rgba(243,210,122,.6);color:#fff;font-size:11px;animation:pingIn .22s ease-out}
+.pingov .pbtn i{font-style:normal;font-size:22px;height:26px;display:flex;align-items:center}
+.pingov .pbtn i img{width:26px;height:26px;object-fit:contain}
+.pingov .pbtn.k-help{border-color:#e85d5d}.pingov .pbtn.k-atk{border-color:#f0a040}.pingov .pbtn.k-clear{border-color:#888}
