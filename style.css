@@ -979,3 +979,6 @@ header .rclock b{color:var(--acc);font-weight:600}
 }
 
 .panel h3 .ver{font-size:12px;font-weight:400;color:var(--mu);margin-left:6px}
+
+/* Menüs und Overlays liegen immer über Spielfeld, Hand und Stapeln */
+.ov{z-index:100}
