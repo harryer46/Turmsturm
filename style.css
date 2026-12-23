@@ -977,3 +977,5 @@ header .rclock b{color:var(--acc);font-weight:600}
   main.combat .dock .pile,main.combat .dock button,main.combat .dock .fs,main.combat .dock .card,main.combat .dock .hint{pointer-events:auto}
   main.combat .cnote{position:absolute;left:8px;right:8px;bottom:calc(var(--dockh, 240px) + 4px);z-index:31}
 }
+
+.panel h3 .ver{font-size:12px;font-weight:400;color:var(--mu);margin-left:6px}

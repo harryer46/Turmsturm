@@ -30,7 +30,7 @@ function startSolo() { GAME.mode = 'solo'; GAME.S = newGame((Math.random() * 2 *
 function startHost(pw) { GAME.mode = 'host'; GAME.S = newGame((Math.random() * 2 ** 31) | 0); act(GAME.S, GAME.me, { t: 'join', name: GAME.name || 'Host', ch: GAME.ch }); netJoin(newCode(), pw, true); GAME.changed(); }
 function startGuest(code, pw) { GAME.mode = 'guest'; GAME.S = null; netJoin(code.toUpperCase().trim(), pw, false); render(); }
 /* ---------- Fehlerbericht ---------- */
-const APP_VERSION = 'v57';
+const APP_VERSION = 'v58';
 const REPORT = { acts: [], errs: [] };
 document.addEventListener('input', e => { if (e.target && e.target.id === 'reptext') GAME.ui.repText = e.target.value; }); // Text bleibt beim Neuzeichnen erhalten
 window.addEventListener('error', e => { REPORT.errs.push({ t: Date.now(), msg: String(e.message), at: (e.filename || '').split('/').pop() + ':' + e.lineno + ':' + e.colno, stack: e.error && String(e.error.stack || '').slice(0, 800) }); if (REPORT.errs.length > 30) REPORT.errs.shift(); });
@@ -317,7 +317,7 @@ function viewStart() {
     ${IN_ARTIFACT ? '<p class="hint">Testversion in Claude: nur Allein-Modus mit Platzhaltern. Multiplayer und Bild-Import funktionieren erst in der veröffentlichten Version (GitHub Pages).</p>' : `
       <div class="inkbox"><h3>Gruppe hosten</h3><label class="ink">Gruppen-Passwort<input id="hpw" type="password" placeholder="für deine Freunde"></label><button class="cardbtn small" data-a="host">Raum erstellen</button></div>
       <div class="inkbox"><h3>Beitreten</h3><div class="join2"><label class="ink">Raum-Code<input id="jc" maxlength="5" value="${esc(room)}" placeholder="K7Q2M" style="text-transform:uppercase"></label><label class="ink">Passwort<input id="jpw" type="password"></label></div><button class="cardbtn small" data-a="join">Beitreten</button></div>`}
-      <p class="imgstate">${nImg ? `Bilder bereit ✓` : 'Noch keine Bilder – Menü ☰ „Bilder importieren“'}</p>
+      <p class="imgstate">${nImg ? `Bilder bereit ✓` : 'Noch keine Bilder – Menü ☰ „Bilder importieren“'} · Version ${APP_VERSION}</p>
     </section>
   </div></main>`;
 }
@@ -680,7 +680,7 @@ function viewOverlay() {
   }
   if (u.panel === 'menu') {
     const cfg = importCfg(); const net = LS.get('ts_net', {});
-    return `<div class="ov scroll"><div class="panel"><h3>Menü</h3>
+    return `<div class="ov scroll"><div class="panel"><h3>Menü <small class="ver">Version ${APP_VERSION}</small></h3>
     <h4>Bilder aus dem TTS-Mod</h4><p class="hint">Lädt die Kartenbilder direkt von Steam auf dein Gerät (ca. 55 MB Download, WLAN empfohlen). Die App selbst enthält keine Bilder.</p>
     ${IN_ARTIFACT ? '<p class="hint">Hier nicht verfügbar (Testversion in Claude).</p>' : ''}<button data-a="import" ${IN_ARTIFACT || IMPP.on ? 'disabled' : ''}>${IMPP.on ? 'Import läuft …' : 'Bilder importieren'}</button> <button data-a="importmiss" ${IN_ARTIFACT || IMPP.on ? 'disabled' : ''}>Nur fehlende nachladen</button> <label class="file">Mod-Datei wählen<input type="file" id="modfile" accept=".bson,.json"></label> <button data-a="clearimg">Bilder löschen</button>
     ${impHTML()}
