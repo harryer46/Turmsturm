@@ -965,3 +965,6 @@ header .rclock b{color:var(--acc);font-weight:600}
 
 /* Leere Stapel: kein gestrichelter Rahmen mehr (Platz bleibt frei) */
 .dock .pile.empty{border:none;background:none;box-shadow:none}
+
+/* Karten ohne Rand: Ecken rund wie die Karte selbst (skaliert mit der Größe) */
+.card.has-img{border:0;border-radius:5.2% / 3.7%;background:transparent}

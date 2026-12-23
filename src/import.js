@@ -178,6 +178,34 @@ async function loadImage(blob) {
   if (window.createImageBitmap) { try { return await createImageBitmap(blob); } catch (e) { /* Fallback */ } }
   return new Promise((res, rej) => { const im = new Image(); im.onload = () => res(im); im.onerror = rej; im.src = URL.createObjectURL(blob); });
 }
+function cardMargin(g, w, h) { // einfarbigen Rand (grau/schwarz) um eine Karte finden → {x0,y0,x1,y1} oder null
+  const d = g.getImageData(0, 0, w, h).data, px = (x, y) => (y * w + x) * 4;
+  const cs = [px(2, 2), px(w - 3, 2), px(2, h - 3), px(w - 3, h - 3)].map(i => [d[i], d[i + 1], d[i + 2]]);
+  const bg = [0, 1, 2].map(k => cs.map(c => c[k]).sort((a, b) => a - b)[1]); // Ecken = Randfarbe
+  if (cs.some(c => Math.abs(c[0] - bg[0]) + Math.abs(c[1] - bg[1]) + Math.abs(c[2] - bg[2]) > 45)) return null; // Ecken nicht einheitlich → kein Rand
+  const off = i => Math.abs(d[i] - bg[0]) + Math.abs(d[i + 1] - bg[1]) + Math.abs(d[i + 2] - bg[2]) > 60;
+  const scan = (n, line) => { for (let a = 0; a < n; a++) { let hit = 0, tot = 0; line(a, (i) => { tot++; if (off(i)) hit++; }); if (hit > tot * 0.6) return a; } return 0; };
+  const ys = [], xs = []; for (let t = 0.25; t <= 0.75; t += 0.05) { ys.push(Math.round(h * t)); xs.push(Math.round(w * t)); }
+  const mx = Math.round(w * 0.14), my = Math.round(h * 0.14);
+  const L = scan(mx, (a, f) => ys.forEach(y => f(px(a, y)))), R = scan(mx, (a, f) => ys.forEach(y => f(px(w - 1 - a, y))));
+  const T = scan(my, (a, f) => xs.forEach(x => f(px(x, a)))), B = scan(my, (a, f) => xs.forEach(x => f(px(x, h - 1 - a))));
+  if (Math.max(L, R) < w * 0.01 && Math.max(T, B) < h * 0.01) return null; // kein nennenswerter Rand
+  return { x0: L, y0: T, x1: w - R, y1: h - B };
+}
+async function trimCardBlob(cv) { // Rand wegschneiden, als JPEG zurück (null = unverändert lassen)
+  const g = cv.getContext('2d', { willReadFrequently: true }), m = cardMargin(g, cv.width, cv.height); if (!m) return null;
+  const o = document.createElement('canvas'); o.width = m.x1 - m.x0; o.height = m.y1 - m.y0; o.getContext('2d').drawImage(cv, m.x0, m.y0, o.width, o.height, 0, 0, o.width, o.height);
+  const b = await new Promise(res => o.toBlob(res, 'image/jpeg', 0.86)); o.width = o.height = 0; return b;
+}
+async function retrimStoredCards() { // einmalig: bereits importierte Spielerkarten ohne grauen/schwarzen Rand speichern
+  if (localStorage.getItem('ts_cardtrim') === '1') return 0;
+  let n = 0; try { const all = await idbAll();
+    for (const k in all) { if (!CARDS[k]) continue; const img = await loadImage(all[k]); const cv = document.createElement('canvas'); cv.width = img.width; cv.height = img.height;
+      cv.getContext('2d', { willReadFrequently: true }).drawImage(img, 0, 0); if (img.close) img.close(); const b = await trimCardBlob(cv); cv.width = cv.height = 0;
+      if (b) { await idbPut(k, b); if (IMG[k]) URL.revokeObjectURL(IMG[k]); IMG[k] = URL.createObjectURL(b); n++; } }
+    localStorage.setItem('ts_cardtrim', '1'); } catch (e) { console.warn('Karten-Rand', e); }
+  return n;
+}
 async function cutFaces(sheetBlob, list) {
   const img = await loadImage(sheetBlob);
   const W = img.width, H = img.height;
@@ -187,7 +215,7 @@ async function cutFaces(sheetBlob, list) {
     const cv = document.createElement('canvas'); cv.width = tw; cv.height = th; const g = cv.getContext('2d');
     if (f.loc.rot === 180) { g.translate(tw, th); g.rotate(Math.PI); } // geteilte Statuskarte andersherum
     g.drawImage(img, c * cw, r * ch, cw, ch, 0, 0, tw, th);
-    const blob = await new Promise(res => cv.toBlob(res, 'image/jpeg', 0.85));
+    const blob = (CARDS[f.id] && await trimCardBlob(cv)) || await new Promise(res => cv.toBlob(res, 'image/jpeg', 0.85)); // Spielerkarten ohne grauen Rand
     if (blob) await idbPut(f.id, blob);
     cv.width = cv.height = 0;
   }

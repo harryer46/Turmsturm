@@ -30,7 +30,7 @@ function startSolo() { GAME.mode = 'solo'; GAME.S = newGame((Math.random() * 2 *
 function startHost(pw) { GAME.mode = 'host'; GAME.S = newGame((Math.random() * 2 ** 31) | 0); act(GAME.S, GAME.me, { t: 'join', name: GAME.name || 'Host', ch: GAME.ch }); netJoin(newCode(), pw, true); GAME.changed(); }
 function startGuest(code, pw) { GAME.mode = 'guest'; GAME.S = null; netJoin(code.toUpperCase().trim(), pw, false); render(); }
 /* ---------- Fehlerbericht ---------- */
-const APP_VERSION = 'v55';
+const APP_VERSION = 'v56';
 const REPORT = { acts: [], errs: [] };
 document.addEventListener('input', e => { if (e.target && e.target.id === 'reptext') GAME.ui.repText = e.target.value; }); // Text bleibt beim Neuzeichnen erhalten
 window.addEventListener('error', e => { REPORT.errs.push({ t: Date.now(), msg: String(e.message), at: (e.filename || '').split('/').pop() + ':' + e.lineno + ':' + e.colno, stack: e.error && String(e.error.stack || '').slice(0, 800) }); if (REPORT.errs.length > 30) REPORT.errs.shift(); });
@@ -137,10 +137,10 @@ function needsTarget(id) {
 
 /* ---------- Acryl-Würfel auf Brett & Karten ---------- */
 const CUBE = k => `img/cube-${k}.png`;
-function cubeAt(kind, x, y, size, key) { return `<img class="cube" ${key ? `data-k="${key}" data-flip` : ''} src="${CUBE(kind)}" style="left:${(x * 100).toFixed(2)}%;top:${(y * 100).toFixed(2)}%;width:${size}" alt="">`; }
+function cubeAt(kind, x, y, size, key) { return `<img class="cube" ${key ? `data-k="${key}" data-flip data-pos="${x.toFixed(4)},${y.toFixed(4)}"` : ''} src="${CUBE(kind)}" style="left:${(x * 100).toFixed(2)}%;top:${(y * 100).toFixed(2)}%;width:${size}" alt="">`; }
 function trackHTML(label, min, max, val, kind, key) {
   let h = `<div class="trk"><span class="tl">${label}</span><div class="cells">`;
-  for (let v = min; v <= max; v++) h += `<span class="cell">${v}${v === Math.min(max, val) ? `<img class="cube in" ${key ? `data-k="${key}" data-flip` : ''} src="${CUBE(kind)}" alt="">` : ''}</span>`;
+  for (let v = min; v <= max; v++) h += `<span class="cell">${v}${v === Math.min(max, val) ? `<img class="cube in" ${key ? `data-k="${key}" data-flip data-pos="${v}"` : ''} src="${CUBE(kind)}" alt="">` : ''}</span>`;
   return h + '</div></div>';
 }
 function dieFace(n) {
@@ -1055,7 +1055,7 @@ async function doImport(buf, onlyMissing) {
 }
 
 /* ---------- Start ---------- */
-loadStoredImages().then(render).then(() => retrimStoredTokens()).then(n => { if (n) render(); }).then(() => classifyRarity()).then(n => { if (n) render(); });
+loadStoredImages().then(render).then(() => retrimStoredTokens()).then(n => { if (n) render(); }).then(() => retrimStoredCards()).then(n => { if (n) render(); }).then(() => classifyRarity()).then(n => { if (n) render(); });
 render();
 if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js').catch(() => { });
 
@@ -1099,7 +1099,9 @@ function fxPlay(snap) {
   // 1) Würfel & Karten gleiten von alter zu neuer Position (FLIP)
   let slide = 0;
   document.querySelectorAll('#app [data-flip]').forEach(el => {
-    const o = old[el.dataset.k]; if (!o) return; const n = el.getBoundingClientRect();
+    const o = old[el.dataset.k]; if (!o) return;
+    if (el.classList.contains('cube') && el.dataset.pos != null && (o.html.match(/data-pos="([^"]*)"/) || [])[1] === el.dataset.pos) return; // Würfel auf demselben Feld (Wert gleich): nie animieren, auch wenn sich das Layout verschiebt
+    const n = el.getBoundingClientRect();
     const dx = o.rect.left - n.left, dy = o.rect.top - n.top; if (Math.abs(dx) + Math.abs(dy) < 1) return;
     if (el.classList.contains('cube') && !fxLive()) return; // Aufbau: Würfel stehen sofort auf ihren Feldern, bewegt wird erst durch Spielgeschehen
     let base = getComputedStyle(el).transform; if (base === 'none') base = '';
