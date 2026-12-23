@@ -16,7 +16,7 @@ const GAME = {
     if (this.mode === 'guest') { NET.sendAct({ pid: this.me, a }); this.ui.sel = null; return; }
     act(this.S, this.me, a); this.ui.sel = null; this.changed();
   },
-  changed() { if (this.mode !== 'guest') { if (this.S && this.S.phase !== 'lobby') LS.set('ts_save', { S: this.S, mode: this.mode, code: NET.code, pw: NET.pw, at: Date.now() }); netBroadcast(); } this.render(); }, // Autosave nach jeder Aktion
+  changed() { if (this.mode !== 'guest') { if (this.S && this.S.phase !== 'lobby') putSave({ S: this.S, mode: this.mode, code: NET.code, pw: NET.pw, at: Date.now() }); netBroadcast(); } this.render(); }, // Autosave nach jeder Aktion
   render() { render(); },
 };
 if (!GAME.me) { GAME.me = 'p' + Math.random().toString(36).slice(2, 10); LS.set('ts_pid', GAME.me); }
@@ -26,11 +26,11 @@ NET.onChange = () => render();
 const FX = { prev: null, reduce: window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches };
 const CAR = { i: null, i0: 0, key: null };
 function newCode() { const a = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'; let s = ''; for (let i = 0; i < 5; i++) s += a[Math.floor(Math.random() * a.length)]; return s; }
-function startSolo() { GAME.mode = 'solo'; GAME.S = newGame((Math.random() * 2 ** 31) | 0); act(GAME.S, GAME.me, { t: 'join', name: GAME.name || 'Ich', ch: GAME.ch }); GAME.changed(); }
-function startHost(pw) { GAME.mode = 'host'; GAME.S = newGame((Math.random() * 2 ** 31) | 0); act(GAME.S, GAME.me, { t: 'join', name: GAME.name || 'Host', ch: GAME.ch }); netJoin(newCode(), pw, true); GAME.changed(); }
+function startSolo() { GAME.mode = 'solo'; GAME.S = newGame((Math.random() * 2 ** 31) | 0); GAME.S.runId = newCode() + Date.now().toString(36); act(GAME.S, GAME.me, { t: 'join', name: GAME.name || 'Ich', ch: GAME.ch }); GAME.changed(); }
+function startHost(pw) { GAME.mode = 'host'; GAME.S = newGame((Math.random() * 2 ** 31) | 0); GAME.S.runId = newCode() + Date.now().toString(36); act(GAME.S, GAME.me, { t: 'join', name: GAME.name || 'Host', ch: GAME.ch }); netJoin(newCode(), pw, true); GAME.changed(); }
 function startGuest(code, pw) { GAME.mode = 'guest'; GAME.S = null; netJoin(code.toUpperCase().trim(), pw, false); render(); }
 /* ---------- Fehlerbericht ---------- */
-const APP_VERSION = 'v61';
+const APP_VERSION = 'v62';
 const REPORT = { acts: [], errs: [] };
 document.addEventListener('input', e => { if (e.target && e.target.id === 'reptext') GAME.ui.repText = e.target.value; }); // Text bleibt beim Neuzeichnen erhalten
 window.addEventListener('error', e => { REPORT.errs.push({ t: Date.now(), msg: String(e.message), at: (e.filename || '').split('/').pop() + ':' + e.lineno + ':' + e.colno, stack: e.error && String(e.error.stack || '').slice(0, 800) }); if (REPORT.errs.length > 30) REPORT.errs.shift(); });
@@ -77,7 +77,18 @@ async function githubReport() {
 }
 function fxLive() { return FX.cbActed || performance.now() - (FX.cbStart || 0) > 3500; } // Kampf läuft (eigene Aktion oder Aufbau vorbei, z. B. bei Mitspielern)
 function fxReset() { FX.evSeen = null; FX.booted = false; FX.prev = null; FX.mine = null; FX.ph = null; FX.cbActed = false; } // nach Laden/Fortsetzen nichts nachspielen
-function resume() { fxReset(); const sv = LS.get('ts_save', null); if (!sv) return; GAME.S = sv.S; const m0 = GAME.S.mapA; if (m0 && !m0.board && !m0.pos && sv.mode !== 'guest') GAME.S.mapA = makeActMap(GAME.S); GAME.mode = sv.mode; if (sv.mode === 'host') netJoin(sv.code, sv.pw, true); render(); }
+/* ---------- Spielstände: einer je Raum (Host) bzw. je Solo-Run; Gast-Räume zum Wiederbeitreten ---------- */
+function saveKey(sv) { return sv.mode === 'host' ? 'R:' + sv.code : 'S:' + (sv.S && sv.S.runId || 'solo'); }
+function allSaves() { let m = LS.get('ts_saves', null);
+  if (!m) { m = {}; const old = LS.get('ts_save', null); if (old && old.S && old.S.phase !== 'lobby' && old.mode !== 'guest') m[saveKey(old)] = old; LS.set('ts_saves', m); } // alter Einzel-Spielstand übernehmen
+  return m; }
+function putSave(sv) { const m = allSaves(); m[saveKey(sv)] = sv; const keys = Object.keys(m).sort((a, b) => (m[b].at || 0) - (m[a].at || 0)); keys.slice(12).forEach(k => delete m[k]); // höchstens 12
+  try { LS.set('ts_saves', m); } catch (e) { delete m[keys[keys.length - 1]]; try { LS.set('ts_saves', m); } catch (e2) { } } LS.set('ts_save', sv); }
+function guestRooms() { return LS.get('ts_rooms', null) || {}; }
+function noteGuestRoom(S) { if (!NET.code || !S || S.phase === 'lobby' || !S.players.some(p => p.id === GAME.me)) return; const r = guestRooms(), k = 'G:' + NET.code, prev = r[k];
+  if (prev && Date.now() - prev.at < 30000 && prev.act === S.act) return; // nicht bei jeder Nachricht schreiben
+  r[k] = { code: NET.code, pw: NET.pw, at: Date.now(), act: S.act, floor: S.floor, names: S.players.map(p => p.name + '|' + p.ch), host: (S.players[0] || {}).name }; LS.set('ts_rooms', r); }
+function resume(key) { fxReset(); const sv = key ? allSaves()[key] : LS.get('ts_save', null); if (!sv) return; LS.set('ts_save', sv); GAME.S = sv.S; const m0 = GAME.S.mapA; if (m0 && !m0.board && !m0.pos && sv.mode !== 'guest') GAME.S.mapA = makeActMap(GAME.S); GAME.mode = sv.mode; if (sv.mode === 'host') netJoin(sv.code, sv.pw, true); render(); }
 /* ---------- Spielstand: herunterladen / laden ---------- */
 function saveInfo(sv) { if (!sv || !sv.S) return ''; const S = sv.S; const when = sv.at ? new Date(sv.at).toLocaleString('de-DE', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' }) : '';
   return `Akt ${S.act || 1} · ${S.players.map(p => esc(p.name)).join(', ')}${S.asc ? ' · A' + S.asc : ''}${when ? ' · ' + when : ''}`; }
@@ -100,7 +111,7 @@ async function loadSaveFile(file) {
 }
 function startFromSave(sv) {
   const multi = sv.S.players.length > 1; sv.mode = multi ? 'host' : 'solo'; sv.code = multi ? newCode() : ''; sv.pw = sv.pw || '';
-  LS.set('ts_save', { S: sv.S, mode: sv.mode, code: sv.code, pw: sv.pw, at: Date.now() }); GAME.ui.panel = null; GAME.ui.seatFrom = null; GAME.ui.saveMsg = '';
+  if (!sv.S.runId) sv.S.runId = newCode() + Date.now().toString(36); putSave({ S: sv.S, mode: sv.mode, code: sv.code, pw: sv.pw, at: Date.now() }); GAME.ui.panel = null; GAME.ui.seatFrom = null; GAME.ui.saveMsg = '';
   resume(); if (multi) GAME.ui.saveMsg = 'Geladen – Mitspieler treten mit Raum-Code und demselben Namen wieder bei.';
 }
 function leaveGame() { netLeave(); GAME.S = null; GAME.mode = null; NET.code = ''; render(); }
@@ -250,7 +261,7 @@ function syncDockH(el) { // Hand liegt über dem Spielfeld: Feld bekommt unten s
 function render() {
   if (GAME.ui.panel === 'report' && document.activeElement && document.activeElement.id === 'reptext') return; // beim Tippen nicht neu zeichnen
   const el = $('#app'); const S = GAME.S; let h = '';
-  if (!S) h = GAME.mode === 'guest' ? viewWaiting() : viewStart();
+  if (!S || (GAME.mode === 'guest' && S.phase !== 'lobby' && !S.players.some(p => p.id === GAME.me))) h = GAME.mode === 'guest' ? viewWaiting() : viewStart(); // Gast ohne Platz im laufenden Spiel: warten bzw. Absage
   else if (S.phase === 'lobby') h = viewLobby();
   else if (S.phase === 'map') h = viewMap();
   else if (S.phase === 'combat') h = viewCombat();
@@ -271,7 +282,7 @@ function fmtRun(ms) { const t = Math.floor(ms / 1000), h = Math.floor(t / 3600),
 function runActive(S) { return S && S.players && S.players.length && !['lobby', 'win', 'lose'].includes(S.phase); }
 function runClock() { const S = GAME.S; return S && S.phase !== 'lobby' && S.playMs != null || runActive(S) ? `<span class="rclock" title="Spielzeit dieses Runs">⏱ <b id="rclock">${fmtRun(S.playMs || 0)}</b></span>` : ''; }
 setInterval(() => { const S = GAME.S; if (!runActive(S) || document.hidden) return; S.playMs = (S.playMs || 0) + 1000; const el = document.getElementById('rclock'); if (el) el.textContent = fmtRun(S.playMs);
-  if (GAME.mode !== 'guest' && S.playMs % 30000 === 0) try { const sv = LS.get('ts_save', null); if (sv && sv.S) { sv.S.playMs = S.playMs; LS.set('ts_save', sv); } } catch (e) { } }, 1000); // Gäste zählen nur zur Anzeige, der Host-Wert kommt mit jeder Synchronisierung
+  if (GAME.mode !== 'guest' && S.playMs % 30000 === 0) try { putSave({ S, mode: GAME.mode, code: NET.code, pw: NET.pw, at: Date.now() }); } catch (e) { } }, 1000); // Gäste zählen nur zur Anzeige, der Host-Wert kommt mit jeder Synchronisierung
 function topBar(extra) {
   const net = GAME.mode && GAME.mode !== 'solo' ? `<span class="net ${NET.peers.size ? 'on' : ''}">${GAME.mode === 'host' ? 'Host' : 'Gast'} · ${esc(NET.code)} · ${NET.peers.size + 1} online</span>` : '';
   return `<header><span class="logo">Turmsturm</span>${net}${extra || ''}<span class="grow"></span>${runClock()}<button data-a="panel" data-v="report" class="ic" title="Fehler melden" aria-label="Fehler melden">🐞</button><button data-a="panel" data-v="menu" class="ic">☰</button></header>`;
@@ -296,8 +307,22 @@ function inkCrest() { // Turm mit gekreuzten Schwertern in Tinte
     <path d="M80 8 92 28H88V96l8 8H64l8-8V28h-4z" fill="#1c3448"/><path d="M76 40h8v10h-8zM76 64h8v10h-8z" fill="#e9e3d3"/><path d="M66 28h28" stroke="#1c3448" stroke-width="3"/>
     <path d="M72 18h16M80 2v6" stroke="#1c3448" stroke-width="2.4" stroke-linecap="round"/></svg>`;
 }
+function roomsHTML() { // alle offenen Räume/Spielstände dieses Geräts
+  const SV = allSaves(), G = guestRooms(), when = t => t ? new Date(t).toLocaleString('de-DE', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' }) : '';
+  const items = Object.entries(SV).filter(([, x]) => x && x.S && x.S.phase !== 'lobby').map(([k, x]) => ({ k, at: x.at, host: true, x }))
+    .concat(Object.entries(G).map(([k, x]) => ({ k, at: x.at, host: false, x }))).sort((a, b) => (b.at || 0) - (a.at || 0));
+  if (items.length < 2 && !Object.keys(G).length) return ''; // nur ein Spielstand: der große Knopf reicht
+  const row = it => { const x = it.x, S = it.host ? x.S : null;
+    const who = it.host ? S.players.map(p => `${heroIconMini(p.ch)}${esc(p.name)}`).join(' ') : (x.names || []).map(n => { const [nm, ch] = n.split('|'); return `${heroIconMini(ch)}${esc(nm)}`; }).join(' ');
+    const title = it.host ? (x.mode === 'host' ? `Raum ${esc(x.code)}` : 'Allein') : `Raum ${esc(x.code)} <small>(beigetreten)</small>`;
+    const info = it.host ? `Akt ${S.act || 1}${S.asc ? ' · A' + S.asc : ''}${S.playMs ? ' · ⏱ ' + fmtRun(S.playMs) : ''}${S.phase === 'win' ? ' · gewonnen' : S.phase === 'lose' ? ' · verloren' : ''}` : `Akt ${x.act || 1}`;
+    return `<li class="room"><div class="rinfo"><b>${title}</b><span class="rwho">${who}</span><small>${info} · ${when(x.at)}</small></div>
+      <div class="rbtns"><button class="small" data-a="${it.host ? 'resume' : 'rejoin'}" data-v="${esc(it.k)}">${it.host ? 'Fortsetzen' : 'Beitreten'}</button><button class="small ghost" data-a="delsave" data-v="${esc(it.k)}" aria-label="Entfernen">🗑</button></div></li>`; };
+  return `<div class="rooms"><h4>Offene Räume & Spielstände</h4><ul>${items.map(row).join('')}</ul></div>`;
+}
+function heroIconMini(ch) { const c = CHARS[ch]; return c ? `<span class="hdot" style="background:${c.color}" title="${esc(c.label)}"></span>` : ''; }
 function viewStart() {
-  const sv = LS.get('ts_save', null); const nImg = Object.keys(IMG).length;
+  const SV = allSaves(), sv = Object.values(SV).sort((a, b) => (b.at || 0) - (a.at || 0))[0] || null; const nImg = Object.keys(IMG).length;
   const q = new URLSearchParams(location.search); const room = q.get('room') || '';
   const resume = sv && sv.S && sv.mode !== 'guest' && sv.S.phase !== 'lobby';
   return `${topBar()}<div class="table-bg" aria-hidden="true"></div>
@@ -309,8 +334,9 @@ function viewStart() {
       <p class="sub">Gemeinsam den Turm erklimmen</p>
       ${inkPath()}
       <label class="ink">Dein Name<input id="nm" maxlength="16" value="${esc(GAME.name)}" placeholder="Name"></label>
-      ${resume ? `<button class="cardbtn" data-a="resume">${sv.mode === 'host' ? 'Gruppe fortsetzen' : 'Allein fortsetzen'}</button><p class="saveinfo">${saveInfo(sv)}</p>
+      ${resume ? `<button class="cardbtn" data-a="resume" data-v="${esc(saveKey(sv))}">${sv.mode === 'host' ? 'Gruppe fortsetzen' : 'Allein fortsetzen'}</button><p class="saveinfo">${saveInfo(sv)}</p>
       <button class="inkbtn" data-a="solo">Neues Spiel allein</button>` : '<button class="cardbtn" data-a="solo">Allein spielen</button>'}
+      ${roomsHTML()}
       <label class="inkbtn file">Spielstand laden<input type="file" id="savefile" accept=".json,application/json" hidden></label>${GAME.ui.saveMsg ? `<p class="hint">${esc(GAME.ui.saveMsg)}</p>` : ''}
     </section>
     <section class="sright">
@@ -321,7 +347,8 @@ function viewStart() {
     </section>
   </div></main>`;
 }
-function viewWaiting() { return `${topBar()}<main class="start"><h2>Verbinde mit Raum ${esc(NET.code)} …</h2><p>${esc(NET.status)}</p><p class="hint">Falsches Passwort = keine Verbindung.</p><button data-a="leave">Abbrechen</button></main>`; }
+function viewWaiting() { if (NET.denied) return `${topBar()}<main class="start"><h2>Raum ${esc(NET.code)}</h2><p>Dieser Raum gehört zu einem laufenden Spielstand mit <b>${esc(NET.denied.join(', '))}</b>.</p><p class="hint">Beitreten können nur diese Spieler – mit genau diesem Namen. Dein Name: ${esc(GAME.name || '–')}</p><button data-a="leave">Zurück</button></main>`;
+  return `${topBar()}<main class="start"><h2>Verbinde mit Raum ${esc(NET.code)} …</h2><p>${esc(NET.status)}</p><p class="hint">Falsches Passwort = keine Verbindung.</p><button data-a="leave">Abbrechen</button></main>`; }
 function viewLobby() {
   const S = GAME.S; const host = GAME.mode !== 'guest';
   const link = `${location.origin}${location.pathname}?room=${NET.code}`;
@@ -944,7 +971,11 @@ document.addEventListener('click', e => {
     case 'solo': saveName(); startSolo(); break;
     case 'host': { saveName(); const pw = $('#hpw').value.trim(); if (pw.length < 4) return alert('Bitte ein Passwort mit mind. 4 Zeichen wählen.'); startHost(pw); break; }
     case 'join': { saveName(); const c = $('#jc').value.trim(), pw = $('#jpw').value.trim(); if (c.length !== 5) return alert('Code hat 5 Zeichen.'); startGuest(c, pw); break; }
-    case 'resume': resume(); break;
+    case 'resume': resume(v || undefined); break;
+    case 'rejoin': { const r = guestRooms()[v]; if (!r) break; saveName(); startGuest(r.code, r.pw); break; }
+    case 'delsave': { const k = v; if (!confirm(k[0] === 'G' ? 'Raum aus der Liste entfernen?' : 'Diesen Spielstand wirklich löschen? Das lässt sich nicht rückgängig machen.')) break;
+      if (k[0] === 'G') { const r = guestRooms(); delete r[k]; LS.set('ts_rooms', r); } else { const m = allSaves(); const was = m[k]; delete m[k]; LS.set('ts_saves', m); const cur = LS.get('ts_save', null); if (cur && was && cur.at === was.at) localStorage.removeItem('ts_save'); }
+      render(); break; }
     case 'savedl': downloadSave(); break;
     case 'seat': { const sv = u.seatFrom; if (!sv) break; sv.S = replacePid(sv.S, v, GAME.me); startFromSave(sv); break; }
     case 'copy': navigator.clipboard && navigator.clipboard.writeText(v); t.textContent = 'Kopiert ✓'; break;
