@@ -982,3 +982,7 @@ header .rclock b{color:var(--acc);font-weight:600}
 
 /* Menüs und Overlays liegen immer über Spielfeld, Hand und Stapeln */
 .ov{z-index:100}
+
+/* Stapel und Knöpfe immer über den Handkarten (auch über der angehobenen Karte); Fächer mit Abstand darunter */
+.dock .piles3,.dock .dright{position:relative;z-index:95}
+.dock .hand.fan{padding-top:20px}
