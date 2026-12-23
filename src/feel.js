@@ -175,6 +175,7 @@ function fxEvents() {
     if (e.t === 'act') fxq(() => { const g = document.createElement('div'); g.className = 'fxact'; g.innerHTML = `<b>Akt ${['', 'I', 'II', 'III', 'IV'][e.act] || e.act}</b><small>Alle heilen · neuer Plan</small>`; document.body.appendChild(g); sfx('win'); setTimeout(() => g.remove(), 2400); }, 1800);
     if (e.t === 'nodmg') fxq(() => { fxFloat('e' + e.uid, e.why === 'weak' ? '0 · Schwach' : '0', 'miss', e.why === 'weak' && IMG.T_weak); sfx('deny'); }, 450);
     if (e.t === 'undo') sfx('undo');
+    if (e.t === 'autoplay') fxAutoPlay(e.c, e.ex, e.pid); // oberste Karte wird automatisch gespielt
   });
 }
 

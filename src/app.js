@@ -30,7 +30,7 @@ function startSolo() { GAME.mode = 'solo'; GAME.S = newGame((Math.random() * 2 *
 function startHost(pw) { GAME.mode = 'host'; GAME.S = newGame((Math.random() * 2 ** 31) | 0); act(GAME.S, GAME.me, { t: 'join', name: GAME.name || 'Host', ch: GAME.ch }); netJoin(newCode(), pw, true); GAME.changed(); }
 function startGuest(code, pw) { GAME.mode = 'guest'; GAME.S = null; netJoin(code.toUpperCase().trim(), pw, false); render(); }
 /* ---------- Fehlerbericht ---------- */
-const APP_VERSION = 'v51';
+const APP_VERSION = 'v52';
 const REPORT = { acts: [], errs: [] };
 document.addEventListener('input', e => { if (e.target && e.target.id === 'reptext') GAME.ui.repText = e.target.value; }); // Text bleibt beim Neuzeichnen erhalten
 window.addEventListener('error', e => { REPORT.errs.push({ t: Date.now(), msg: String(e.message), at: (e.filename || '').split('/').pop() + ':' + e.lineno + ':' + e.colno, stack: e.error && String(e.error.stack || '').slice(0, 800) }); if (REPORT.errs.length > 30) REPORT.errs.shift(); });
@@ -501,7 +501,7 @@ function viewTasks() {
   const t = p.tasks[0], u = GAME.ui; let h = '';
   const deckList = (filter, why, only) => `<div class="choose decklist ${why === 'upgrade' ? 'uplist' : ''}">${p.deck.map((id, j) => { const ok = (!only || only.includes(j)) && (!filter || CARDS[id].t === filter) && (why !== 'upgrade' || CARDS[id].up) && !CARDS[id].noRemove; if (!ok) return '';
     if (why === 'upgrade') { const on = u.upSel === j; return `<div class="upwrap ${on ? 'on' : ''}" data-k="up${j}">${cardHTML(on ? CARDS[id].up : id, { cls: on ? 'psel upflip' : '', data: { a: 'uptoggle', v: j, id } })}${on ? '<span class="upbadge">+</span>' : ''}</div>`; } // Antippen: verbesserte Version zeigen
-    return cardHTML(id, { data: { a: 'deckpick', v: j, id } }); }).join('')}</div>`;
+    return cardHTML(id, { data: { a: 'focus', v: 'D:' + j, id } }); }).join('')}</div>`; // Antippen: groß ansehen, Knopf bestätigt
   switch (t.k) {
     case 'option': {
       const evY = t.src && EVENT_Y[t.src] && IMG[t.src] && EVENT_Y[t.src].length === t.opts.length ? EVENT_Y[t.src] : null;
@@ -553,17 +553,17 @@ function viewTasks() {
     case 'shop': { // Händler-Tafel aus dem Mod: oben 3 Relikte (links im Angebot −1), unten 3 Tränke, rechts Karte entfernen und Kartenpreise
       const S2 = S.shop, rem = S.asc >= 8 ? REMOVE_PRICE_A8 : REMOVE_PRICE, X = [[0.028, 0.242], [0.272, 0.485], [0.515, 0.728]];
       const slot = (x, y, inner) => `<div class="sslot" style="left:${x[0] * 100}%;width:${(x[1] - x[0]) * 100}%;top:${y[0] * 100}%;height:${(y[1] - y[0]) * 100}%">${inner}</div>`;
-      const rel = S2.relics.map((id, i) => slot(X[i], [0.041, 0.471], id ? `${relicHTML(id, `data-a="buyrelic" data-v="${id}"`, 'big')}<span class="sprice ${p.gold < relicPrice(S, i, id) ? 'poor' : ''}">${coinTokens(relicPrice(S, i, id), 'price')}</span>` : '')).join('');
-      const pot = S2.potions.map((id, i) => slot(X[i], [0.526, 0.959], id ? `${potionHTML(id, `data-a="buypot" data-v="${id}"`, 'big')}<span class="sprice ${p.gold < POTIONS[id].p ? 'poor' : ''}">${coinTokens(POTIONS[id].p, 'price')}</span>` : '')).join('');
+      const rel = S2.relics.map((id, i) => slot(X[i], [0.041, 0.471], id ? `${relicHTML(id, `data-a="focus" data-v="R:${id}"`, 'big')}<span class="sprice ${p.gold < relicPrice(S, i, id) ? 'poor' : ''}">${coinTokens(relicPrice(S, i, id), 'price')}</span>` : '')).join('');
+      const pot = S2.potions.map((id, i) => slot(X[i], [0.526, 0.959], id ? `${potionHTML(id, `data-a="focus" data-v="P:${id}"`, 'big')}<span class="sprice ${p.gold < POTIONS[id].p ? 'poor' : ''}">${coinTokens(POTIONS[id].p, 'price')}</span>` : '')).join('');
       const remSpot = `<button class="sremove ${t.removed ? 'done' : ''} ${u.shopRem ? 'on' : ''}" style="left:75.8%;width:21.4%;top:4.1%;height:43%" ${t.removed || p.gold < rem ? 'disabled' : 'data-a="shopremopen"'} aria-label="Karte entfernen">${t.removed ? '<span>erledigt</span>' : ''}</button>`;
       const board = IMG.SHOPBOARD ? `<div class="shopboard"><img src="${IMG.SHOPBOARD}" alt="">${rel}${pot}${remSpot}</div>`
-        : `<h3>Relikte</h3><div class="choose">${S2.relics.map((id, i) => id ? `<div class="buy">${relicHTML(id, `data-a="buyrelic" data-v="${id}"`, 'big')}${coinTokens(relicPrice(S, i, id), 'price')}</div>` : '').join('')}</div>
-           <h3>Tränke</h3><div class="choose">${S2.potions.map(id => id ? `<div class="buy">${potionHTML(id, `data-a="buypot" data-v="${id}"`, 'big')}${coinTokens(POTIONS[id].p, 'price')}</div>` : '').join('')}</div>
+        : `<h3>Relikte</h3><div class="choose">${S2.relics.map((id, i) => id ? `<div class="buy">${relicHTML(id, `data-a="focus" data-v="R:${id}"`, 'big')}${coinTokens(relicPrice(S, i, id), 'price')}</div>` : '').join('')}</div>
+           <h3>Tränke</h3><div class="choose">${S2.potions.map(id => id ? `<div class="buy">${potionHTML(id, `data-a="focus" data-v="P:${id}"`, 'big')}${coinTokens(POTIONS[id].p, 'price')}</div>` : '').join('')}</div>
            <button ${t.removed || p.gold < rem ? 'disabled' : 'data-a="shopremopen"'}>Karte entfernen (${rem} Gold)${t.removed ? ' – erledigt' : ''}</button>`;
       const others = S.players.filter(q => q !== p);
       h = `<h2>Händler</h2><div class="purse">${coinTokens(p.gold, 'big')}</div>${board}
-      ${u.shopRem && !t.removed ? `<h3>Karte entfernen für ${rem} Gold</h3><div class="choose decklist">${p.deck.map((id, j) => CARDS[id].noRemove ? '' : cardHTML(id, { data: { a: 'shopremove', v: j, id } })).join('')}</div>` : ''}
-      <h3>Deine Karten</h3><div class="choose shopcards">${t.cards.map(id => `<div class="buy r-${cardRarity(id)}">${cardHTML(id, { data: { a: 'buycard', v: id } })}<span class="sprice ${p.gold < cardPrice(id) ? 'poor' : ''}">${coinTokens(cardPrice(id), 'price')}</span></div>`).join('') || '<p class="hint">Alles gekauft.</p>'}</div>
+      ${u.shopRem && !t.removed ? `<h3>Karte entfernen für ${rem} Gold</h3><div class="choose decklist">${p.deck.map((id, j) => CARDS[id].noRemove ? '' : cardHTML(id, { data: { a: 'focus', v: 'D:' + j, id } })).join('')}</div>` : ''}
+      <h3>Deine Karten</h3><div class="choose shopcards">${t.cards.map(id => `<div class="buy r-${cardRarity(id)}">${cardHTML(id, { data: { a: 'focus', v: 'C:' + id } })}<span class="sprice ${p.gold < cardPrice(id) ? 'poor' : ''}">${coinTokens(cardPrice(id), 'price')}</span></div>`).join('') || '<p class="hint">Alles gekauft.</p>'}</div>
       ${others.length ? `<h3>Gold geben</h3><p class="hint">Mitspieler dürfen deine Käufe mitbezahlen – und du ihre.</p><div class="givegold">${others.map(q => `<button data-a="givegold" data-v="${esc(q.id)}" ${p.gold < 1 ? 'disabled' : ''}>${heroIcon(q)} +1 an ${esc(q.name)}</button>`).join('')}</div>` : ''}
       <button class="big" data-a="leave">Weiter</button>`;
       break;
@@ -589,6 +589,7 @@ function viewEnd() {
 }
 function viewOverlay() {
   const u = GAME.ui;
+  if (u.focus) { const h = focusHTML(); if (h) return h; }
   if (u.zoom) {
     const z = u.zoom, k = z.slice(0, 2), id = z.slice(2);
     if (k === 'R:' || k === 'P:') {
@@ -810,7 +811,7 @@ function handEnd(e) {
   if (mode === 'peek') { // zuletzt fokussierte Karte bleibt groß; Doppeltipp zeigt sie bildschirmfüllend
     handTip(null); HAND.keep = focus;
     const tap = e && e.type === 'pointerup' && focus != null && (HAND.moved || 0) < 12 && Date.now() - HAND.t0 < 450;
-    const pr = p && p.cb && p.cb.prompt; if (tap && pr && pr.kind === 'hand') { if (pr.only.includes(focus)) { HAND.keep = null; sfx('card'); GAME.dispatch({ t: 'answer', v: focus }); } return; } // Abfrage „Karte aus der Hand wählen“: Antippen wählt
+    const pr = p && p.cb && p.cb.prompt; if (tap && pr && pr.kind === 'hand') { HAND.keep = null; openFocus('hand', 'H:' + focus); return; } // Abfrage „Karte aus der Hand wählen“: Antippen zeigt die Karte groß, Knopf bestätigt
     if (tap && HAND.lastTap && HAND.lastTap.u === focus && Date.now() - HAND.lastTap.t < 380) { HAND.lastTap = null; handZoom(me().cb.hand.indexOf(focus)); }
     else HAND.lastTap = tap ? { u: focus, t: Date.now() } : null;
     return; }
@@ -822,6 +823,41 @@ function handEnd(e) {
 document.addEventListener('pointerup', handEnd);
 document.addEventListener('pointercancel', handEnd);
 /* Handkarte groß: Tipp öffnet, Tipp schließt, Wischen links/rechts blättert */
+/* Fokus: Karte/Relikt/Trank groß · Tipp schließt · Wischen blättert · Knopf bestätigt (Shop, Hand-Abfrage, Deck-Auswahl) */
+const FOCUS = { swiped: false };
+function focusItems() {
+  const u = GAME.ui, S = GAME.S, p = me(), f = u.focus; if (!f || !p || !S) return [];
+  const t = p.tasks && p.tasks[0];
+  if (f.set === 'hand') { const b = p.cb, pr = b && b.prompt; if (!b) return [];
+    return b.hand.map(x => ({ key: 'H:' + x, k: 'C', id: b.cards[x], btn: pr && pr.kind === 'hand' ? { label: pr.why || 'Wählen', dis: !pr.only.includes(x), act: { t: 'answer', v: x } } : null })); }
+  if (f.set === 'shop' && t && t.k === 'shop') { const S2 = S.shop, out = [], rem = S.asc >= 8 ? REMOVE_PRICE_A8 : REMOVE_PRICE;
+    t.cards.forEach(id => { const pr = cardPrice(id); out.push({ key: 'C:' + id, k: 'C', id, btn: { label: `Kaufen · ${pr} Gold`, dis: p.gold < pr, act: { t: 'buyCard', id }, sfx: 'coin' } }); });
+    S2.relics.forEach((id, i) => { if (!id) return; const pr = relicPrice(S, i, id); out.push({ key: 'R:' + id, k: 'R', id, btn: { label: `Kaufen · ${pr} Gold`, dis: p.gold < pr, act: { t: 'buyRelic', id }, sfx: 'coin' } }); });
+    S2.potions.forEach(id => { if (!id) return; const pr = POTIONS[id].p; out.push({ key: 'P:' + id, k: 'P', id, btn: { label: `Kaufen · ${pr} Gold`, dis: p.gold < pr, act: { t: 'buyPotion', id }, sfx: 'coin' } }); });
+    if (u.shopRem && !t.removed) p.deck.forEach((id, j) => { if (!CARDS[id].noRemove) out.push({ key: 'D:' + j, k: 'C', id, btn: { label: `Entfernen · ${rem} Gold`, dis: p.gold < rem, act: { t: 'remove', j }, sfx: 'deny' } }); });
+    return f.key && f.key[0] === 'D' ? out.filter(x => x.key[0] === 'D') : out.filter(x => x.key[0] !== 'D'); }
+  if (f.set === 'deck' && t && t.k === 'pickDeck') { const lbl = { remove: 'Entfernen', transform: 'Verwandeln', dup: 'Kopieren', duplicate: 'Kopieren' }[t.why] || 'Wählen';
+    return p.deck.map((id, j) => ({ j, id })).filter(({ id, j }) => (!t.only || t.only.includes(j)) && (!t.filter || CARDS[id].t === t.filter) && !CARDS[id].noRemove)
+      .map(({ id, j }) => ({ key: 'D:' + j, k: 'C', id, btn: { label: lbl, act: { t: 'deck', j }, sfx: t.why === 'remove' ? 'deny' : 'card' } })); }
+  return [];
+}
+function openFocus(set, key) { const u = GAME.ui; u.focus = { set, key, fresh: true }; const L = focusItems(); u.focus.i = Math.max(0, L.findIndex(x => x.key === key)); u.focus.dir = 0; sfx('flip'); render(); }
+function focusHTML() {
+  const u = GAME.ui, L = focusItems(); if (!L.length) { u.focus = null; return ''; }
+  const f = u.focus; f.i = Math.max(0, Math.min(L.length - 1, f.i)); const it = L[f.i], n = L.length;
+  const body = it.k === 'C' ? cardHTML(it.id) : it.k === 'R' ? relicHTML(it.id, '', 'big') : potionHTML(it.id, '', 'big');
+  const txt = it.k === 'C' ? glossFor(cardLines(it.id).join(' ')) : esc(it.k === 'R' ? relicText(it.id) : potionText(it.id));
+  const anim = f.dir > 0 ? 'in-r' : f.dir < 0 ? 'in-l' : f.fresh ? 'in' : ''; const fresh = f.fresh; f.fresh = false; f.dir = 0; /* Animation nur beim Öffnen/Blättern, nicht bei jedem Neuzeichnen */
+  return `<div class="ov fov ${fresh ? 'fresh' : ''}" data-a="fclose"><div class="hzc fk-${it.k} ${anim}">${body}</div>${txt ? `<div class="hzg">${txt}</div>` : ''}
+    ${n > 1 ? `<div class="hznav"><span class="${f.i > 0 ? '' : 'off'}">‹</span><b>${f.i + 1} / ${n}</b><span class="${f.i < n - 1 ? '' : 'off'}">›</span></div>` : ''}
+    ${it.btn ? `<button class="big fgo" data-a="fgo" ${it.btn.dis ? 'disabled' : ''}>${esc(it.btn.label)}${it.btn.dis && /Gold/.test(it.btn.label) ? ' – zu wenig Gold' : it.btn.dis ? ' – nicht möglich' : ''}</button>` : ''}
+    <small class="hzhelp">Wischen zum Blättern · Tippen zum Schließen</small></div>`;
+}
+document.addEventListener('pointerdown', e => { if (e.target.closest && e.target.closest('.fov')) { FOCUS.x = e.clientX; FOCUS.y = e.clientY; FOCUS.swiped = false; } }, true);
+document.addEventListener('pointerup', e => { const ov = e.target.closest && e.target.closest('.fov'); if (!ov || FOCUS.x == null) return;
+  const dx = e.clientX - FOCUS.x, dy = e.clientY - FOCUS.y; FOCUS.x = null; const u = GAME.ui;
+  if (u.focus && Math.abs(dx) > 40 && Math.abs(dx) > Math.abs(dy)) { FOCUS.swiped = true; setTimeout(() => FOCUS.swiped = false, 350); const n = focusItems().length, j = u.focus.i + (dx < 0 ? 1 : -1);
+    if (j >= 0 && j < n) { u.focus.i = j; u.focus.dir = dx < 0 ? 1 : -1; sfx('flip'); render(); } else { const c = ov.querySelector('.hzc'); if (c) { c.classList.remove('bump'); void c.offsetWidth; c.classList.add('bump'); } } } }, true);
 function handZoom(i, dir) {
   const p = me(); let ov = document.getElementById('hzoom');
   if (!p || !p.cb || i == null || i < 0 || i >= p.cb.hand.length) { if (ov) ov.remove(); return; }
@@ -882,6 +918,9 @@ document.addEventListener('click', e => {
     case 'smith': GAME.dispatch({ t: 'smith' }); break;
     case 'nothing': GAME.dispatch({ t: 'nothing' }); break;
     case 'leave': if (S && S.phase === 'tasks') GAME.dispatch({ t: 'leave' }); else { u.panel = null; leaveGame(); } break;
+    case 'focus': { const t0 = p && p.tasks && p.tasks[0]; openFocus(t0 && t0.k === 'shop' ? 'shop' : 'deck', v); break; }
+    case 'fclose': if (FOCUS.swiped || e.target.closest('button')) return; u.focus = null; render(); break;
+    case 'fgo': { const it = focusItems()[u.focus ? u.focus.i : -1]; u.focus = null; if (!it || !it.btn || it.btn.dis) { render(); break; } sfx(it.btn.sfx || 'card'); GAME.dispatch(it.btn.act); break; }
     case 'buycard': GAME.dispatch({ t: 'buyCard', id: v }); break;
     case 'buyrelic': GAME.dispatch({ t: 'buyRelic', id: v }); break;
     case 'buypot': GAME.dispatch({ t: 'buyPotion', id: v }); break;
@@ -893,7 +932,7 @@ document.addEventListener('click', e => {
     case 'potout': { u.zoom = null; GAME.dispatch({ t: 'potionOut', i: +v }); break; }
     case 'card': {
       const uid = +v; const b = p.cb;
-      if (b.prompt && b.prompt.kind === 'hand') { if (b.prompt.only.includes(uid)) GAME.dispatch({ t: 'answer', v: uid }); return; }
+      if (b.prompt && b.prompt.kind === 'hand') { openFocus('hand', 'H:' + uid); return; }
       if (HAND.justEnded) return; // Hand-Gesten erledigen Auswahl und Ausspielen
       u.zoom = b.cards[uid]; render(); return;
     }
@@ -1175,6 +1214,18 @@ function fxGain(kind, id) { // Gewinn erscheint groß in der Mitte und wandert v
     setTimeout(() => { g.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 90, fill: 'forwards' }); setTimeout(() => g.remove(), 95);
       if (dest) { dest.classList.remove('gotit'); void dest.offsetWidth; dest.classList.add('gotit'); } }, 560);
   }, 950);
+}
+function fxAutoPlay(id, ex, pid) { // Karte kommt vom Nachziehstapel, wird groß gezeigt und ausgespielt (oder exhausted)
+  const who = pid !== GAME.me ? ((GAME.S.players.find(q => q.id === pid) || {}).name || '') + ': ' : '';
+  const g = document.createElement('div'); g.className = 'fxgain fxauto' + (ex ? ' fxrem' : ''); g.innerHTML = `${cardHTML(id)}<span class="glbl">${esc(who)}${ex ? '✕ Oberste Karte – exhausted' : '▶ Oberste Karte gespielt'}</span>`;
+  fxLayer().appendChild(g); sfx('draw');
+  const src = document.querySelector('#app .pile.drawp'), W = window.innerWidth, H = window.innerHeight;
+  let fx = 0, fy = H * 0.4; if (src && pid === GAME.me) { const r = src.getBoundingClientRect(); fx = r.left + r.width / 2 - W / 2; fy = r.top + r.height / 2 - H * 0.45; }
+  g.animate([{ transform: `translate(calc(-50% + ${fx}px), calc(-50% + ${fy}px)) scale(.2) rotateY(90deg)`, opacity: 0 }, { transform: 'translate(-50%,-50%) scale(1.05)', opacity: 1, offset: .6 }, { transform: 'translate(-50%,-50%) scale(1)', opacity: 1 }], { duration: 460, easing: 'cubic-bezier(.2,1.1,.4,1)', fill: 'forwards' });
+  const out = () => { g.animate(ex ? [{ opacity: 1, filter: 'none' }, { opacity: 0, filter: 'brightness(2) blur(6px)' }] : [{ opacity: 1 }, { opacity: 0 }], { duration: 380, easing: 'ease-in', fill: 'forwards' }); setTimeout(() => g.remove(), 400); };
+  setTimeout(() => { const pr = me() && me().cb && me().cb.prompt; if (ex || pid !== GAME.me || !pr) return out();
+    g.classList.add('fxwait'); g.animate([{ transform: 'translate(-50%,-50%) scale(1)' }, { transform: 'translate(-50%,-50%) scale(.42)' }], { duration: 300, easing: 'ease-out', fill: 'forwards' }); /* wartet auf Zielwahl: klein oben sichtbar */
+    const iv = setInterval(() => { const q = me() && me().cb && me().cb.prompt; if (!q || !document.body.contains(g)) { clearInterval(iv); out(); } }, 200); }, 1100);
 }
 function fxRemove(id) { // Karte kommt aus dem Deck hervor, wird kurz gezeigt und verbrennt
   const g = document.createElement('div'); g.className = 'fxgain fxrem'; g.innerHTML = `${cardHTML(id)}<span class="glbl">✕ Entfernt</span>`;

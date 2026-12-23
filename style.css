@@ -919,3 +919,21 @@ button[data-a=rollok]{animation:rollIn .4s ease-out both;animation-delay:1.5s}
   main.tasks.withself>.tmain{grid-column:1;min-width:0}
   main.tasks.withself>.selfp{grid-column:2;grid-template-columns:1fr;position:sticky;top:8px;margin-top:0}
 }
+
+/* Fokus-Ansicht (Shop, Hand-Abfrage, Deck-Auswahl): wie die große Handkarte, mit Bestätigungsknopf */
+.ov.fov{position:fixed;inset:0;z-index:120;background:rgba(8,6,10,.85);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:10px;padding:16px;touch-action:none;animation:none}
+.ov.fov.fresh{animation:fadein .15s}
+.fov .hzc{width:min(76vw,330px,calc((100dvh - 290px) * .71))}
+.fov .hzc .card{width:100%;max-width:none;box-shadow:0 14px 40px rgba(0,0,0,.7)}
+.fov .hzc.fk-R,.fov .hzc.fk-P{width:auto;display:flex;justify-content:center}
+.fov .hzc.fk-R .relic,.fov .hzc.fk-P .potion{width:min(46vw,200px);height:auto}
+.fov .hzc.in{animation:hzIn .18s ease-out}.fov .hzc.in-r{animation:hzR .2s ease-out}.fov .hzc.in-l{animation:hzL .2s ease-out}.fov .hzc.bump{animation:hzBump .25s}
+.fov .hzg{max-width:min(86vw,360px);font-size:13px;line-height:1.35;background:linear-gradient(170deg,#e4dfd1,#d2ccba);color:#1c3448;border-radius:10px;padding:8px 10px}
+.fov .hzg b{color:#7a4a12}
+.fov .hznav{display:flex;gap:18px;align-items:center;color:#f0c867;font-size:15px}
+.fov .hznav span{font-size:30px;line-height:1}.fov .hznav span.off{opacity:.2}
+.fov .hzhelp{opacity:.6;font-size:11px;color:#ddd}
+.fov .fgo{min-width:min(76vw,330px)}
+
+.fxgain.fxwait{top:15%;left:82%}
+.fxgain.fxwait .glbl{font-size:30px}

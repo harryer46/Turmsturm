@@ -361,7 +361,7 @@ function doEffect(S, p, it) {
       if (e.k === 'scry') hook('onScry', S, p);
       return true;
     }
-    case 'playTop': { for (let i = 0; i < e.n; i++) { if (!b.draw.length) break; const u = b.draw.pop(); b.hand.push(u); if (!C(b.cards[u]).unplayable) playCard(S, p, u, null, { free: true, nested: true }); } return true; }
+    case 'playTop': { for (let i = 0; i < e.n; i++) { if (!b.draw.length) break; const u = b.draw.pop(); b.hand.push(u); evPush(S, { t: 'autoplay', pid: p.id, c: b.cards[u], ex: !!C(b.cards[u]).unplayable }); if (!C(b.cards[u]).unplayable) playCard(S, p, u, null, { free: true, nested: true }); } return true; }
     case 'transformHand': { if (!b.hand.length) return true; if (ask(p, it, { kind: 'hand', why: 'Karte verwandeln', only: b.hand.slice() })) return false; const nw = pick(S, CHARS[p.ch].reward.filter(x => !C(x).ticket)); b.cards[it.ans] = nw; return true; }
     case 'potion': gainPotion(S, p, e.n); return true;
     case 'discardPotion': p.potions.pop(); return true;
@@ -391,7 +391,8 @@ function doEffect(S, p, it) {
     case 'doubleBlock': b.f.cap20 = true; addBlock(S, p, b.block); return true;
     case 'secondWind': { const bad = b.hand.filter(u => u !== ctx.src && C(b.cards[u]).t !== 'A'); b.hand = b.hand.filter(u => !bad.includes(u)); bad.forEach(u => exhaust(S, p, u)); addBlock(S, p, e.n * bad.length); return true; }
     case 'playTopExhaust': { if (!b.draw.length) { if (!b.disc.length) return true; b.draw = shuffle(S, b.disc); b.disc = []; } const u = b.draw.pop(); b.hand.push(u); const d = C(b.cards[u]);
-      if (d.unplayable || d.t === 'X' || d.t === 'C' || d.t === 'T') { b.hand = b.hand.filter(x => x !== u); exhaust(S, p, u); return true; }
+      const unp = d.unplayable || d.t === 'X' || d.t === 'C' || d.t === 'T'; evPush(S, { t: 'autoplay', pid: p.id, c: b.cards[u], ex: unp }); // sichtbar machen, welche Karte oben lag
+      if (unp) { b.hand = b.hand.filter(x => x !== u); exhaust(S, p, u); return true; }
       playCard(S, p, u, null, { free: true, nested: true, exhaust: d.t !== 'P' }); return true; }
     case 'choose': { if (ask(p, it, { kind: 'choice', why: 'Wähle eine Variante', opts: e.opts.map(o => o.map(descEff).join(' + ')) })) return false; queue2front(p, e.opts[+it.ans] || e.opts[0], ctx); return true; }
     case 'crush': {
