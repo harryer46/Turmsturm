@@ -97,7 +97,7 @@
     advanceX(S, p, it, e, b, ctx) { move(S, p, 1, (ctx.x || 0) + e.n); return true; },
     flame(S, p, it, e, b) { b.flames = (b.flames || 0) + e.n; return true; },
     flameBonus(S, p, it, e, b) { b.f.flameBonus = (b.f.flameBonus || 0) + e.n; return true; },
-    useFlame(S, p, it, e, b, ctx) { if (!b.flames) return true; const t = pickTarget(S, p, it, {}, `Ghostflame (${heat(p)} Schaden) auf …`); if (!t) return false;
+    useFlame(S, p, it, e, b, ctx) { if (!b.flames) return true; const t = pickTarget(S, p, it, ctx || {}, `Ghostflame (${heat(p)} Schaden) auf …`); if (!t) return false;
       if (!t.none) { b.flames--; damageEnemy(S, p, t, flameDmg(S, p), false); afterFlame(S, p); } return true; },
     flameAll(S, p, it, e, b) { const n = b.flames || 0; b.flames = 0;
       for (let i = 0; i < n; i++) { const d = flameDmg(S, p); if (e.row) rowEnemies(S, rowOf(S, p)).forEach(t => damageEnemy(S, p, t, d, false)); else { const t = rowEnemies(S, rowOf(S, p)).sort((a, c) => a.hp - c.hp)[0] || aliveEnemies(S)[0]; if (t) damageEnemy(S, p, t, d, false); } afterFlame(S, p); }
@@ -129,8 +129,8 @@
     cost(S, p, u, d, c) { if (typeof c !== 'number') return; if (d.lessPerExh) return Math.max(0, c - p.cb.exh.length); if (d.lessPerHeat) return Math.max(0, c - heat(p)); },
     onPlay(S, p, d, u) { const b = p.cb; if (b.f.exhNext && !(d.e || []).some(x => x.k === 'exhNext') && b.disc.includes(u)) { b.f.exhNext = 0; b.disc = b.disc.filter(x => x !== u); exhaust(S, p, u); } },
     onExhaust(S, p) { const b = p.cb; if (hasPw(p, 'exhaustFlame') && !b.f.rain) { b.f.rain = 1; b.flames = (b.flames || 0) + 1; } },
-    action(S, p, a) { const b = p.cb;
-      if (a === 'flame' && b.flames) queue(S, p, [E('useFlame', 1)], {});
+    action(S, p, a, v) { const b = p.cb;
+      if (a === 'flame' && b.flames) queue(S, p, [E('useFlame', 1)], v != null && v !== '' && !isNaN(+v) ? { target: +v } : {}); // Marker aufs Monster gezogen: Ziel steht fest
       if (a === 'payFlame' && hasPw(p, 'payFlame') && !b.f.paid && b.energy > 0) { b.f.paid = 1; b.energy--; b.flames = (b.flames || 0) + 1; } },
     ui(S, p) { const b = p.cb, w = BOARDS.HG.wheel[heat(p) - 1];
       const btn = (b.flames ? `<button class="hres mir" data-a="heroact" data-v="flame">🔥${b.flames}<small>${heat(p)} Schaden</small></button>` : '') +

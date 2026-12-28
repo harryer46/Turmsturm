@@ -17,6 +17,7 @@ function fxBusy() { return FXQ.t > Date.now() + 120 || document.querySelector('#
 function fxSkip() { // Tipp während Animationen: alles sofort zu Ende bringen
   const jobs = FXQ.pending; FXQ.pending = []; FXQ.t = Date.now();
   jobs.forEach(j => { clearTimeout(j.timer); try { j.fn(); } catch (e) { } });
+  setTimeout(() => document.querySelectorAll('#app .cube').forEach(c => c.getAnimations().forEach(a => { try { a.finish(); } catch (e) { } })), 0); // Würfel sofort auf ihr Feld
   const L = document.getElementById('fx'); if (L) L.innerHTML = '';
   document.querySelectorAll('#app .pre').forEach(el => el.classList.remove('pre'));
   const d = document.querySelector('#app [data-k="die"]'); if (d) d.style.visibility = '';
@@ -166,11 +167,10 @@ function fxEvents() {
       el.classList.remove('lunge', 'act'); void el.offsetWidth; el.classList.add(e.atk ? 'lunge' : 'act'); setTimeout(() => el.classList.remove('lunge', 'act'), 600);
     }, e.atk ? 330 : 380);
     if (e.t === 'hurt' && e.pid === GAME.me) fxq(() => {
-      if (e.blk) fxFloat('board', '−' + e.blk, 'blk');
-      if (e.blk) sfx('shield');
-      if (e.dmg > 0) { fxFloat('board', '−' + e.dmg, 'dmg big'); vib([40, 30, 60]); sfx('hurt'); const m = document.querySelector('#app main'); if (m) { m.classList.remove('shake'); void m.offsetWidth; m.classList.add('shake'); }
+      if (e.blk) sfx('shield'); // Zahlen kommen gesammelt nach allen Angriffen (Gesamtschaden / geblockt)
+      if (e.dmg > 0) { vib(30); sfx('hurt'); const m = document.querySelector('#app main'); if (m) { m.classList.remove('shake'); void m.offsetWidth; m.classList.add('shake'); }
         document.body.classList.remove('hurt', 'blocked'); void document.body.offsetWidth; document.body.classList.add('hurt'); setTimeout(() => document.body.classList.remove('hurt'), 650); }
-      else if (e.blk) { vib(25); document.body.classList.remove('hurt', 'blocked'); void document.body.offsetWidth; document.body.classList.add('blocked'); setTimeout(() => document.body.classList.remove('blocked'), 650); fxClass('cB', 'pulse', 500); }
+      else if (e.blk) { vib(25); document.body.classList.remove('hurt', 'blocked'); void document.body.offsetWidth; document.body.classList.add('blocked'); setTimeout(() => document.body.classList.remove('blocked'), 650); }
     }, 520);
     if (e.t === 'roll' && (e.pid === GAME.me || e.pid === '*')) fxDieRoll(e.d, e.pid === '*' ? 'Gruppe würfelt' : 'Ereigniswurf');
     if (e.t === 'act') fxq(() => { const g = document.createElement('div'); g.className = 'fxact'; g.innerHTML = `<b>Akt ${['', 'I', 'II', 'III', 'IV'][e.act] || e.act}</b><small>Alle heilen · neuer Plan</small>`; document.body.appendChild(g); sfx('win'); setTimeout(() => g.remove(), 2400); }, 1800);

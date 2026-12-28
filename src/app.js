@@ -30,7 +30,7 @@ function startSolo() { GAME.mode = 'solo'; GAME.S = newGame((Math.random() * 2 *
 function startHost(pw) { GAME.mode = 'host'; GAME.S = newGame((Math.random() * 2 ** 31) | 0); GAME.S.runId = newCode() + Date.now().toString(36); act(GAME.S, GAME.me, { t: 'join', name: GAME.name || 'Host', ch: GAME.ch }); netJoin(newCode(), pw, true); GAME.changed(); }
 function startGuest(code, pw) { GAME.mode = 'guest'; GAME.S = null; netJoin(code.toUpperCase().trim(), pw, false); render(); }
 /* ---------- Fehlerbericht ---------- */
-const APP_VERSION = 'v63';
+const APP_VERSION = 'v64';
 const REPORT = { acts: [], errs: [] };
 document.addEventListener('input', e => { if (e.target && e.target.id === 'reptext') GAME.ui.repText = e.target.value; }); // Text bleibt beim Neuzeichnen erhalten
 window.addEventListener('error', e => { REPORT.errs.push({ t: Date.now(), msg: String(e.message), at: (e.filename || '').split('/').pop() + ':' + e.lineno + ':' + e.colno, stack: e.error && String(e.error.stack || '').slice(0, 800) }); if (REPORT.errs.length > 30) REPORT.errs.shift(); });
@@ -187,7 +187,10 @@ function priceCoin(n) {
   const px = ((c[0] - w / 2) / (1 - w) * 100).toFixed(2), py = ((c[1] - h / 2) / (1 - h) * 100).toFixed(2);
   return `<span class="pcoin ${SHOP_COINS[n] ? '' : 'num'}" style="background-image:url(${IMG.SHOPBOARD});background-size:${(100 / w).toFixed(1)}% auto;background-position:${px}% ${py}%" aria-label="${n} Gold">${SHOP_COINS[n] ? '' : `<b>${n}</b>`}</span>`;
 }
-function shivTokens(p, inRow) { const n = p.cb && p.cb.shivs || 0; if (!n) return ''; if (!inRow && p.id === GAME.me && GAME.S && GAME.S.phase === 'combat') return ''; /* eigene Shivs liegen neben den Kraft-Karten */ const mine = p.id === GAME.me; /* Shivs liegen als Marker auf dem Tableau und werden aufs Ziel gezogen */
+function shivTokens(p, inRow) { return shivTok(p, inRow) + flameTokens(p, inRow); }
+function flameTokens(p, inRow) { const n = p.cb && p.cb.flames || 0; if (!n || p.ch !== 'HG') return ''; if (!inRow && p.id === GAME.me && GAME.S && GAME.S.phase === 'combat') return ''; const mine = p.id === GAME.me; /* Ghostflame-Marker: aufs Monster ziehen = Schaden in Höhe der Heat */
+  return `<div class="shivs flames">${Array.from({ length: n }, (_, i) => `<span class="shivtok flametok ${mine ? 'drag' : ''}" ${mine ? 'data-flame="1"' : ''} data-k="fl${i}${p.id}">${IMG.T_flame ? `<img src="${IMG.T_flame}" alt="Ghostflame">` : '🔥'}</span>`).join('')}</div>`; }
+function shivTok(p, inRow) { const n = p.cb && p.cb.shivs || 0; if (!n) return ''; if (!inRow && p.id === GAME.me && GAME.S && GAME.S.phase === 'combat') return ''; /* eigene Shivs liegen neben den Kraft-Karten */ const mine = p.id === GAME.me; /* Shivs liegen als Marker auf dem Tableau und werden aufs Ziel gezogen */
   return `<div class="shivs">${Array.from({ length: n }, (_, i) => `<span class="shivtok ${mine ? 'drag' : ''}" ${mine ? 'data-shiv="1"' : ''} data-k="sv${i}${p.id}">${IMG.T_shiv ? `<img src="${IMG.T_shiv}" alt="Shiv">` : '🗡'}</span>`).join('')}</div>`; }
 function boardHTML(p, outside, sfx) { // sfx: eindeutige Animations-Schlüssel für Tableaus anderer Spieler
   if (sfx) return boardHTML(p, outside).replace(/data-k="([^"]+)"/g, (m, k) => `data-k="${k}~${sfx}"`);
@@ -273,7 +276,7 @@ function render() {
   const sc = el.querySelector('.cscroll');
   if (sc) { const key = S.floor + '|' + (S.roomCount || 0); if (render.scKey !== key || keepTop == null) { render.scKey = key; requestAnimationFrame(() => { const r = sc.querySelector('.row.mine .enemy') ? sc.querySelector('.row.mine') : sc.querySelector('.row.allrow') || sc.querySelector('.row.mine') || sc.querySelector('.row'); if (r) sc.scrollTop = Math.max(0, r.offsetTop - sc.offsetTop - 6); }); } else sc.scrollTop = keepTop; }
   fitField(); // Layout fertigstellen, bevor Bewegungen berechnet werden (sonst gleiten Würfel bei jedem Neuzeichnen)
-  fxPlay(snap);
+  fxPlay(snap); fillLiveZoom();
   fxReveal(); fxEvents(); initCarousel(); initMap(); fxPhase(); fitField(); if (HAND.keep != null && !HAND.on) { const fs = handSlots().find(f => fsUid(f) === HAND.keep); HAND.peekFs = undefined; if (fs) requestAnimationFrame(() => setPeek(fs, true)); else HAND.keep = null; } { const ov = document.getElementById('hzoom'); if (ov && (!me() || !me().cb || GAME.S.phase !== 'combat' || ov._i >= me().cb.hand.length)) ov.remove(); } requestAnimationFrame(fitField); setTimeout(fitField, 120);
   document.querySelectorAll('#app .cfield img').forEach(im => { if (!im.complete) im.addEventListener('load', () => requestAnimationFrame(fitField), { once: true }); });
 }
@@ -551,7 +554,7 @@ function viewCombat() {
   <section class="cside">
     ${b.slimes.length ? `<div class="slimes">${slimes}</div>` : ''}
     ${itemRows(S, p)}
-    ${b.powers.length || b.shivs ? `<div class="pwrow" aria-label="Aktive Kräfte">${b.powers.map(id => cardHTML(id, { data: { a: 'pwzoom', id } })).join('')}${shivTokens(p, true)}</div>` : ''}
+    ${b.powers.length || b.shivs || (p.ch === 'HG' && b.flames) ? `<div class="pwrow" aria-label="Aktive Kräfte">${b.powers.map(id => cardHTML(id, { data: { a: 'pwzoom', id } })).join('')}${shivTokens(p, true)}</div>` : ''}
     ${pickWrap(p, pr, boardHTML(p))}${S.players.length > 1 ? `<div class="tabname">${esc(p.name)}</div>` : ''}
     <div class="me">${IMG['B_' + p.ch] ? (hui.imgPanel || '') : `<span class="hpbig">❤ ${p.hp}/${p.maxHp}</span><span class="en">⚡${b.energy}</span>${statusBadges({ block: b.block, str: b.str + b.tmpStr, weak: b.weak, vuln: b.vuln })}${hui.panel || ''}`}${b.powers.length ? `<span class="pw" data-a="powers">✦${b.powers.length}</span>` : ''}</div>
     ${S.players.length > 1 ? `<div class="coboards"><button class="cotog" data-a="coinfo">${LS.get('ts_coinfo', false) ? '▾ Mitspieler-Details ausblenden' : '▸ Hand, Kräfte, Relikte & Tränke der Mitspieler zeigen'}</button>${S.players.filter(q => q !== p).map(q => `<div class="coboard ${q.hp > 0 ? '' : 'dead'} ${q.ready ? 'ready' : ''}">${pickWrap(q, pr, tableauOf(q, '', q.id))}<div class="tabname">${esc(q.name)}${q.ready ? ' <small>✓ fertig</small>' : ''}</div>${LS.get('ts_coinfo', false) ? coInfoHTML(q) : ''}</div>`).join('')}</div>` : ''}
@@ -662,6 +665,7 @@ function viewEnd() {
 function viewOverlay() {
   const u = GAME.ui;
   if (u.ping) { const h = pingMenuHTML(); if (h) return h; }
+  if (u.lz && GAME.S && GAME.S.phase === 'combat') return `<div class="ov lzov" data-a="close"><div class="lzbox"></div><p class="hint">Tippen zum Schließen</p></div>`; else u.lz = null;
   if (u.focus) { const h = focusHTML(); if (h) return h; }
   if (u.zoom) {
     const z = u.zoom, k = z.slice(0, 2), id = z.slice(2);
@@ -733,12 +737,12 @@ const DRAG = { el: null, u: null, x0: 0, y0: 0, ghost: null, on: false, justEnde
 document.addEventListener('pointerdown', e => {
   if (e.button > 0) return;
   const S = GAME.S, p = me(); if (!S || S.phase !== 'combat' || !p || !p.cb || p.cb.prompt || p.ready || p.cb.queue.length) return;
-  const sv = e.target.closest('#app .shivtok[data-shiv]'); if (sv) { Object.assign(DRAG, { el: sv, kind: 'shiv', u: null, x0: e.clientX, y0: e.clientY, on: false, pid: e.pointerId }); return; }
+  const sv = e.target.closest('#app .shivtok[data-shiv], #app .shivtok[data-flame]'); if (sv) { Object.assign(DRAG, { el: sv, kind: sv.dataset.flame ? 'flame' : 'shiv', u: null, x0: e.clientX, y0: e.clientY, on: false, pid: e.pointerId }); return; }
   const it = e.target.closest('.irow .pick[data-a="pot"], .irow .pick[data-a="relic"]');
   if (it) Object.assign(DRAG, { el: it, kind: it.dataset.a === 'pot' ? 'pot' : 'relic', u: it.dataset.v, x0: e.clientX, y0: e.clientY, on: false, pid: e.pointerId });
 });
 function dragNeedsTarget() {
-  const p = me(); if (DRAG.kind === 'shiv') return true; if (DRAG.kind === 'card') return cardNeedsMonster(p.cb.cards[DRAG.u]);
+  const p = me(); if (DRAG.kind === 'shiv' || DRAG.kind === 'flame') return true; if (DRAG.kind === 'card') return cardNeedsMonster(p.cb.cards[DRAG.u]);
   return DRAG.kind === 'pot' ? itemTarget('pot', p.potions[+DRAG.u]) : itemTarget('relic', DRAG.u);
 }
 document.addEventListener('pointermove', e => {
@@ -754,7 +758,7 @@ document.addEventListener('pointermove', e => {
     DRAG.tgt = dragNeedsTarget(); DRAG.aoe = DRAG.kind === 'card' && cardIsAoe(me().cb.cards[DRAG.u]); document.body.classList.add(DRAG.tgt ? 'drag-enemy' : 'drag-board'); if (DRAG.aoe) document.body.classList.add('drag-aoe');
   }
   e.preventDefault();
-  const sc = DRAG.kind === 'card' ? .85 : DRAG.kind === 'shiv' ? 1.3 : 1.6;
+  const sc = DRAG.kind === 'card' ? .85 : DRAG.kind === 'shiv' || DRAG.kind === 'flame' ? 1.3 : 1.6;
   DRAG.ghost.style.transform = `translate(${dx}px,${dy}px) scale(${sc}) rotate(${Math.max(-12, Math.min(12, dx / 12))}deg)`;
   const under = document.elementFromPoint(e.clientX, e.clientY);
   document.querySelectorAll('.droph').forEach(x => x.classList.remove('droph'));
@@ -779,6 +783,7 @@ function endDrag(e) {
     sfx('card'); vib(12);
     const tp = bd && bd.closest('.board[data-pid]') ? bd.closest('.board[data-pid]').dataset.pid : null;
     if (kind === 'shiv') GAME.dispatch({ t: 'shiv', target });
+    else if (kind === 'flame') GAME.dispatch({ t: 'hero', a: 'flame', v: target });
     else if (kind === 'card') GAME.dispatch(Object.assign({ t: 'play', u, target }, tp ? { tp } : {}));
     else if (kind === 'pot') GAME.dispatch(Object.assign({ t: 'potion', i: +u, target }, tp ? { tp } : {}));
     else GAME.dispatch({ t: 'relic', id: u, target });
@@ -967,7 +972,8 @@ document.addEventListener('change', async e => {
 document.addEventListener('click', e => {
   if (DRAG.justEnded) return;
   if (longPressed) { longPressed = false; return; }
-  const t = e.target.closest('[data-a]'); if (!t) return;
+  const t = e.target.closest('[data-a]');
+  if (!t) { const bd = e.target.closest('#app .board[data-pid]'); if (bd && GAME.S && GAME.S.phase === 'combat' && GAME.ui.sel == null) { GAME.ui.lz = `.board[data-pid="${bd.dataset.pid}"]`; sfx('flip'); render(); } return; } // Tippen aufs Tableau: groß mit allen Markern
   const a = t.dataset.a, v = t.dataset.v, S = GAME.S, p = me(), u = GAME.ui;
   const num = x => (isNaN(+x) ? x : +x);
   switch (a) {
@@ -1026,6 +1032,7 @@ document.addEventListener('click', e => {
       const uid = +v; const b = p && p.cb; if (!b) return;
       if (b.prompt && b.prompt.kind === 'enemy') GAME.dispatch({ t: 'answer', v: uid });
       else if (u.sel != null && p.cb.hand.includes(u.sel) && cardNeedsMonster(p.cb.cards[u.sel])) { const sel = u.sel; u.sel = null; sfx('card'); vib(12); GAME.dispatch({ t: 'play', u: sel, target: uid }); }
+      else if (u.sel == null) { u.lz = `.enemy[data-v="${uid}"]`; sfx('flip'); render(); } // Tippen: Monsterkarte groß mit allen Markern
       break;
     }
     case 'slime': if (p.cb.prompt && p.cb.prompt.kind === 'slime') GAME.dispatch({ t: 'answer', v: +v }); else { u.zoom = p.cb.slimes.find(s => s.uid === +v).id; render(); } break;
@@ -1066,7 +1073,7 @@ document.addEventListener('click', e => {
     case 'pile': u.pile = v; render(); break;
     case 'powers': u.deck = true; render(); break;
     case 'panel': u.panel = v; render(); break;
-    case 'close': if (e.target.closest('.panel') && e.target !== t) return; u.zoom = null; u.zoomHint = null; u.deck = false; u.pile = null; u.panel = null; u.pview = null; render(); break;
+    case 'close': if (e.target.closest('.panel') && e.target !== t) return; u.zoom = null; u.lz = null; u.zoomHint = null; u.deck = false; u.pile = null; u.panel = null; u.pview = null; render(); break;
     case 'import': if (!IMPP.on) doImport(); break;
     case 'importmiss': if (!IMPP.on) doImport(null, true); break;
     case 'clearimg': clearImages().then(() => { u.importMsg = 'Bilder gelöscht'; render(); }); break;
@@ -1112,13 +1119,13 @@ if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.se
 function fxVals() { // vergleichbare Werte aus dem Spielzustand
   const S = GAME.S; if (!S || S.phase !== 'combat' || !S.combat) return null;
   const v = { round: S.combat.round, die: S.combat.die, e: {}, p: {} };
-  S.combat.enemies.forEach(e => { v.e[e.uid] = { hp: e.hp, block: e.block || 0, dead: e.hp <= 0 || !!e.gone }; });
-  S.players.forEach(p => { v.p[p.id] = { hp: p.hp, block: p.cb ? p.cb.block : 0, energy: p.cb ? p.cb.energy : 0 }; });
+  S.combat.enemies.forEach(e => { v.e[e.uid] = { hp: e.hp, block: e.block || 0, dead: e.hp <= 0 || !!e.gone, poison: e.poison || 0, weak: e.weak || 0, vuln: e.vuln || 0, str: e.str || 0 }; });
+  S.players.forEach(p => { v.p[p.id] = { hp: p.hp, block: p.cb ? p.cb.block : 0, energy: p.cb ? p.cb.energy : 0, weak: p.cb ? p.cb.weak || 0 : 0, vuln: p.cb ? p.cb.vuln || 0 : 0, str: p.cb ? p.cb.str || 0 : 0, poison: p.cb ? p.cb.poison || 0 : 0 }; });
   return v;
 }
 function fxSnap() {
   if (FX.reduce || !GAME.S || GAME.S.phase !== 'combat') return null;
-  const r = {}; document.querySelectorAll('#app [data-k]').forEach(el => { const rc = el.getBoundingClientRect(); if (rc.width === 0 && rc.height === 0) return; if (el.closest('.ov')) return; r[el.dataset.k] = { rect: rc, html: el.outerHTML }; }); // verdeckte/ausgeblendete Elemente nicht (sonst gleiten Würfel nach dem Schließen von Overlays)
+  const r = {}; document.querySelectorAll('#app [data-k]').forEach(el => { const rc = el.getBoundingClientRect(); if (rc.width === 0 && rc.height === 0) return; if (el.closest('.ov')) return; const h = el._held && el._held.an.playState === 'paused' ? el._held : null; r[el.dataset.k] = { rect: rc, html: el.outerHTML, pos: h ? h.pos : el.dataset.pos, loc: el.hasAttribute('data-flip') ? (h ? h.loc : flipLoc(el, rc)) : null }; }); // verdeckte/ausgeblendete Elemente nicht (sonst gleiten Würfel nach dem Schließen von Overlays)
   return { rects: r, vals: FX.prev };
 }
 function fxLayer() { let l = document.getElementById('fx'); if (!l) { l = document.createElement('div'); l.id = 'fx'; document.body.appendChild(l); } return l; }
@@ -1137,31 +1144,58 @@ function fxGhost(old, cls, ms) { // Kopie eines verschwundenen Elements an alter
 }
 function fxClass(key, cls, ms) { const el = document.querySelector(`#app [data-k="${key}"]`); if (!el) return; el.classList.remove(cls); void el.offsetWidth; el.classList.add(cls); setTimeout(() => el.classList.remove(cls), ms || 500); }
 function fxBanner(text) { const b = document.createElement('div'); b.className = 'fxbanner'; b.textContent = text; fxLayer().appendChild(b); setTimeout(() => b.remove(), 1300); }
+function fillLiveZoom() { // vergrößerte Live-Kopie von Tableau bzw. Monsterkarte, mit allen Würfeln und Markern
+  const box = document.querySelector('#app .lzbox'); if (!box) return;
+  const src = [...document.querySelectorAll('#app ' + GAME.ui.lz)].find(x => !x.closest('.ov')); const r = src && src.getBoundingClientRect();
+  if (!src || !r.width) { GAME.ui.lz = null; box.closest('.ov').remove(); return; }
+  const cl = src.cloneNode(true); [cl, ...cl.querySelectorAll('*')].forEach(x => { ['data-k', 'data-flip', 'data-a', 'data-v', 'id'].forEach(at => x.removeAttribute(at)); x.classList.remove('hit', 'pinged', 'lunge', 'act', 'blocked', 'drag-self', 'tgt', 'hov', 'pulse'); });
+  cl.querySelectorAll('.pvw').forEach(x => x.remove());
+  const sc = Math.min(window.innerWidth * 0.94 / r.width, (window.innerHeight - 90) * 0.92 / r.height, 4);
+  Object.assign(cl.style, { width: r.width + 'px', height: r.height + 'px', margin: 0, position: 'absolute', left: 0, top: 0, transform: `scale(${sc})`, transformOrigin: '0 0', flex: 'none', maxWidth: 'none', maxHeight: 'none' });
+  Object.assign(box.style, { width: r.width * sc + 'px', height: r.height * sc + 'px' }); box.innerHTML = ''; box.appendChild(cl);
+}
+function flipBox(el) { return el.parentElement && el.parentElement.closest('[data-k]'); } // Tableau bzw. Monsterkarte, auf der der Würfel liegt
+function flipLoc(el, rc) { const bx = flipBox(el); if (!bx) return null; const br = bx.getBoundingClientRect(); if (!br.width || !br.height) return null; return [(rc.left - br.left) / br.width, (rc.top - br.top) / br.height]; } // Lage relativ zum Tableau (unabhängig von Scrollen und Layout)
 function fxPlay(snap) {
   const had = FX.prev, now = fxVals(); const prev = snap && snap.vals; FX.prev = now;
   const first = !FX.booted; FX.booted = true;
   if (now && !had) { if (!first) fxDieRoll(now.die); FX.cbStart = performance.now(); FX.cbActed = false; } // Kampfbeginn: erster Wurf (nicht beim Fortsetzen)
   if (!snap || !now) return;
-  if (prev && (now.round !== prev.round || now.die !== prev.die)) { const nr = now.round !== prev.round; setTimeout(() => fxDieRoll(now.die, nr ? 'Neue Runde' : null), 0); } // Würfel vor dem Nachziehen einreihen
+  const newRound = prev && now.round !== prev.round;
+  const dieJob = () => { if (prev && (newRound || now.die !== prev.die)) setTimeout(() => fxDieRoll(now.die, newRound ? 'Neue Runde' : null), 0); }; // Würfel vor dem Nachziehen einreihen
   const old = snap.rects;
-  // 1) Würfel & Karten gleiten von alter zu neuer Position (FLIP)
-  let slide = 0;
+  const hurts = (GAME.S.ev || []).filter(e => e.t === 'hurt' && e.pid === GAME.me && e.n > (FX.evSeen || 0)); // Treffer der Monster gegen mich (werden gleich nacheinander gezeigt)
+  // 1) Würfel gleiten – nur wenn sich ihr Wert ändert. Erst Energie, dann Anzeige (Schaden, Block, Gift …), dann Leben/Schild
+  const grpA = [], grpC = [];
   document.querySelectorAll('#app [data-flip]').forEach(el => {
-    const o = old[el.dataset.k]; if (!o) return;
-    if (el.classList.contains('cube') && el.dataset.pos != null && (o.html.match(/data-pos="([^"]*)"/) || [])[1] === el.dataset.pos) return; // Würfel auf demselben Feld (Wert gleich): nie animieren, auch wenn sich das Layout verschiebt
-    const n = el.getBoundingClientRect();
-    const dx = o.rect.left - n.left, dy = o.rect.top - n.top; if (Math.abs(dx) + Math.abs(dy) < 1) return;
-    if (el.classList.contains('cube') && !fxLive()) return; // Aufbau: Würfel stehen sofort auf ihren Feldern, bewegt wird erst durch Spielgeschehen
+    const o = old[el.dataset.k]; if (!o) return; const cube = el.classList.contains('cube');
+    if (cube && el.dataset.pos != null && o.pos === el.dataset.pos) return; // gleicher Wert: nie bewegen, egal ob gescrollt oder das Layout sich verschiebt
+    if (cube && !fxLive()) return; // Aufbau: Würfel stehen sofort auf ihren Feldern
+    const n = el.getBoundingClientRect(), bx = flipBox(el), ob = bx && old[bx.dataset.k];
+    let dx, dy;
+    if (o.loc && bx && ob) { const br = bx.getBoundingClientRect(); dx = o.loc[0] * br.width - (n.left - br.left); dy = o.loc[1] * br.height - (n.top - br.top); } // auf dem Tableau gemessen
+    else if (cube) return; else { dx = o.rect.left - n.left; dy = o.rect.top - n.top; }
+    if (Math.abs(dx) + Math.abs(dy) < 1) return;
     let base = getComputedStyle(el).transform; if (base === 'none') base = '';
-    const box = el.parentElement && el.parentElement.closest('[data-k]'), ob = box && old[box.dataset.k], nb = box && box.getBoundingClientRect();
-    const rel = ob ? Math.hypot(dx - (ob.rect.left - nb.left), dy - (ob.rect.top - nb.top)) : 99; // Bewegung auf dem Tableau/der Karte selbst (nicht nur Layout-Verschiebung)
-    if (el.classList.contains('cube') && rel > 2) { // Würfel wird langsam Feld für Feld geschoben
-      const step = Math.max(8, n.width * 0.95), dist = Math.hypot(dx, dy), d = Math.min(1800, Math.max(450, dist / step * 230)) * FXS();
-      el.animate([{ transform: `translate(${dx}px,${dy}px) ${base}` }, { transform: base || 'none' }], { duration: d, easing: 'cubic-bezier(.3,.4,.35,1)' }); slide = Math.max(slide, d);
-    } else if (el.classList.contains('cube')) el.animate([{ transform: `translate(${dx}px,${dy}px) ${base}` }, { transform: base || 'none' }], { duration: 300, easing: 'ease-out' }); // nur mitgeschoben, kein Federn
-    else el.animate([{ transform: `translate(${dx}px,${dy}px) ${base}` }, { transform: base || 'none' }], { duration: 380, easing: 'cubic-bezier(.3,1.4,.5,1)' });
+    const kf = [{ transform: `translate(${dx}px,${dy}px) ${base}` }, { transform: base || 'none' }];
+    if (!cube) { el.animate(kf, { duration: 380, easing: 'cubic-bezier(.3,1.4,.5,1)' }); return; }
+    const step = Math.max(8, n.width * 0.95), dur = Math.min(1800, Math.max(450, Math.hypot(dx, dy) / step * 230)) * FXS();
+    const an = el.animate(kf, { duration: dur, easing: 'cubic-bezier(.3,.4,.35,1)', fill: 'backwards' }); an.pause(); // wartet auf der alten Stelle, bis es dran ist
+    el._held = { an, pos: o.pos, loc: o.loc };
+    (/^cE/.test(el.dataset.k) ? grpA : grpC).push([an, dur]);
   });
-  if (slide > 60 && prev && now && GAME.S && GAME.S.phase === 'combat' && fxLive()) sfxSlide(slide / 1000); // Geräusch nur bei Wertänderungen im Kampf, nicht beim Aufbau
+  const run = (g) => { if (!g.length) return; let m = 0; g.forEach(([an, d]) => { if (an.playState !== 'paused') return; try { an.play(); } catch (e) { } m = Math.max(m, d); }); if (m > 60 && GAME.S && GAME.S.phase === 'combat') sfxSlide(m / 1000); };
+  const span = g => g.reduce((m, x) => Math.max(m, x[1]), 0) / FXS();
+  const floats = () => fxValueFloats(prev, now, old, newRound, hurts);
+  if (hurts.length) { // Monsterzug: Angriffe → Gesamtschaden/geblockt → Würfel → neue Runde (Würfelwurf, Energie)
+    fxqLater(() => { floats(); setTimeout(() => run(grpC), 650 * FXS()); }, 650 + span(grpC) * 0.7);
+    dieJob(); fxqLater(() => run(grpA), span(grpA) * 0.8);
+  } else { // Karte gespielt: Energie → Anzeige → Leben/Schild
+    dieJob();
+    fxqLater(() => run(grpA), grpA.length ? span(grpA) * 0.85 : 0);
+    fxqLater(() => floats(), fxHasFloats(prev, now, newRound) ? 620 : 0);
+    fxqLater(() => run(grpC), span(grpC) * 0.6);
+  }
   // 2) Handkarten: neu gezogene fächern ein, ausgespielte fliegen weg
   const handNow = [...document.querySelectorAll('#app .hand [data-k^="h"]')];
   const drawnNow = handNow.filter(el => !old[el.dataset.k]);
@@ -1169,25 +1203,37 @@ function fxPlay(snap) {
     fxqLater(() => drawnNow.forEach((el, k) => { el.classList.remove('pre'); el.style.animationDelay = (k * 110 * FXS()) + 'ms'; el.classList.add('drawn'); el.addEventListener('animationend', () => el.classList.remove('drawn'), { once: true }); setTimeout(() => sfx('draw'), k * 110); }), drawnNow.length * 110 + 450); }
   const gone = Object.keys(old).filter(key => /^h\d+$/.test(key) && !document.querySelector(`#app [data-k="${key}"]`));
   gone.forEach((key, i) => fxGhost(old[key], gone.length <= 2 ? 'played' : 'discarded', 650));
-  if (!prev) return;
-  // 3) Gegner: Treffer, Block, Tod
+}
+function fxHasFloats(prev, now, newRound) { if (!prev) return false;
+  for (const uid in now.e) { const a = prev.e[uid], b = now.e[uid]; if (!a) continue; if (a.hp !== b.hp || b.block > a.block || (!newRound && b.block < a.block) || (b.dead && !a.dead) || ST_FX.some(k => (b[k] || 0) > (a[k] || 0))) return true; }
+  const m = now.p[GAME.me], pm = prev.p[GAME.me]; return !!(m && pm && (m.hp !== pm.hp || m.block > pm.block || ST_FX.some(k => (m[k] || 0) > (pm[k] || 0)))); }
+const ST_FX = ['poison', 'weak', 'vuln', 'str'];
+const ST_NAME = { poison: 'Gift', weak: 'Schwach', vuln: 'Verwundbar', str: 'Stärke' };
+function fxValueFloats(prev, now, old, newRound, hurts) { // Gesamtwerte als Symbol + Zahl, bevor die Würfel losgehen
+  if (!prev || !now) return;
+  // Gegner: Treffer, Block, Statusmarker, Tod
   for (const uid in now.e) {
     const a = prev.e[uid], b = now.e[uid]; if (!a) continue; const key = 'e' + uid;
-    if (b.hp < a.hp) { fxFloat(key, '−' + (a.hp - b.hp), 'dmg'); fxClass(key, 'hit', 450); sfx('hit'); vib(18); }
+    if (b.hp < a.hp) { fxFloat(key, '−' + (a.hp - b.hp), 'dmg big'); fxClass(key, 'hit', 450); sfx('hit'); vib(18); }
     if (b.hp > a.hp) fxFloat(key, '+' + (b.hp - a.hp), 'heal');
     if (b.block > a.block) { fxFloat(key, '+' + (b.block - a.block), 'blk'); sfx('block'); }
-    if (b.block < a.block && !b.dead && (b.hp === a.hp || b.hp < a.hp)) { sfx('shield'); if (b.hp === a.hp) { fxClass(key, 'blocked', 450); vib(10); } } // Schild hat (teilweise) abgefangen
+    if (b.block < a.block && !b.dead && !newRound) { fxFloat(key, '−' + (a.block - b.block), 'blk'); sfx('shield'); if (b.hp === a.hp) { fxClass(key, 'blocked', 450); vib(10); } } // Schild hat (teilweise) abgefangen
+    ST_FX.forEach((k, i) => { const d = (b[k] || 0) - (a[k] || 0); if (d > 0 && !b.dead) setTimeout(() => fxFloat(key, '+' + d, 'st', IMG['T_' + k]), 90 * (i + 1)); });
     if (b.dead && !a.dead && old[key]) fxGhost(old[key], 'dying', 800);
   }
-  // 4) Eigene Werte
-  const mine = now.p[GAME.me], pm = prev.p[GAME.me];
-  if (mine && pm) {
-    const pendHurt = (GAME.S.ev || []).some(e => e.t === 'hurt' && e.pid === GAME.me && e.n > (FX.evSeen || 0));
-    if (mine.hp < pm.hp && !pendHurt) { fxFloat('board', '−' + (pm.hp - mine.hp), 'dmg big'); document.body.classList.remove('hurt'); void document.body.offsetWidth; document.body.classList.add('hurt'); setTimeout(() => document.body.classList.remove('hurt'), 600); }
-    if (mine.hp > pm.hp) fxFloat('board', '+' + (mine.hp - pm.hp), 'heal');
-    if (mine.block > pm.block) { fxFloat('cB', '+' + (mine.block - pm.block), 'blk'); }
+  // Eigene Werte
+  const mine = now.p[GAME.me], pm = prev.p[GAME.me]; if (!mine || !pm) return;
+  if (hurts && hurts.length) { // Summe aller Treffer dieses Monsterzugs
+    const dmg = hurts.reduce((t, e) => t + (e.dmg || 0), 0), blk = hurts.reduce((t, e) => t + (e.blk || 0), 0);
+    if (blk) { fxFloat('board', '−' + blk, 'blk big'); sfx('shield'); }
+    if (dmg) { setTimeout(() => fxFloat('board', '−' + dmg, 'dmg big'), blk ? 160 : 0); vib([40, 30, 60]); } else if (blk) fxClass('cB', 'pulse', 500);
+    const other = (pm.hp - mine.hp) - dmg; if (other > 0) setTimeout(() => fxFloat('board', '−' + other, 'dmg'), 320);
+  } else {
+    if (mine.hp < pm.hp) { fxFloat('board', '−' + (pm.hp - mine.hp), 'dmg big'); document.body.classList.remove('hurt'); void document.body.offsetWidth; document.body.classList.add('hurt'); setTimeout(() => document.body.classList.remove('hurt'), 600); }
   }
-  
+  if (mine.hp > pm.hp) fxFloat('board', '+' + (mine.hp - pm.hp), 'heal');
+  if (mine.block > pm.block) fxFloat('cB', '+' + (mine.block - pm.block), 'blk');
+  ST_FX.forEach((k, i) => { const d = (mine[k] || 0) - (pm[k] || 0); if (d > 0) setTimeout(() => fxFloat('board', '+' + d, 'st', IMG['T_' + k]), 90 * (i + 1)); });
 }
 
 

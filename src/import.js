@@ -260,7 +260,7 @@ async function importMod(status, mod, M) {
     await cutFaces(await r.blob(), bySheet[url]); done += bySheet[url].length; IMPP.imgs += bySheet[url].length; impStep();
   }
   // Marker (Strength, Weak, Vulnerable, Block, Gold) aus dem Mod
-  { const TOKENS = M.key === 'df' ? { str: '3b822e', vuln: 'aa75dd', block: 'd73e70', block5: 'e196f4', weak: 'cccbf7', gold: '14c55c', gold5: '43a753' }
+  { const TOKENS = M.key === 'df' ? { str: '3b822e', vuln: 'aa75dd', block: 'd73e70', block5: 'e196f4', weak: 'cccbf7', gold: '14c55c', gold5: '43a753', flame: '005169' }
       : { poison: '57febf', poison5: '554af4', poison10: 'b1b715', shiv: 'b761a9' };
   { const byG = {}; (function walk(list) { for (const o of list || []) { if (o.GUID) byG[o.GUID] = o; walk(o.ContainedObjects); } })(mod.ObjectStates);
     for (const k in TOKENS) { const o = byG[TOKENS[k]]; const u = o && o.CustomImage && o.CustomImage.ImageURL; impStep(part + ': Marker', 0.15); if (!u) continue;
