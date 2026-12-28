@@ -30,7 +30,7 @@ function startSolo() { GAME.mode = 'solo'; GAME.S = newGame((Math.random() * 2 *
 function startHost(pw) { GAME.mode = 'host'; GAME.S = newGame((Math.random() * 2 ** 31) | 0); GAME.S.runId = newCode() + Date.now().toString(36); act(GAME.S, GAME.me, { t: 'join', name: GAME.name || 'Host', ch: GAME.ch }); netJoin(newCode(), pw, true); GAME.changed(); }
 function startGuest(code, pw) { GAME.mode = 'guest'; GAME.S = null; netJoin(code.toUpperCase().trim(), pw, false); render(); }
 /* ---------- Fehlerbericht ---------- */
-const APP_VERSION = 'v64';
+const APP_VERSION = 'v65';
 const REPORT = { acts: [], errs: [] };
 document.addEventListener('input', e => { if (e.target && e.target.id === 'reptext') GAME.ui.repText = e.target.value; }); // Text bleibt beim Neuzeichnen erhalten
 window.addEventListener('error', e => { REPORT.errs.push({ t: Date.now(), msg: String(e.message), at: (e.filename || '').split('/').pop() + ':' + e.lineno + ':' + e.colno, stack: e.error && String(e.error.stack || '').slice(0, 800) }); if (REPORT.errs.length > 30) REPORT.errs.shift(); });
@@ -310,6 +310,17 @@ function inkCrest() { // Turm mit gekreuzten Schwertern in Tinte
     <path d="M80 8 92 28H88V96l8 8H64l8-8V28h-4z" fill="#1c3448"/><path d="M76 40h8v10h-8zM76 64h8v10h-8z" fill="#e9e3d3"/><path d="M66 28h28" stroke="#1c3448" stroke-width="3"/>
     <path d="M72 18h16M80 2v6" stroke="#1c3448" stroke-width="2.4" stroke-linecap="round"/></svg>`;
 }
+function liveRoomsHTML() { // Räume, die gerade jemand hostet (über den gemeinsamen Vorraum)
+  const L = Object.values(LOBBY.rooms).filter(r => !(NET.host && r.code === NET.code)).sort((a, b) => (a.phase === 'lobby' ? 0 : 1) - (b.phase === 'lobby' ? 0 : 1) || b.seen - a.seen);
+  const known = Object.values(guestRooms()).map(x => x.code);
+  const row = r => { const run = r.phase && r.phase !== 'lobby', on = r.pl.filter(x => x[2]).length;
+    const who = r.pl.map(([nm, ch, o]) => `<span class="${o ? '' : 'off'}">${heroIconMini(ch)}${esc(nm)}</span>`).join(' ');
+    const info = run ? `läuft · Akt ${r.act || 1}${r.asc ? ' · A' + r.asc : ''} · nur für die bisherigen Spieler` : `wartet auf Spieler · ${r.pl.length}/4`;
+    return `<li class="room"><div class="rinfo"><b>Raum ${esc(r.code)} <small>von ${esc(r.host)}</small></b><span class="rwho">${who}</span><small>${info} · ${on} online</small></div>
+      <div class="rbtns"><button class="small" data-a="ljoin" data-v="${esc(r.code)}">${known.includes(r.code) ? 'Beitreten' : 'Beitreten …'}</button></div></li>`; };
+  return `<div class="rooms live"><h4><span class="ldot ${LOBBY.room ? 'on' : ''}"></span>Gerade offene Räume</h4>${L.length ? `<ul>${L.map(row).join('')}</ul>` : `<p class="hint">${LOBBY.room ? 'Gerade hostet niemand einen Raum. Die Liste aktualisiert sich von selbst.' : 'Suche offene Räume …'}</p>`}</div>`;
+}
+function liveRoomsRefresh() { const el = document.getElementById('liverooms'); if (el) el.innerHTML = liveRoomsHTML(); }
 function roomsHTML() { // alle offenen Räume/Spielstände dieses Geräts
   const SV = allSaves(), G = guestRooms(), when = t => t ? new Date(t).toLocaleString('de-DE', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' }) : '';
   const items = Object.entries(SV).filter(([, x]) => x && x.S && x.S.phase !== 'lobby').map(([k, x]) => ({ k, at: x.at, host: true, x }))
@@ -321,7 +332,7 @@ function roomsHTML() { // alle offenen Räume/Spielstände dieses Geräts
     const info = it.host ? `Akt ${S.act || 1}${S.asc ? ' · A' + S.asc : ''}${S.playMs ? ' · ⏱ ' + fmtRun(S.playMs) : ''}${S.phase === 'win' ? ' · gewonnen' : S.phase === 'lose' ? ' · verloren' : ''}` : `Akt ${x.act || 1}`;
     return `<li class="room"><div class="rinfo"><b>${title}</b><span class="rwho">${who}</span><small>${info} · ${when(x.at)}</small></div>
       <div class="rbtns"><button class="small" data-a="${it.host ? 'resume' : 'rejoin'}" data-v="${esc(it.k)}">${it.host ? 'Fortsetzen' : 'Beitreten'}</button><button class="small ghost" data-a="delsave" data-v="${esc(it.k)}" aria-label="Entfernen">🗑</button></div></li>`; };
-  return `<div class="rooms"><h4>Offene Räume & Spielstände</h4><ul>${items.map(row).join('')}</ul></div>`;
+  return `<div class="rooms"><h4>Deine Spielstände</h4><ul>${items.map(row).join('')}</ul></div>`;
 }
 function heroIconMini(ch) { const c = CHARS[ch]; return c ? `<span class="hdot" style="background:${c.color}" title="${esc(c.label)}"></span>` : ''; }
 function viewStart() {
@@ -339,6 +350,7 @@ function viewStart() {
       <label class="ink">Dein Name<input id="nm" maxlength="16" value="${esc(GAME.name)}" placeholder="Name"></label>
       ${resume ? `<button class="cardbtn" data-a="resume" data-v="${esc(saveKey(sv))}">${sv.mode === 'host' ? 'Gruppe fortsetzen' : 'Allein fortsetzen'}</button><p class="saveinfo">${saveInfo(sv)}</p>
       <button class="inkbtn" data-a="solo">Neues Spiel allein</button>` : '<button class="cardbtn" data-a="solo">Allein spielen</button>'}
+      <div id="liverooms">${liveRoomsHTML()}</div>
       ${roomsHTML()}
       <label class="inkbtn file">Spielstand laden<input type="file" id="savefile" accept=".json,application/json" hidden></label>${GAME.ui.saveMsg ? `<p class="hint">${esc(GAME.ui.saveMsg)}</p>` : ''}
     </section>
@@ -981,6 +993,10 @@ document.addEventListener('click', e => {
     case 'host': { saveName(); const pw = $('#hpw').value.trim(); if (pw.length < 4) return alert('Bitte ein Passwort mit mind. 4 Zeichen wählen.'); startHost(pw); break; }
     case 'join': { saveName(); const c = $('#jc').value.trim(), pw = $('#jpw').value.trim(); if (c.length !== 5) return alert('Code hat 5 Zeichen.'); startGuest(c, pw); break; }
     case 'resume': resume(v || undefined); break;
+    case 'ljoin': { saveName(); const r = Object.values(guestRooms()).find(x => x.code === v);
+      if (r && r.pw) { startGuest(v, r.pw); break; } // Passwort von früher bekannt
+      const jc = $('#jc'), jp = $('#jpw'); if (jc) { jc.value = v; const box = jc.closest('.inkbox'); if (box) { box.scrollIntoView({ behavior: 'smooth', block: 'center' }); box.classList.remove('flash'); void box.offsetWidth; box.classList.add('flash'); } if (jp) jp.focus(); }
+      break; }
     case 'rejoin': { const r = guestRooms()[v]; if (!r) break; saveName(); startGuest(r.code, r.pw); break; }
     case 'delsave': { const k = v; if (!confirm(k[0] === 'G' ? 'Raum aus der Liste entfernen?' : 'Diesen Spielstand wirklich löschen? Das lässt sich nicht rückgängig machen.')) break;
       if (k[0] === 'G') { const r = guestRooms(); delete r[k]; LS.set('ts_rooms', r); } else { const m = allSaves(); const was = m[k]; delete m[k]; LS.set('ts_saves', m); const cur = LS.get('ts_save', null); if (cur && was && cur.at === was.at) localStorage.removeItem('ts_save'); }
@@ -1112,6 +1128,7 @@ async function doImport(buf, onlyMissing) {
 /* ---------- Start ---------- */
 loadStoredImages().then(render).then(() => retrimStoredTokens()).then(n => { if (n) render(); }).then(() => retrimStoredCards()).then(n => { if (n) render(); }).then(() => classifyRarity()).then(n => { if (n) render(); });
 render();
+setTimeout(() => { try { lobbyStart(); } catch (e) { } }, 600); // Vorraum: offene Räume sehen bzw. den eigenen melden
 if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js').catch(() => { });
 
 
